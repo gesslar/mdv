@@ -301,18 +301,50 @@ void DocumentView::applyHeadingSizes() {
     const int level = block.blockFormat().headingLevel();
     if(level < 1 || level > 6) continue;
     const qreal pt = base * kScale[level];
+    // Qt's HTML importer hangs the heading's `id` on its first UTF-16 code
+    // unit alone, which leaves that unit in a fragment of its own. When the
+    // heading opens with an emoji that cuts the sequence apart (a flag shapes
+    // as two lone regional-indicator letters). Carrying the same anchor on
+    // every fragment lets the split one merge back into its neighbour.
+    QStringList anchorNames;
+    for(auto it = block.begin(); it != block.end() && anchorNames.isEmpty();
+        ++it)
+      anchorNames = it.fragment().charFormat().anchorNames();
     // Per fragment, so inline spans inside a heading (bold, code, links) keep
     // their other attributes; clearing the adjustment lets the absolute size
-    // we set actually win.
+    // we set actually win. The new formats are gathered first and applied
+    // after: applying one can merge fragments, which would pull the block's
+    // fragment list out from under the iterator.
+    struct Span {
+      int position;
+      int length;
+      QTextCharFormat format;
+    };
+    QList<Span> spans;
     for(auto it = block.begin(); it != block.end(); ++it) {
       const QTextFragment frag = it.fragment();
       if(!frag.isValid()) continue;
       QTextCharFormat fmt = frag.charFormat();
       fmt.clearProperty(QTextFormat::FontSizeAdjustment);
+      // Qt compares formats property-by-property in insertion order, so the
+      // size and the anchor are dropped and re-added in one fixed order;
+      // otherwise two fragments with equal properties still stay separate.
+      const QStringList names =
+          fmt.anchorNames().isEmpty() ? anchorNames : fmt.anchorNames();
+      fmt.clearProperty(QTextFormat::FontPointSize);
+      fmt.clearProperty(QTextFormat::IsAnchor);
+      fmt.clearProperty(QTextFormat::AnchorName);
       fmt.setFontPointSize(pt);
-      cur.setPosition(frag.position());
-      cur.setPosition(frag.position() + frag.length(), QTextCursor::KeepAnchor);
-      cur.setCharFormat(fmt);
+      if(!names.isEmpty()) {
+        fmt.setAnchor(true);
+        fmt.setAnchorNames(names);
+      }
+      spans.append({frag.position(), frag.length(), fmt});
+    }
+    for(const Span &span : spans) {
+      cur.setPosition(span.position);
+      cur.setPosition(span.position + span.length, QTextCursor::KeepAnchor);
+      cur.setCharFormat(span.format);
     }
   }
   cur.endEditBlock();
