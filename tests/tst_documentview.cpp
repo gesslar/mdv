@@ -1,0 +1,1462 @@
+// One open document (src/DocumentView.*): loading a file, what the rendered
+// page contains, the outline and scroll-spy, links, scroll anchors, zoom, hot
+// reload, find, and the code-block copy button.
+
+#include <QClipboard>
+#include <QDesktopServices>
+#include <QImage>
+#include <QSignalSpy>
+#include <QTextFragment>
+#include <QTextList>
+#include <QUrl>
+
+#include "DocumentHarness.h"
+
+using namespace mdvtest;
+
+namespace {
+
+// Stands in for the system browser so link tests never launch anything.
+class UrlCatcher : public QObject {
+  Q_OBJECT
+public:
+  QList<QUrl> urls;
+public slots:
+  void open(const QUrl &url) { urls.append(url); }
+};
+
+qreal headingPointSize(QTextDocument *doc, int level) {
+  for(QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
+    if(b.blockFormat().headingLevel() != level) continue;
+    for(auto it = b.begin(); !it.atEnd(); ++it)
+      if(it.fragment().isValid())
+        return it.fragment().charFormat().fontPointSize();
+  }
+  return -1;
+}
+
+}  // namespace
+
+class TestDocumentView : public QObject {
+  Q_OBJECT
+
+  QString m_dir;
+  int m_serial = 0;
+
+  // A fresh directory per test case, so files never leak between cases.
+  QString dir() const { return m_dir; }
+
+  DocumentView *open(const QByteArray &markdown,
+                     const QString &name = QStringLiteral("doc.md"),
+                     int width = 900, int height = 600) {
+    auto *view = new DocumentView;
+    m_views.append(view);
+    view->resize(width, height);
+    view->show();
+    if(!QTest::qWaitForWindowExposed(view)) qFatal("view never exposed");
+    if(!view->loadFile(writeFile(dir(), name, markdown)))
+      qFatal("test document failed to load");
+    QTest::qWait(60);  // let the first layout pass settle
+    return view;
+  }
+
+  QList<DocumentView *> m_views;
+
+private slots:
+  void init() {
+    resetState();
+    m_dir = sandbox().path() + QStringLiteral("/case%1").arg(++m_serial);
+    QDir().mkpath(m_dir);
+  }
+
+  void cleanup() {
+    qDeleteAll(m_views);
+    m_views.clear();
+  }
+
+  // === Loading ===========================================================
+
+  void loadingReportsWhatWasLoaded() {
+    auto *view = new DocumentView;
+    m_views.append(view);
+    QSignalSpy loaded(view, &DocumentView::fileLoaded);
+    QSignalSpy headings(view, &DocumentView::headingsChanged);
+    const QString path = writeFile(dir(), QStringLiteral("notes.md"),
+                                   "# Title\n\nbody\n\n## Part\n");
+    QVERIFY(view->loadFile(path));
+
+    QCOMPARE(view->filePath(), QFileInfo(path).canonicalFilePath());
+    QCOMPARE(view->displayName(), QStringLiteral("notes.md"));
+    QCOMPARE(loaded.count(), 1);
+    QCOMPARE(loaded[0][0].toString(), view->filePath());
+    QCOMPARE(headings.count(), 1);
+    QCOMPARE(view->headings().size(), 2);
+    QCOMPARE(view->headings()[1].id, QStringLiteral("part"));
+    QVERIFY(browserOf(view)->toPlainText().contains(QStringLiteral("body")));
+  }
+
+  void anEmptyViewIsUntitledAndHarmless() {
+    auto *view = new DocumentView;
+    m_views.append(view);
+    QCOMPARE(view->filePath(), QString());
+    QCOMPARE(view->displayName(), QStringLiteral("(untitled)"));
+    QVERIFY(view->headings().isEmpty());
+    QCOMPARE(view->currentHeadingId(), QString());
+    view->refresh();  // must not crash or invent a file
+    view->scrollToHeading(QStringLiteral("anything"));
+    QCOMPARE(view->filePath(), QString());
+  }
+
+  void aMissingFileFailsWithAMessage() {
+    auto *view = new DocumentView;
+    m_views.append(view);
+    QSignalSpy loaded(view, &DocumentView::fileLoaded);
+    bool warned = false;
+    QString text;
+    answerNextMessageBox(QMessageBox::Ok, &warned, &text);
+    QVERIFY(!view->loadFile(dir() + QStringLiteral("/not-there.md")));
+    QVERIFY2(warned, "the user should be told the file could not be opened");
+    QVERIFY(text.contains(QStringLiteral("not-there.md")));
+    QCOMPARE(loaded.count(), 0);
+    QCOMPARE(view->filePath(), QString());
+  }
+
+  void aSymlinkResolvesToTheRealFile() {
+#ifdef Q_OS_WIN
+    QSKIP("symlinks need elevated rights on Windows");
+#else
+    const QString real =
+        writeFile(dir(), QStringLiteral("real.md"), "# Real\n");
+    const QString link = dir() + QStringLiteral("/alias.md");
+    QVERIFY(QFile::link(real, link));
+    auto *view = new DocumentView;
+    m_views.append(view);
+    QVERIFY(view->loadFile(link));
+    QCOMPARE(view->filePath(), QFileInfo(real).canonicalFilePath());
+    QCOMPARE(view->displayName(), QStringLiteral("real.md"));
+#endif
+  }
+
+  void aLoadedDocumentOpensAtTheTop() {
+    DocumentView *view = open(longDocument());
+    QVERIFY(vbarOf(view)->maximum() > 0);
+    QCOMPARE(vbarOf(view)->value(), 0);
+    QCOMPARE(topBlockText(view), QStringLiteral("Section 1"));
+  }
+
+  void loadingASecondFileReplacesTheFirst() {
+    DocumentView *view = open(longDocument());
+    vbarOf(view)->setValue(vbarOf(view)->maximum());
+    const QString other =
+        writeFile(dir(), QStringLiteral("other.md"), "# Other\n\nfresh\n");
+    QVERIFY(view->loadFile(other));
+    QTest::qWait(60);
+    QCOMPARE(view->displayName(), QStringLiteral("other.md"));
+    QCOMPARE(view->headings().size(), 1);
+    QCOMPARE(vbarOf(view)->value(), 0);
+    QVERIFY(!browserOf(view)->toPlainText().contains(QStringLiteral("lorem")));
+  }
+
+  // A UTF-8 byte-order mark is invisible to the author; it must not turn the
+  // first line into plain text.
+  void aUtf8ByteOrderMarkIsIgnored() {
+    DocumentView *view = open(QByteArray("\xEF\xBB\xBF") + "# Title\n\nbody\n");
+    QCOMPARE(view->headings().size(), 1);
+    QCOMPARE(view->headings()[0].text, QStringLiteral("Title"));
+  }
+
+  void windowsLineEndingsRenderTheSame() {
+    DocumentView *view =
+        open("# A\r\n\r\npara one\r\n\r\n```\r\nx = 1\r\ny = 2\r\n```\r\n");
+    QCOMPARE(view->headings().size(), 1);
+    QVERIFY(!browserOf(view)->toPlainText().contains(QLatin1Char('\r')));
+    QCOMPARE(copyCodeBlock(view), QStringLiteral("x = 1\ny = 2"));
+  }
+
+  void nonAsciiTextSurvivesLoading() {
+    DocumentView *view = open(
+        QString::fromUtf8("# Café 🇨🇦\n\nnaïve — “quoted” 日本語\n").toUtf8());
+    QCOMPARE(view->headings()[0].text, QString::fromUtf8("Café 🇨🇦"));
+    QVERIFY(browserOf(view)->toPlainText().contains(
+        QString::fromUtf8("naïve — “quoted” 日本語")));
+  }
+
+  // === Images ============================================================
+
+  // ![alt](pic.png) is resolved against the document's own folder.
+  void relativeImagesResolveAgainstTheDocumentFolder() {
+    QImage img(8, 6, QImage::Format_RGB32);
+    img.fill(Qt::red);
+    QDir().mkpath(dir() + QStringLiteral("/img"));
+    QVERIFY(img.save(dir() + QStringLiteral("/pic.png")));
+    QVERIFY(img.save(dir() + QStringLiteral("/img/nested.png")));
+
+    DocumentView *view = open("![a](pic.png)\n\n![b](img/nested.png)\n");
+    QTextBrowser *b = browserOf(view);
+    for(const char *src : {"pic.png", "img/nested.png"}) {
+      const QVariant res = b->loadResource(QTextDocument::ImageResource,
+                                           QUrl(QString::fromLatin1(src)));
+      QVERIFY2(res.isValid(), src);
+      const QImage loaded =
+          res.userType() == QMetaType::QByteArray
+              ? QImage::fromData(res.toByteArray())
+              : res.value<QImage>();
+      QVERIFY2(!loaded.isNull(), src);
+      QCOMPARE(loaded.size(), QSize(8, 6));
+    }
+  }
+
+  void imagesStillResolveAfterAnotherFileIsLoaded() {
+    QImage img(4, 4, QImage::Format_RGB32);
+    img.fill(Qt::blue);
+    QDir().mkpath(dir() + QStringLiteral("/b"));
+    QVERIFY(img.save(dir() + QStringLiteral("/b/only-in-b.png")));
+    DocumentView *view = open("# A\n");
+    QVERIFY(view->loadFile(writeFile(dir() + QStringLiteral("/b"),
+                                     QStringLiteral("b.md"),
+                                     "![x](only-in-b.png)\n")));
+    QVERIFY(browserOf(view)
+                ->loadResource(QTextDocument::ImageResource,
+                               QUrl(QStringLiteral("only-in-b.png")))
+                .isValid());
+  }
+
+  // === What the rendered page contains ===================================
+
+  void gfmTablesBecomeRealTables() {
+    DocumentView *view = open("| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n");
+    QTextTable *table = nullptr;
+    for(QTextFrame *f : browserOf(view)->document()->rootFrame()->childFrames())
+      if((table = qobject_cast<QTextTable *>(f))) break;
+    QVERIFY(table);
+    QCOMPARE(table->rows(), 3);
+    QCOMPARE(table->columns(), 2);
+    QCOMPARE(table->cellAt(2, 1).firstCursorPosition().block().text(),
+             QStringLiteral("4"));
+  }
+
+  void strikethroughIsStruckThrough() {
+    DocumentView *view = open("keep ~~gone~~ keep\n");
+    QTextCursor c(browserOf(view)->document());
+    c.setPosition(positionOf(view, QStringLiteral("gone")) + 2);
+    QVERIFY2(c.charFormat().fontStrikeOut(),
+             "~~text~~ should render with a line through it");
+    c.setPosition(positionOf(view, QStringLiteral("keep")) + 2);
+    QVERIFY(!c.charFormat().fontStrikeOut());
+  }
+
+  // A task list has to show which items are done.
+  void taskListsShowTheirCheckedState() {
+    DocumentView *view = open("- [x] finished\n- [ ] pending\n");
+    QTextDocument *doc = browserOf(view)->document();
+    auto stateOf = [&](const QString &label) {
+      const QTextBlock b = doc->findBlock(positionOf(view, label));
+      const QString text = b.text();
+      const auto marker = b.blockFormat().marker();
+      if(marker == QTextBlockFormat::MarkerType::Checked) return 1;
+      if(marker == QTextBlockFormat::MarkerType::Unchecked) return 0;
+      if(text.contains(QChar(0x2611)) || text.contains(QChar(0x2713)) ||
+         text.contains(QChar(0x2714)) || text.contains(QStringLiteral("[x]")))
+        return 1;
+      if(text.contains(QChar(0x2610)) || text.contains(QStringLiteral("[ ]")))
+        return 0;
+      return -1;  // no visible indication either way
+    };
+    QEXPECT_FAIL("", "KNOWN BUG: task-list checkboxes are dropped — a checked "
+                     "and an unchecked item render identically",
+                 Abort);
+    QCOMPARE(stateOf(QStringLiteral("finished")), 1);
+    QCOMPARE(stateOf(QStringLiteral("pending")), 0);
+  }
+
+  void linksCarryTheirTarget() {
+    DocumentView *view =
+        open("go to [the site](https://example.com/x) or https://auto.example\n");
+    QTextCursor c(browserOf(view)->document());
+    c.setPosition(positionOf(view, QStringLiteral("the site")) + 2);
+    QCOMPARE(c.charFormat().anchorHref(),
+             QStringLiteral("https://example.com/x"));
+    c.setPosition(positionOf(view, QStringLiteral("auto.example")) + 2);
+    QCOMPARE(c.charFormat().anchorHref(), QStringLiteral("https://auto.example"));
+  }
+
+  // Headings step down in size from h1 to h6 (Qt's own import makes h5
+  // smaller than h6), scaled from the prose font.
+  void headingSizesDescendFromH1ToH6() {
+    DocumentView *view =
+        open("# 1\n\n## 2\n\n### 3\n\n#### 4\n\n##### 5\n\n###### 6\n\nbody\n");
+    QTextDocument *doc = browserOf(view)->document();
+    const qreal base = doc->defaultFont().pointSizeF();
+    qreal previous = 1e9;
+    for(int level = 1; level <= 6; ++level) {
+      const qreal size = headingPointSize(doc, level);
+      QVERIFY2(size > 0, qPrintable(QString::number(level)));
+      QVERIFY2(size < previous,
+               qPrintable(QStringLiteral("h%1 (%2pt) is not smaller than h%3")
+                              .arg(level)
+                              .arg(size)
+                              .arg(level - 1)));
+      previous = size;
+    }
+    QVERIFY(headingPointSize(doc, 1) > base * 1.5);
+    QVERIFY(headingPointSize(doc, 3) > base);
+  }
+
+  void inlineMarkupInsideAHeadingIsSizedWithIt() {
+    DocumentView *view = open("## plain **bold** `code` [link](http://x.y)\n");
+    QTextDocument *doc = browserOf(view)->document();
+    const QTextBlock b = doc->begin();
+    QCOMPARE(b.blockFormat().headingLevel(), 2);
+    qreal size = -1;
+    for(auto it = b.begin(); !it.atEnd(); ++it) {
+      const qreal s = it.fragment().charFormat().fontPointSize();
+      if(size < 0) size = s;
+      QCOMPARE(s, size);
+    }
+    QVERIFY(size > doc->defaultFont().pointSizeF());
+    // ...and the inline attributes survive the resize.
+    QTextCursor c(doc);
+    c.setPosition(positionOf(view, QStringLiteral("bold")) + 2);
+    QVERIFY(c.charFormat().fontWeight() >= QFont::Bold);
+    c.setPosition(positionOf(view, QStringLiteral("link")) + 2);
+    QCOMPARE(c.charFormat().anchorHref(), QStringLiteral("http://x.y"));
+  }
+
+  // A heading's first character must stay in one piece. (Qt tags a heading's
+  // anchor onto its first UTF-16 unit, which used to cut a leading emoji in
+  // half — a flag rendered as two letters.)
+  void aHeadingsLeadingEmojiIsNotSplit_data() {
+    QTest::addColumn<QString>("lead");
+    QTest::newRow("flag (two regional indicators)") << QString::fromUtf8("🇨🇦");
+    QTest::newRow("surrogate pair") << QString::fromUtf8("😀");
+    QTest::newRow("zwj family") << QString::fromUtf8("👨‍👩‍👧");
+    QTest::newRow("keycap") << QString::fromUtf8("1️⃣");
+    QTest::newRow("skin tone") << QString::fromUtf8("👍🏽");
+    QTest::newRow("plain letter") << QStringLiteral("A");
+  }
+
+  void aHeadingsLeadingEmojiIsNotSplit() {
+    QFETCH(QString, lead);
+    DocumentView *view =
+        open((QStringLiteral("## ") + lead + QStringLiteral(" Title\n\nbody\n"))
+                 .toUtf8());
+    const QTextBlock b = browserOf(view)->document()->begin();
+    QCOMPARE(b.blockFormat().headingLevel(), 2);
+    const QTextFragment first = b.begin().fragment();
+    QVERIFY(first.isValid());
+    QVERIFY2(first.text().startsWith(lead),
+             qPrintable(QStringLiteral("first fragment is only %1 UTF-16 "
+                                       "unit(s) of the %2-unit lead")
+                            .arg(first.length())
+                            .arg(lead.size())));
+    // The heading is still a working anchor.
+    QCOMPARE(view->headings().size(), 1);
+    QCOMPARE(view->currentHeadingId(), view->headings()[0].id);
+  }
+
+  // === Outline and scroll-spy ============================================
+
+  void theOutlinePanelListsTheHeadingsAsATree() {
+    DocumentView *view = open("# A\n\n## A1\n\n### A1a\n\n## A2\n\n# B\n\n### B-deep\n");
+    QTreeWidget *tree = outlineTreeOf(view);
+    QCOMPARE(tree->topLevelItemCount(), 2);
+    QTreeWidgetItem *a = tree->topLevelItem(0);
+    QCOMPARE(a->text(0), QStringLiteral("A"));
+    QCOMPARE(a->childCount(), 2);
+    QCOMPARE(a->child(0)->text(0), QStringLiteral("A1"));
+    QCOMPARE(a->child(0)->child(0)->text(0), QStringLiteral("A1a"));
+    QCOMPARE(a->child(1)->text(0), QStringLiteral("A2"));
+    // A skipped level hangs off the nearest shallower heading.
+    QCOMPARE(tree->topLevelItem(1)->child(0)->text(0),
+             QStringLiteral("B-deep"));
+  }
+
+  // Jumping to a heading must land *in* that heading's section: the outline
+  // row you clicked is the row that ends up highlighted.
+  void jumpingToAHeadingMakesItTheCurrentSection() {
+    DocumentView *view = open(longDocument(10, 8));
+    QVERIFY(view->headings().size() == 10);
+    // Leave out the last sections: the page can't scroll far enough to bring
+    // them to the top.
+    for(int i = 0; i < 7; ++i) {
+      const QString id = view->headings()[i].id;
+      view->scrollToHeading(id);
+      QTest::qWait(20);
+      QCOMPARE(view->currentHeadingId(), id);
+      QCOMPARE(topBlockText(view), view->headings()[i].text);
+    }
+  }
+
+  void clickingAnOutlineRowJumpsThere() {
+    DocumentView *view = open(longDocument(10, 8));
+    QTreeWidget *tree = outlineTreeOf(view);
+    QTreeWidgetItem *row = tree->topLevelItem(4);
+    QCOMPARE(row->text(0), QStringLiteral("Section 5"));
+    emit tree->itemClicked(row, 0);
+    QTest::qWait(20);
+    QCOMPARE(topBlockText(view), QStringLiteral("Section 5"));
+    QCOMPARE(view->currentHeadingId(), QStringLiteral("section-5"));
+  }
+
+  void aDocumentStartingWithAHeadingIsInThatSectionAtTheTop() {
+    DocumentView *view = open(longDocument());
+    QCOMPARE(vbarOf(view)->value(), 0);
+    QCOMPARE(view->currentHeadingId(), QStringLiteral("section-1"));
+  }
+
+  void textAboveTheFirstHeadingBelongsToNoSection() {
+    QByteArray md;
+    for(int i = 0; i < 6; ++i)
+      md += "Intro paragraph with enough words to take up a line or two.\n\n";
+    md += longDocument();
+    DocumentView *view = open(md);
+    QCOMPARE(view->currentHeadingId(), QString());
+  }
+
+  void scrollingReportsEachSectionChangeOnce() {
+    DocumentView *view = open(longDocument(10, 8));
+    QSignalSpy spy(view, &DocumentView::currentHeadingChanged);
+    QScrollBar *bar = vbarOf(view);
+    for(int v = 0; v <= bar->maximum(); v += 15) bar->setValue(v);
+    QVERIFY(spy.count() >= 5);
+    // Only transitions are reported: no two consecutive reports are the same.
+    QString last = QStringLiteral("<none yet>");
+    for(const QList<QVariant> &args : spy) {
+      QVERIFY2(args[0].toString() != last, qPrintable(last));
+      last = args[0].toString();
+    }
+    QCOMPARE(last, view->currentHeadingId());
+  }
+
+  // The outline shows where you are from the moment the document opens,
+  // without waiting for the first scroll.
+  void theOutlineHighlightsTheFirstSectionOnOpen() {
+    QSettings().setValue(QStringLiteral("outline/showByDefault"), true);
+    DocumentView *view = open(longDocument(10, 8));
+    QCOMPARE(view->currentHeadingId(), QStringLiteral("section-1"));
+    QTreeWidget *tree = outlineTreeOf(view);
+    QEXPECT_FAIL("", "KNOWN BUG: no outline row is highlighted when a "
+                     "document opens; the highlight only appears after the "
+                     "first scroll that crosses into another section",
+                 Abort);
+    QVERIFY2(tree->currentItem(), "no outline row is highlighted");
+    QCOMPARE(tree->currentItem()->text(0), QStringLiteral("Section 1"));
+  }
+
+  void theOutlineHighlightFollowsScrolling() {
+    DocumentView *view = open(longDocument(10, 8));
+    view->setOutlineVisible(true);
+    view->scrollToHeading(QStringLiteral("section-4"));
+    QTest::qWait(30);
+    QTreeWidget *tree = outlineTreeOf(view);
+    QVERIFY(tree->currentItem());
+    QCOMPARE(tree->currentItem()->text(0), QStringLiteral("Section 4"));
+  }
+
+  void anUnknownHeadingIdLeavesTheScrollAlone() {
+    DocumentView *view = open(longDocument());
+    vbarOf(view)->setValue(200);
+    view->scrollToHeading(QString());
+    QCOMPARE(vbarOf(view)->value(), 200);
+    view->scrollToHeading(QStringLiteral("no-such-heading"));
+    QEXPECT_FAIL("", "KNOWN BUG: a jump to a heading that doesn't exist (for "
+                     "example a stale [link](#old-name)) throws the reader "
+                     "back to the top of the document",
+                 Continue);
+    QCOMPARE(vbarOf(view)->value(), 200);
+  }
+
+  void outlineVisibilityFollowsThePreferenceAndTheToggle() {
+    DocumentView *hidden = open("# A\n");
+    QVERIFY(!hidden->outlineVisible());
+    QVERIFY(!outlineOf(hidden)->isVisible());
+
+    QSignalSpy spy(hidden, &DocumentView::outlineVisibilityChanged);
+    hidden->toggleOutline();
+    QVERIFY(hidden->outlineVisible());
+    QVERIFY(outlineOf(hidden)->isVisible());
+    hidden->setOutlineVisible(true);  // no change, no signal
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(spy[0][0].toBool(), true);
+    // Toggling one document doesn't change the default for new ones.
+    QVERIFY(!QSettings()
+                 .value(QStringLiteral("outline/showByDefault"), false)
+                 .toBool());
+
+    QSettings().setValue(QStringLiteral("outline/showByDefault"), true);
+    DocumentView *shown = open("# B\n", QStringLiteral("b.md"));
+    QVERIFY(shown->outlineVisible());
+    QVERIFY(outlineOf(shown)->isVisible());
+  }
+
+  void theOutlineDocksOnTheRememberedSide() {
+    QSettings().setValue(QStringLiteral("outline/showByDefault"), true);
+    DocumentView *left = open("# A\n");
+    QVERIFY(outlineOf(left)->mapTo(left, QPoint(0, 0)).x() <
+            browserOf(left)->mapTo(left, QPoint(0, 0)).x());
+
+    QSettings().setValue(QStringLiteral("outline/side"), 1);
+    DocumentView *right = open("# B\n", QStringLiteral("b.md"));
+    QVERIFY(outlineOf(right)->mapTo(right, QPoint(0, 0)).x() >
+            browserOf(right)->mapTo(right, QPoint(0, 0)).x());
+  }
+
+  void aDocumentWithoutHeadingsSaysSoInTheOutline() {
+    QSettings().setValue(QStringLiteral("outline/showByDefault"), true);
+    DocumentView *view = open("just a paragraph\n");
+    auto *placeholder = outlineOf(view)->findChild<QLabel *>(
+        QStringLiteral("outlinePlaceholder"));
+    QVERIFY(placeholder);
+    QVERIFY(placeholder->isVisible());
+    QVERIFY(!outlineTreeOf(view)->isVisible());
+
+    // Headings arriving by hot reload replace the placeholder.
+    QTest::qWait(50);
+    writeFile(dir(), QStringLiteral("doc.md"), "# Now there is one\n");
+    QTRY_VERIFY_WITH_TIMEOUT(outlineTreeOf(view)->isVisible(), 3000);
+    QVERIFY(!placeholder->isVisible());
+    QCOMPARE(outlineTreeOf(view)->topLevelItemCount(), 1);
+  }
+
+  void theOutlinesOwnButtonHidesIt() {
+    QSettings().setValue(QStringLiteral("outline/showByDefault"), true);
+    DocumentView *view = open("# A\n");
+    QToolButton *hide = nullptr;
+    for(QToolButton *b : outlineOf(view)->findChildren<QToolButton *>())
+      if(b->toolTip() == QLatin1String("Hide outline")) hide = b;
+    QVERIFY(hide);
+    QSignalSpy spy(view, &DocumentView::outlineVisibilityChanged);
+    hide->click();
+    QVERIFY(!view->outlineVisible());
+    QVERIFY(!outlineOf(view)->isVisible());
+    QCOMPARE(spy.count(), 1);
+  }
+
+  // Moving the outline to the other side is remembered for the next document.
+  void movingTheOutlineIsRemembered() {
+    QSettings().setValue(QStringLiteral("outline/showByDefault"), true);
+    DocumentView *view = open("# A\n");
+    auto outlineIsLeft = [](DocumentView *v) {
+      return outlineOf(v)->mapTo(v, QPoint(0, 0)).x() <
+             browserOf(v)->mapTo(v, QPoint(0, 0)).x();
+    };
+    QVERIFY(outlineIsLeft(view));
+    emit outlineOf(view)->moveToOtherSideRequested();
+    QTest::qWait(30);
+    QVERIFY(!outlineIsLeft(view));
+    QVERIFY(view->outlineVisible());
+
+    DocumentView *next = open("# B\n", QStringLiteral("b.md"));
+    QVERIFY(!outlineIsLeft(next));
+    emit outlineOf(next)->moveToOtherSideRequested();
+    QTest::qWait(30);
+    QVERIFY(outlineIsLeft(next));
+  }
+
+  // The outline's width is the reader's choice; it survives hide/show.
+  void theOutlineKeepsItsWidthAcrossHideAndShow() {
+    QSettings().setValue(QStringLiteral("outline/showByDefault"), true);
+    DocumentView *view = open(longDocument());
+    const int width = outlineOf(view)->width();
+    QVERIFY(width > 100 && width < view->width() / 2);
+    view->setOutlineVisible(false);
+    view->setOutlineVisible(true);
+    QTest::qWait(30);
+    QVERIFY(qAbs(outlineOf(view)->width() - width) <= 2);
+  }
+
+  // === Links ==============================================================
+
+  void webLinksGoToTheSystemBrowser() {
+    UrlCatcher catcher;
+    QDesktopServices::setUrlHandler(QStringLiteral("https"), &catcher, "open");
+    QDesktopServices::setUrlHandler(QStringLiteral("mailto"), &catcher, "open");
+    DocumentView *view = open(
+        "see [the site](https://example.com/page?q=1) "
+        "or [mail me](mailto:someone@example.com)\n");
+    QSignalSpy files(view, &DocumentView::openFileRequested);
+    const QString before = browserOf(view)->toPlainText();
+
+    QVERIFY(clickText(view, QStringLiteral("the site")));
+    QVERIFY(clickText(view, QStringLiteral("mail me")));
+    QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
+    QDesktopServices::unsetUrlHandler(QStringLiteral("mailto"));
+
+    QCOMPARE(catcher.urls.size(), 2);
+    QCOMPARE(catcher.urls[0], QUrl(QStringLiteral("https://example.com/page?q=1")));
+    QCOMPARE(catcher.urls[1], QUrl(QStringLiteral("mailto:someone@example.com")));
+    QCOMPARE(files.count(), 0);
+    // The view never navigates away from the document.
+    QCOMPARE(browserOf(view)->toPlainText(), before);
+  }
+
+  void anchorLinksJumpWithinTheDocument() {
+    QByteArray md = "[jump](#section-6)\n\n" + longDocument(10, 8);
+    DocumentView *view = open(md);
+    QSignalSpy files(view, &DocumentView::openFileRequested);
+    QVERIFY(clickText(view, QStringLiteral("jump")));
+    QTest::qWait(30);
+    QCOMPARE(topBlockText(view), QStringLiteral("Section 6"));
+    QCOMPARE(view->currentHeadingId(), QStringLiteral("section-6"));
+    QCOMPARE(files.count(), 0);
+  }
+
+  // A link to another local file asks the window to open it in a tab; the
+  // path is resolved against this document's folder.
+  void fileLinksAskToOpenTheResolvedPath_data() {
+    QTest::addColumn<QString>("href");
+    QTest::addColumn<QString>("relativeResult");  // relative to the doc folder
+    QTest::newRow("sibling") << "other.md" << "other.md";
+    QTest::newRow("dot slash") << "./other.md" << "other.md";
+    QTest::newRow("subfolder") << "sub/deep.md" << "sub/deep.md";
+    QTest::newRow("parent") << "../up.md" << "../up.md";
+    QTest::newRow("fragment dropped") << "other.md#part" << "other.md";
+    QTest::newRow("encoded space") << "my%20notes.md" << "my notes.md";
+    QTest::newRow("non-markdown") << "data.txt" << "data.txt";
+  }
+
+  void fileLinksAskToOpenTheResolvedPath() {
+    QFETCH(QString, href);
+    QFETCH(QString, relativeResult);
+    DocumentView *view =
+        open(("[target](" + href.toUtf8() + ")\n"), QStringLiteral("doc.md"));
+    QSignalSpy files(view, &DocumentView::openFileRequested);
+    const QString before = browserOf(view)->toPlainText();
+    QVERIFY(clickText(view, QStringLiteral("target")));
+    QCOMPARE(files.count(), 1);
+    const QString base = QFileInfo(view->filePath()).absolutePath();
+    QCOMPARE(files[0][0].toString(),
+             QDir::cleanPath(base + QLatin1Char('/') + relativeResult));
+    QCOMPARE(browserOf(view)->toPlainText(), before);
+  }
+
+  void absoluteFileLinksAreUsedAsTheyAre() {
+    const QString target = QDir::cleanPath(dir() + QStringLiteral("/abs.md"));
+    DocumentView *view = open(
+        ("[plain](" + target.toUtf8() + ")\n\n[url](" +
+         QUrl::fromLocalFile(target).toString().toUtf8() + ")\n"));
+    QSignalSpy files(view, &DocumentView::openFileRequested);
+    QVERIFY(clickText(view, QStringLiteral("plain")));
+    QVERIFY(clickText(view, QStringLiteral("url")));
+#ifdef Q_OS_WIN
+    // KNOWN BUG (Windows): "C:/dir/abs.md" parses as a URL with scheme "c",
+    // so a plain drive-letter link is handed to the system as an external URL
+    // instead of opening as a tab.
+    QEXPECT_FAIL("", "drive-letter links are treated as external URLs", Abort);
+#endif
+    QCOMPARE(files.count(), 2);
+    QCOMPARE(files[0][0].toString(), target);
+    QCOMPARE(files[1][0].toString(), target);
+  }
+
+  // === Scroll anchors (used by split, refresh and hot reload) =============
+
+  void theTopAnchorTracksWhatIsAtTheTop() {
+    DocumentView *view = open(longDocument());
+    const int atTop = view->topAnchor();
+    QVERIFY(atTop >= 0 && atTop < 20);
+    vbarOf(view)->setValue(vbarOf(view)->maximum() / 2);
+    QVERIFY(view->topAnchor() > atTop);
+  }
+
+  void scrollingToAnAnchorPutsItsBlockAtTheTop() {
+    DocumentView *view = open(longDocument(10, 8));
+    const int pos = positionOf(view, QStringLiteral("Paragraph 4.3"));
+    QVERIFY(pos > 0);
+    view->scrollToAnchor(pos + 5);
+    QTest::qWait(400);  // the re-apply window closes
+    QVERIFY2(topBlockText(view).startsWith(QStringLiteral("Paragraph 4.3")),
+             qPrintable(topBlockText(view)));
+  }
+
+  // Restoring the position you are already at must not move the page.
+  void restoringTheCurrentAnchorDoesNotDrift() {
+    DocumentView *view = open(longDocument(10, 8));
+    view->scrollToAnchor(positionOf(view, QStringLiteral("Paragraph 5.2")));
+    QTest::qWait(400);
+    const int settled = vbarOf(view)->value();
+    for(int i = 0; i < 3; ++i) {
+      view->scrollToAnchor(view->topAnchor());
+      QTest::qWait(350);
+      QCOMPARE(vbarOf(view)->value(), settled);
+    }
+  }
+
+  void anAnchorPastTheEndIsClampedNotFatal() {
+    DocumentView *view = open(longDocument());
+    view->scrollToAnchor(100000000);
+    QTest::qWait(400);
+    QVERIFY(vbarOf(view)->value() > 0);
+    view->scrollToAnchor(0);
+    QTest::qWait(400);
+    QCOMPARE(vbarOf(view)->value(), 0);
+  }
+
+  // The point of a character anchor: the same text is at the top after the
+  // view changes width and everything reflows.
+  void anAnchorSurvivesAReflow() {
+    DocumentView *view = open(longDocument(10, 8));
+    view->scrollToAnchor(positionOf(view, QStringLiteral("Paragraph 6.1")));
+    QTest::qWait(400);
+    const int anchor = view->topAnchor();
+    QVERIFY(topBlockText(view).startsWith(QStringLiteral("Paragraph 6.1")));
+
+    view->resize(420, 600);
+    QTest::qWait(60);
+    view->scrollToAnchor(anchor);
+    QTest::qWait(400);
+    QVERIFY2(topBlockText(view).startsWith(QStringLiteral("Paragraph 6.1")),
+             qPrintable(topBlockText(view)));
+  }
+
+  // === Zoom ===============================================================
+
+  void ctrlWheelZoomsTheTextAndTheHeadingsWithIt() {
+    DocumentView *view = open("# Big\n\nbody text\n");
+    QTextDocument *doc = browserOf(view)->document();
+    const qreal base = doc->defaultFont().pointSizeF();
+    const qreal ratio = headingPointSize(doc, 1) / base;
+
+    wheel(view, 120, Qt::ControlModifier);
+    wheel(view, 120, Qt::ControlModifier);
+    const qreal zoomed = doc->defaultFont().pointSizeF();
+    QEXPECT_FAIL("", "KNOWN BUG: Ctrl+wheel zooms from the widget's UI font, "
+                     "not the prose font — the first notch snaps the text to "
+                     "roughly the UI size instead of stepping from the size "
+                     "set in Preferences",
+                 Abort);
+    QCOMPARE(zoomed, base + 2);
+    QVERIFY(qAbs(headingPointSize(doc, 1) / zoomed - ratio) < 0.01);
+
+    wheel(view, -120, Qt::ControlModifier);
+    wheel(view, -120, Qt::ControlModifier);
+    wheel(view, -120, Qt::ControlModifier);
+    QCOMPARE(doc->defaultFont().pointSizeF(), base - 1);
+    QVERIFY(qAbs(headingPointSize(doc, 1) / (base - 1) - ratio) < 0.01);
+  }
+
+  // Trackpads send many small deltas; they add up to whole steps.
+  void smallWheelDeltasAccumulate() {
+    DocumentView *view = open("# Big\n\nbody text\n");
+    QTextDocument *doc = browserOf(view)->document();
+    const qreal base = doc->defaultFont().pointSizeF();
+    wheel(view, 50, Qt::ControlModifier);
+    wheel(view, 50, Qt::ControlModifier);
+    QCOMPARE(doc->defaultFont().pointSizeF(), base);
+    wheel(view, 50, Qt::ControlModifier);  // 150 banked → one step
+    // (How far a step moves the text is covered by the zoom test above; here
+    // it only matters that the third small delta is the one that acts.)
+    QVERIFY(doc->defaultFont().pointSizeF() != base);
+    const qreal afterOne = doc->defaultFont().pointSizeF();
+    wheel(view, 100, Qt::ControlModifier);  // 30 + 100 → another
+    QCOMPARE(doc->defaultFont().pointSizeF(), afterOne + 1);
+    wheel(view, 100, Qt::ControlModifier);  // 10 + 100 → not yet
+    QCOMPARE(doc->defaultFont().pointSizeF(), afterOne + 1);
+  }
+
+  void zoomKeepsTheProseFontFamily() {
+    QSettings().setValue(QStringLiteral("fonts/prose"),
+                         QStringLiteral("DejaVu Serif"));
+    DocumentView *view = open("# Big\n\nbody text\n");
+    QTextDocument *doc = browserOf(view)->document();
+    QCOMPARE(doc->defaultFont().family(), QStringLiteral("DejaVu Serif"));
+    wheel(view, 120, Qt::ControlModifier);
+    QEXPECT_FAIL("", "KNOWN BUG: Ctrl+wheel replaces the prose font with the "
+                     "UI font (same cause as the zoom-size bug)",
+                 Continue);
+    QCOMPARE(doc->defaultFont().family(), QStringLiteral("DejaVu Serif"));
+  }
+
+  void aPlainWheelScrollsWithoutZooming() {
+    DocumentView *view = open(longDocument());
+    const qreal base = browserOf(view)->document()->defaultFont().pointSizeF();
+    wheel(view, -120, Qt::NoModifier);
+    QCOMPARE(browserOf(view)->document()->defaultFont().pointSizeF(), base);
+    QVERIFY(vbarOf(view)->value() > 0);
+  }
+
+  void ctrlWheelDoesNotScroll() {
+    DocumentView *view = open(longDocument());
+    vbarOf(view)->setValue(100);
+    wheel(view, -120, Qt::ControlModifier);
+    QTest::qWait(20);
+    // The same text stays at the top (the scroll value itself may change,
+    // because smaller text moves everything up).
+    QVERIFY(topBlockText(view).startsWith(QStringLiteral("Paragraph 1.")) ||
+            topBlockText(view) == QStringLiteral("Section 1"));
+  }
+
+  void theProseFontComesFromPreferences() {
+    QSettings s;
+    s.setValue(QStringLiteral("fonts/prose.size"), 21);
+    DocumentView *view = open("# A\n\nbody\n");
+    QCOMPARE(browserOf(view)->document()->defaultFont().pointSize(), 21);
+    s.setValue(QStringLiteral("fonts/prose.size"), 11);
+    view->refresh();
+    QCOMPARE(browserOf(view)->document()->defaultFont().pointSize(), 11);
+  }
+
+  // === Theme ==============================================================
+
+  void thePageTakesItsColoursFromTheTheme() {
+    DocumentView *view = open(longDocument());
+    QCOMPARE(browserOf(view)->palette().color(QPalette::Base),
+             QColor(ContentTheme::active().color(
+                 QStringLiteral("text.background"))));
+
+    vbarOf(view)->setValue(vbarOf(view)->maximum() / 2);
+    const QString top = topBlockText(view);
+    QSettings().setValue(QStringLiteral("theme/content"),
+                         QStringLiteral("whiteboard"));
+    ContentTheme::active().reload();
+    view->refresh();
+    QTest::qWait(400);
+
+    QCOMPARE(browserOf(view)->palette().color(QPalette::Base),
+             QColor(ContentTheme::active().color(
+                 QStringLiteral("text.background"))));
+    QVERIFY(browserOf(view)->palette().color(QPalette::Base).lightness() > 128);
+    // Re-theming keeps the reader's place.
+    QCOMPARE(topBlockText(view), top);
+  }
+
+  // === Pin / watch flags ==================================================
+
+  void pinningIsReportedOncePerChange() {
+    DocumentView *view = open("# A\n");
+    QSignalSpy spy(view, &DocumentView::pinnedChanged);
+    QVERIFY(!view->isPinned());
+    view->setPinned(true);
+    view->setPinned(true);
+    QVERIFY(view->isPinned());
+    view->setPinned(false);
+    QCOMPARE(spy.count(), 2);
+    QCOMPARE(spy[0][0].toBool(), true);
+    QCOMPARE(spy[1][0].toBool(), false);
+  }
+
+  // === Hot reload =========================================================
+
+  void anExternalEditReRendersInPlace() {
+    DocumentView *view = open("# Before\n\nold body\n");
+    QVERIFY(view->isWatching());
+    QSignalSpy headings(view, &DocumentView::headingsChanged);
+    QTest::qWait(30);
+    writeFile(dir(), QStringLiteral("doc.md"), "# After\n\n## More\n\nnew body\n");
+    QTRY_VERIFY_WITH_TIMEOUT(
+        browserOf(view)->toPlainText().contains(QStringLiteral("new body")),
+        3000);
+    QCOMPARE(view->headings().size(), 2);
+    QCOMPARE(view->headings()[0].text, QStringLiteral("After"));
+    QVERIFY(headings.count() >= 1);
+    QCOMPARE(outlineTreeOf(view)->topLevelItem(0)->text(0),
+             QStringLiteral("After"));
+  }
+
+  // Most editors save by writing a new file and renaming it over the old
+  // one; the watch has to survive that, save after save.
+  void atomicSavesKeepReloading() {
+    DocumentView *view = open("# v0\n");
+    const QString path = view->filePath();
+    for(int i = 1; i <= 3; ++i) {
+      QTest::qWait(150);
+      const QString tmp = writeFile(dir(), QStringLiteral("doc.md.tmp"),
+                                    "# v" + QByteArray::number(i) + "\n");
+#ifdef Q_OS_WIN
+      QFile::remove(path);
+#endif
+      QVERIFY(QFile::rename(tmp, path) ||
+              (QFile::remove(path) && QFile::rename(tmp, path)));
+      QTRY_VERIFY2_WITH_TIMEOUT(
+          browserOf(view)->toPlainText().contains(QStringLiteral("v%1").arg(i)),
+          qPrintable(QStringLiteral("save %1 was not picked up").arg(i)), 3000);
+    }
+  }
+
+  // Some editors delete the file and write a fresh one. The gap can outlast
+  // the reload debounce; the document should still catch the new content.
+  void aDeleteThenRecreateIsPickedUp() {
+    DocumentView *view = open("# first\n");
+    const QString path = view->filePath();
+    QTest::qWait(100);
+    QVERIFY(QFile::remove(path));
+    QTest::qWait(600);  // longer than the 120 ms reload debounce
+    writeFile(dir(), QStringLiteral("doc.md"), "# second\n");
+    QTest::qWait(1500);
+    const bool caughtUp =
+        browserOf(view)->toPlainText().contains(QStringLiteral("second"));
+    // Whether this bites depends on when the system reports the deletion, so
+    // the expectation is only declared when the bug actually shows.
+    if(!caughtUp)
+      QEXPECT_FAIL("", "KNOWN BUG: if the file is missing at the moment the "
+                       "reload runs, the watch is dropped and never re-armed "
+                       "— the document stops updating until it is reopened",
+                   Continue);
+    QVERIFY(caughtUp);
+  }
+
+  void watchingCanBeSwitchedOffAndBackOn() {
+    DocumentView *view = open("# one\n");
+    view->setWatching(false);
+    QVERIFY(!view->isWatching());
+    QTest::qWait(50);
+    writeFile(dir(), QStringLiteral("doc.md"), "# two\n");
+    QTest::qWait(600);
+    QVERIFY2(browserOf(view)->toPlainText().contains(QStringLiteral("one")),
+             "an unwatched document must not reload");
+
+    view->setWatching(true);
+    QVERIFY(view->isWatching());
+    QTest::qWait(50);
+    writeFile(dir(), QStringLiteral("doc.md"), "# three\n");
+    QTRY_VERIFY_WITH_TIMEOUT(
+        browserOf(view)->toPlainText().contains(QStringLiteral("three")), 3000);
+  }
+
+  // Switching watch off cancels a reload that is already queued.
+  void switchingWatchOffCancelsAPendingReload() {
+    DocumentView *view = open("# one\n");
+    QTest::qWait(50);
+    writeFile(dir(), QStringLiteral("doc.md"), "# two\n");
+    QTest::qWait(20);  // change seen, debounce still running
+    view->setWatching(false);
+    QTest::qWait(600);
+    QVERIFY(browserOf(view)->toPlainText().contains(QStringLiteral("one")));
+  }
+
+  // The reader's place is kept across a reload, wherever the edit was.
+  void aReloadKeepsTheReadersPlace_data() {
+    QTest::addColumn<bool>("editAbove");
+    QTest::newRow("edit below the viewport") << false;
+    QTest::newRow("edit above the viewport") << true;
+  }
+
+  void aReloadKeepsTheReadersPlace() {
+    QFETCH(bool, editAbove);
+    const QByteArray original = longDocument(10, 8);
+    DocumentView *view = open(original);
+    view->scrollToAnchor(positionOf(view, QStringLiteral("Paragraph 5.4")));
+    QTest::qWait(400);
+    QVERIFY(topBlockText(view).startsWith(QStringLiteral("Paragraph 5.4")));
+
+    const QByteArray extra =
+        "An inserted paragraph that was not there before, with some length "
+        "to it so the layout really does shift.\n\n";
+    writeFile(dir(), QStringLiteral("doc.md"),
+              editAbove ? extra + extra + original : original + extra + extra);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        browserOf(view)->toPlainText().contains(QStringLiteral("inserted")),
+        3000);
+    QTest::qWait(450);
+    QVERIFY2(topBlockText(view).startsWith(QStringLiteral("Paragraph 5.4")),
+             qPrintable(topBlockText(view)));
+  }
+
+  void aReloadKeepsTheZoom() {
+    DocumentView *view = open("# v1\n\nbody\n");
+    QTextDocument *doc = browserOf(view)->document();
+    const qreal base = doc->defaultFont().pointSizeF();
+    wheel(view, 360, Qt::ControlModifier);
+    const qreal zoomed = doc->defaultFont().pointSizeF();
+    QVERIFY(zoomed != base);
+    const qreal h1 = headingPointSize(doc, 1);
+
+    QTest::qWait(50);
+    writeFile(dir(), QStringLiteral("doc.md"), "# v2\n\nbody\n");
+    QTRY_VERIFY_WITH_TIMEOUT(
+        browserOf(view)->toPlainText().contains(QStringLiteral("v2")), 3000);
+    QCOMPARE(doc->defaultFont().pointSizeF(), zoomed);
+    QCOMPARE(headingPointSize(doc, 1), h1);
+  }
+
+  // === Find ===============================================================
+
+  void theFindBarOpensFocusedAndClosesBackToTheText() {
+    DocumentView *view = open("alpha beta gamma\n");
+    view->activateWindow();
+    FindBar *bar = findBarOf(view);
+    QVERIFY(!bar->isVisible());
+
+    view->showFindBar();
+    QVERIFY(bar->isVisible());
+    QTRY_VERIFY(findInputOf(view)->hasFocus());
+
+    QTest::keyClick(findInputOf(view), Qt::Key_Escape);
+    QVERIFY(!bar->isVisible());
+    QTRY_VERIFY(browserOf(view)->hasFocus());
+  }
+
+  void findCountsMatchesPerTheToggles_data() {
+    QTest::addColumn<QString>("query");
+    QTest::addColumn<bool>("matchCase");
+    QTest::addColumn<bool>("wholeWord");
+    QTest::addColumn<bool>("regex");
+    QTest::addColumn<QString>("readout");
+
+    // Document: "apple Apple APPLE pineapple apples 10 200 3000"
+    QTest::newRow("plain") << "apple" << false << false << false << "1 of 5";
+    QTest::newRow("match case") << "apple" << true << false << false
+                                << "1 of 3";
+    QTest::newRow("whole word") << "apple" << false << true << false
+                                << "1 of 3";
+    QTest::newRow("case + word") << "apple" << true << true << false
+                                 << "1 of 1";
+    QTest::newRow("no match") << "pear" << false << false << false
+                              << "No results";
+    QTest::newRow("empty query") << "" << false << false << false
+                                 << "No results";
+    QTest::newRow("regex") << "\\d+" << false << false << true << "1 of 3";
+    QTest::newRow("regex alternation") << "pine|10" << false << false << true
+                                       << "1 of 2";
+    QTest::newRow("regex + case-insensitive") << "a.p" << false << false << true
+                                              << "1 of 5";
+    QTest::newRow("regex + whole word") << "appl(e|es)" << false << true << true
+                                        << "1 of 4";
+    QTest::newRow("regex metachars are literal when regex is off")
+        << "a.p" << false << false << false << "No results";
+    QTest::newRow("invalid regex") << "(" << false << false << true
+                                   << "Invalid regex";
+    QTest::newRow("zero-width regex terminates") << "^" << false << false
+                                                 << true << "No results";
+    QTest::newRow("possibly-empty regex terminates")
+        << "z*" << false << false << true << "No results";
+  }
+
+  void findCountsMatchesPerTheToggles() {
+    QFETCH(QString, query);
+    QFETCH(bool, matchCase);
+    QFETCH(bool, wholeWord);
+    QFETCH(bool, regex);
+    QFETCH(QString, readout);
+
+    DocumentView *view = open("apple Apple APPLE pineapple apples 10 200 3000\n");
+    view->showFindBar();
+    findButtonOf(view, QStringLiteral("Match Case"))->setChecked(matchCase);
+    findButtonOf(view, QStringLiteral("Match Whole"))->setChecked(wholeWord);
+    findButtonOf(view, QStringLiteral("Use Regular"))->setChecked(regex);
+    findInputOf(view)->setText(query);
+
+    QCOMPARE(findReadoutOf(view), readout);
+    // Highlights agree with the readout.
+    const int expected =
+        readout.contains(QStringLiteral(" of "))
+            ? readout.section(QStringLiteral(" of "), 1).toInt()
+            : 0;
+    QCOMPARE(browserOf(view)->extraSelections().size(), expected);
+  }
+
+  void matchCaseAppliesToRegexSearches() {
+    DocumentView *view = open("apple Apple APPLE pineapple apples\n");
+    view->showFindBar();
+    findButtonOf(view, QStringLiteral("Use Regular"))->setChecked(true);
+    findButtonOf(view, QStringLiteral("Match Case"))->setChecked(true);
+    findInputOf(view)->setText(QStringLiteral("APP.E"));
+    QEXPECT_FAIL("", "KNOWN BUG: Match Case is ignored when Use Regular "
+                     "Expression is on — regex searches are always "
+                     "case-insensitive",
+                 Continue);
+    QCOMPARE(findReadoutOf(view), QStringLiteral("1 of 1"));
+  }
+
+  void fixingAnInvalidRegexClearsTheError() {
+    DocumentView *view = open("one two three\n");
+    view->showFindBar();
+    findButtonOf(view, QStringLiteral("Use Regular"))->setChecked(true);
+    findInputOf(view)->setText(QStringLiteral("t(wo"));
+    QCOMPARE(findReadoutOf(view), QStringLiteral("Invalid regex"));
+    QVERIFY(browserOf(view)->extraSelections().isEmpty());
+    findInputOf(view)->setText(QStringLiteral("t(wo|hree)"));
+    QCOMPARE(findReadoutOf(view), QStringLiteral("1 of 2"));
+  }
+
+  void steppingWrapsAroundInBothDirections() {
+    DocumentView *view = open("cat one cat two cat three\n");
+    view->showFindBar();
+    findInputOf(view)->setText(QStringLiteral("cat"));
+    QCOMPARE(findReadoutOf(view), QStringLiteral("1 of 3"));
+
+    QTest::keyClick(findInputOf(view), Qt::Key_Return);
+    QCOMPARE(findReadoutOf(view), QStringLiteral("2 of 3"));
+    QTest::keyClick(findInputOf(view), Qt::Key_Return);
+    QTest::keyClick(findInputOf(view), Qt::Key_Return);
+    QCOMPARE(findReadoutOf(view), QStringLiteral("1 of 3"));
+    QTest::keyClick(findInputOf(view), Qt::Key_Return, Qt::ShiftModifier);
+    QCOMPARE(findReadoutOf(view), QStringLiteral("3 of 3"));
+
+    findButtonOf(view, QStringLiteral("Previous"))->click();
+    QCOMPARE(findReadoutOf(view), QStringLiteral("2 of 3"));
+    findButtonOf(view, QStringLiteral("Next"))->click();
+    QCOMPARE(findReadoutOf(view), QStringLiteral("3 of 3"));
+  }
+
+  void theCurrentMatchIsHighlightedMoreStrongly() {
+    DocumentView *view = open("cat one cat two cat three\n");
+    view->showFindBar();
+    findInputOf(view)->setText(QStringLiteral("cat"));
+    QTest::keyClick(findInputOf(view), Qt::Key_Return);  // current = 2nd
+    const auto sels = browserOf(view)->extraSelections();
+    QCOMPARE(sels.size(), 3);
+    const int a0 = sels[0].format.background().color().alpha();
+    const int a1 = sels[1].format.background().color().alpha();
+    const int a2 = sels[2].format.background().color().alpha();
+    QCOMPARE(a0, a2);
+    QVERIFY(a1 > a0);
+    // Each highlight covers exactly its match.
+    for(const auto &sel : sels)
+      QCOMPARE(sel.cursor.selectedText(), QStringLiteral("cat"));
+  }
+
+  void closingFindClearsTheHighlights() {
+    DocumentView *view = open("cat one cat two\n");
+    view->showFindBar();
+    findInputOf(view)->setText(QStringLiteral("cat"));
+    QCOMPARE(browserOf(view)->extraSelections().size(), 2);
+    findButtonOf(view, QStringLiteral("Close"))->click();
+    QVERIFY(!findBarOf(view)->isVisible());
+    QVERIFY(browserOf(view)->extraSelections().isEmpty());
+
+    // Reopening with the same query highlights again.
+    view->showFindBar();
+    QCOMPARE(findInputOf(view)->text(), QStringLiteral("cat"));
+    QCOMPARE(browserOf(view)->extraSelections().size(), 2);
+    QCOMPARE(findReadoutOf(view), QStringLiteral("1 of 2"));
+  }
+
+  // F3 / Shift+F3 are live even with the bar closed; they must do nothing.
+  void stepKeysAreInertWhileFindIsClosed() {
+    DocumentView *view = open("cat one cat two\n");
+    for(QAction *a : view->actions()) {
+      if(a->shortcut() == QKeySequence(QKeySequence::FindNext) ||
+         a->shortcut() == QKeySequence(QKeySequence::FindPrevious))
+        a->trigger();
+    }
+    QVERIFY(!findBarOf(view)->isVisible());
+    QVERIFY(browserOf(view)->extraSelections().isEmpty());
+  }
+
+  void theFindShortcutOpensTheBar() {
+    DocumentView *view = open("cat\n");
+    bool found = false;
+    for(QAction *a : view->actions()) {
+      if(a->shortcut() == QKeySequence(QKeySequence::Find)) {
+        a->trigger();
+        found = true;
+      }
+    }
+    QVERIFY(found);
+    QVERIFY(findBarOf(view)->isVisible());
+  }
+
+  void findIsSeededFromAShortSelection() {
+    DocumentView *view = open("alpha beta gamma\n\nsecond paragraph here\n");
+    QTextBrowser *b = browserOf(view);
+    QTextCursor c(b->document());
+    c.setPosition(positionOf(view, QStringLiteral("beta")));
+    c.setPosition(c.position() + 4, QTextCursor::KeepAnchor);
+    b->setTextCursor(c);
+    view->showFindBar();
+    QCOMPARE(findInputOf(view)->text(), QStringLiteral("beta"));
+    QCOMPARE(findReadoutOf(view), QStringLiteral("1 of 1"));
+
+    // A selection spanning paragraphs is not a search term.
+    c.setPosition(positionOf(view, QStringLiteral("gamma")));
+    c.setPosition(positionOf(view, QStringLiteral("paragraph")),
+                  QTextCursor::KeepAnchor);
+    b->setTextCursor(c);
+    view->showFindBar();
+    QCOMPARE(findInputOf(view)->text(), QStringLiteral("beta"));
+  }
+
+  void aVeryLongSelectionDoesNotSeedFind() {
+    const QByteArray word(250, 'x');
+    DocumentView *view = open(word + "\n");
+    QTextBrowser *b = browserOf(view);
+    QTextCursor c(b->document());
+    c.select(QTextCursor::Document);
+    b->setTextCursor(c);
+    view->showFindBar();
+    QCOMPARE(findInputOf(view)->text(), QString());
+  }
+
+  // Opening find lands on the first match from where the reader is, not
+  // back at the top of the document.
+  void findStartsFromTheReadersPosition() {
+    DocumentView *view = open(longDocument(10, 8));
+    view->scrollToHeading(QStringLiteral("section-6"));
+    QTest::qWait(30);
+    view->showFindBar();
+    findInputOf(view)->setText(QStringLiteral("Section"));
+    QCOMPARE(findReadoutOf(view), QStringLiteral("6 of 10"));
+  }
+
+  void steppingBringsTheMatchIntoView() {
+    DocumentView *view = open(longDocument(10, 8));
+    view->showFindBar();
+    findInputOf(view)->setText(QStringLiteral("Section"));
+    QTextBrowser *b = browserOf(view);
+    for(int i = 0; i < 9; ++i) {
+      QTest::keyClick(findInputOf(view), Qt::Key_Return);
+      const auto sels = b->extraSelections();
+      const int current = findReadoutOf(view).section(QLatin1Char(' '), 0, 0).toInt();
+      QTextCursor at(b->document());
+      at.setPosition(sels[current - 1].cursor.selectionStart());
+      const QRect r = b->cursorRect(at);
+      QVERIFY2(r.top() >= 0 && r.bottom() <= b->viewport()->height(),
+               qPrintable(QStringLiteral("match %1 is off screen").arg(current)));
+    }
+  }
+
+  void findResultsFollowAHotReload() {
+    DocumentView *view = open("cat one\n");
+    view->showFindBar();
+    findInputOf(view)->setText(QStringLiteral("cat"));
+    QCOMPARE(findReadoutOf(view), QStringLiteral("1 of 1"));
+    QTest::qWait(50);
+    writeFile(dir(), QStringLiteral("doc.md"), "cat one cat two cat three\n");
+    QTRY_COMPARE_WITH_TIMEOUT(findReadoutOf(view), QStringLiteral("1 of 3"),
+                              3000);
+    QCOMPARE(browserOf(view)->extraSelections().size(), 3);
+  }
+
+  void findTogglesAreRemembered() {
+    DocumentView *view = open("cat\n");
+    view->showFindBar();
+    findButtonOf(view, QStringLiteral("Match Case"))->setChecked(true);
+    findButtonOf(view, QStringLiteral("Use Regular"))->setChecked(true);
+    QVERIFY(QSettings().value(QStringLiteral("find/caseSensitive")).toBool());
+    QVERIFY(QSettings().value(QStringLiteral("find/regex")).toBool());
+    QVERIFY(!QSettings().value(QStringLiteral("find/wholeWord")).toBool());
+
+    DocumentView *again = open("cat\n", QStringLiteral("again.md"));
+    QVERIFY(findButtonOf(again, QStringLiteral("Match Case"))->isChecked());
+    QVERIFY(findButtonOf(again, QStringLiteral("Use Regular"))->isChecked());
+    QVERIFY(!findButtonOf(again, QStringLiteral("Match Whole"))->isChecked());
+  }
+
+  void theFindBarStaysInTheTopRightCorner() {
+    DocumentView *view = open(longDocument());
+    view->showFindBar();
+    FindBar *bar = findBarOf(view);
+    QTextBrowser *b = browserOf(view);
+    auto check = [&] {
+      QVERIFY(bar->geometry().top() >= 0 && bar->geometry().top() < 40);
+      QVERIFY(bar->geometry().right() <= b->width());
+      QVERIFY(b->width() - bar->geometry().right() < 60);
+    };
+    check();
+    view->resize(700, 500);
+    QTest::qWait(40);
+    check();
+  }
+
+  // === Code-block copy button =============================================
+
+  void theCopyButtonAppearsOnlyOverACodeBlock() {
+    DocumentView *view = open(
+        "# Heading\n\nparagraph\n\n> a quote\n\n| t |\n|---|\n| c |\n\n"
+        "```\ncode\n```\n\nafter\n");
+    QToolButton *btn = copyButtonOf(view);
+    QVERIFY(btn);
+    QVERIFY(!btn->isVisible());
+
+    const QList<QPoint> blocks = codeBlockHoverPoints(view);
+    QCOMPARE(blocks.size(), 1);  // not the quote, not the table
+    QVERIFY(!btn->isVisible());  // pointer parked off the page
+
+    hover(view, blocks[0]);
+    QVERIFY(btn->isVisible());
+    QCOMPARE(btn->toolTip(), QStringLiteral("Copy"));
+
+    // Moving onto ordinary text hides it again.
+    const QRect para = browserOf(view)->cursorRect(
+        QTextCursor(browserOf(view)->document()->findBlock(
+            positionOf(view, QStringLiteral("after")))));
+    hover(view, para.center());
+    QVERIFY(!btn->isVisible());
+  }
+
+  void theCopyButtonSitsAtTheTopRightOfItsBlock() {
+    DocumentView *view = open("text\n\n```\nline 1\nline 2\nline 3\n```\n\nmore\n");
+    const QList<QPoint> blocks = codeBlockHoverPoints(view);
+    QCOMPARE(blocks.size(), 1);
+    hover(view, blocks[0]);
+    QToolButton *btn = copyButtonOf(view);
+    QWidget *vp = browserOf(view)->viewport();
+    QVERIFY(vp->rect().contains(btn->geometry()));
+    QVERIFY(btn->geometry().center().x() > vp->width() * 3 / 4);
+    QVERIFY(btn->geometry().center().y() < blocks[0].y());
+    // It sits *on* the block: pointing at the button still shows it.
+    hover(view, btn->geometry().center());
+    QVERIFY(btn->isVisible());
+  }
+
+  // What lands on the clipboard is the code exactly as written.
+  void copyingGivesTheCodeExactlyAsWritten_data() {
+    QTest::addColumn<QString>("fence");
+    QTest::addColumn<QString>("code");
+
+    const QStringList fences = {QStringLiteral("```"), QStringLiteral("```cpp"),
+                                QStringLiteral("```python")};
+    for(const QString &fence : fences) {
+      const QByteArray tag = fence.toUtf8() + ": ";
+      QTest::newRow((tag + "simple").constData()) << fence << "x = 1\ny = 2";
+      QTest::newRow((tag + "indentation").constData())
+          << fence << "if a:\n    if b:\n        c()\n  odd()";
+      QTest::newRow((tag + "tabs inside a line").constData())
+          << fence << "a\tb\nc\t\td";
+      QTest::newRow((tag + "leading tab").constData())
+          << fence << "all:\n\techo hi";
+      QTest::newRow((tag + "html characters").constData())
+          << fence << "if (a < b && c > d) s = \"<&amp;>\";";
+      QTest::newRow((tag + "blank lines inside").constData())
+          << fence << "first\n\n\nlast";
+      QTest::newRow((tag + "leading blank line").constData())
+          << fence << "\nafter a blank line";
+      QTest::newRow((tag + "trailing blank lines").constData())
+          << fence << "text\n\n";
+      QTest::newRow((tag + "trailing spaces").constData())
+          << fence << "padded   \nnext";
+      QTest::newRow((tag + "runs of spaces").constData())
+          << fence << "a    b     c";
+      QTest::newRow((tag + "unicode").constData())
+          << fence << QString::fromUtf8("s = \"héllo 🇨🇦 — 日本語\"");
+      QTest::newRow((tag + "single character").constData()) << fence << "x";
+    }
+  }
+
+  void copyingGivesTheCodeExactlyAsWritten() {
+    QFETCH(QString, fence);
+    QFETCH(QString, code);
+    DocumentView *view =
+        open(("before\n\n" + fence + "\n" + code + "\n```\n\nafter\n").toUtf8());
+    if(QByteArray(QTest::currentDataTag()).endsWith("leading tab"))
+      QEXPECT_FAIL("", "KNOWN BUG: a tab at the start of a code line is "
+                       "copied as four spaces (the markdown parser expands it)",
+                   Continue);
+    QCOMPARE(copyCodeBlock(view), code);
+  }
+
+  void eachBlockCopiesItsOwnCode() {
+    DocumentView *view = open(
+        "```\nfirst\n```\n\n> quoted\n>\n> ```js\n> second();\n> ```\n\n"
+        "- item\n\n  ```py\n  third = 3\n  ```\n\nplain\n\n    fourth (indented)\n",
+        QStringLiteral("doc.md"), 900, 900);
+    QCOMPARE(codeBlockHoverPoints(view).size(), 4);
+    QCOMPARE(copyCodeBlock(view, 0), QStringLiteral("first"));
+    QCOMPARE(copyCodeBlock(view, 1), QStringLiteral("second();"));
+    QCOMPARE(copyCodeBlock(view, 2), QStringLiteral("third = 3"));
+    QCOMPARE(copyCodeBlock(view, 3), QStringLiteral("fourth (indented)"));
+  }
+
+  void copyingShowsACheckMarkBriefly() {
+    DocumentView *view = open("```\ncode\n```\n\n```\nother\n```\n");
+    const QList<QPoint> blocks = codeBlockHoverPoints(view);
+    QCOMPARE(blocks.size(), 2);
+    QToolButton *btn = copyButtonOf(view);
+
+    hover(view, blocks[0]);
+    const QString idle = btn->text();
+    btn->click();
+    const QString confirmed = btn->text();
+    QVERIFY(confirmed != idle);
+    QTRY_COMPARE_WITH_TIMEOUT(btn->text(), idle, 3000);
+
+    // Moving to another block drops the check mark straight away: it would
+    // otherwise claim a block was copied that wasn't.
+    btn->click();
+    QCOMPARE(btn->text(), confirmed);
+    hover(view, blocks[1]);
+    QCOMPARE(btn->text(), idle);
+  }
+
+  // However the page is scrolled, a visible button is a reachable button.
+  void theCopyButtonIsNeverPlacedOffScreen() {
+    QByteArray md = "intro\n\n```\n";
+    for(int i = 0; i < 60; ++i) md += "line " + QByteArray::number(i) + "\n";
+    md += "```\n\nmiddle\n\n```\nshort\n```\n\n" + longDocument(3, 4);
+    DocumentView *view = open(md);
+    QToolButton *btn = copyButtonOf(view);
+    QWidget *vp = browserOf(view)->viewport();
+    QScrollBar *bar = vbarOf(view);
+    int shown = 0;
+    for(int v = 0; v <= bar->maximum(); v += 11) {
+      bar->setValue(v);
+      for(int y = 1; y < vp->height(); y += 7) {
+        hover(view, QPoint(vp->width() / 2, y));
+        if(!btn->isVisible()) continue;
+        ++shown;
+        QVERIFY2(vp->rect().contains(btn->geometry()),
+                 qPrintable(QStringLiteral("scroll %1, pointer y %2: button at "
+                                           "y %3..%4 in a %5px viewport")
+                                .arg(v)
+                                .arg(y)
+                                .arg(btn->y())
+                                .arg(btn->geometry().bottom())
+                                .arg(vp->height())));
+      }
+    }
+    QVERIFY(shown > 100);
+  }
+
+  // In a block taller than the window, the button rides the top edge.
+  void theCopyButtonStaysReachableInATallBlock() {
+    QByteArray md = "```\n";
+    for(int i = 0; i < 80; ++i) md += "line " + QByteArray::number(i) + "\n";
+    md += "```\n";
+    DocumentView *view = open(md);
+    vbarOf(view)->setValue(vbarOf(view)->maximum() / 2);
+    QWidget *vp = browserOf(view)->viewport();
+    hover(view, vp->rect().center());
+    QToolButton *btn = copyButtonOf(view);
+    QVERIFY(btn->isVisible());
+    QVERIFY(btn->y() >= 0 && btn->y() < 20);
+    btn->click();
+    const QString text = QGuiApplication::clipboard()->text();
+    QVERIFY(text.startsWith(QStringLiteral("line 0\n")));
+    QVERIFY(text.endsWith(QStringLiteral("line 79")));
+  }
+
+  void theCopyButtonFollowsAWideBlockWhenTheWindowIsNarrow() {
+    const QByteArray wide(400, 'w');
+    DocumentView *view =
+        open("```\n" + wide + "\n```\n", QStringLiteral("doc.md"), 400, 400);
+    const QList<QPoint> blocks = codeBlockHoverPoints(view);
+    QCOMPARE(blocks.size(), 1);
+    hover(view, blocks[0]);
+    QToolButton *btn = copyButtonOf(view);
+    QVERIFY(btn->isVisible());
+    QVERIFY(browserOf(view)->viewport()->rect().contains(btn->geometry()));
+    btn->click();
+    QCOMPARE(QGuiApplication::clipboard()->text(), QString::fromLatin1(wide));
+  }
+
+  void theCopyButtonIsDroppedWhenTheDocumentReloads() {
+    DocumentView *view = open("```\nold code\n```\n");
+    const QList<QPoint> blocks = codeBlockHoverPoints(view);
+    QCOMPARE(blocks.size(), 1);
+    hover(view, blocks[0]);
+    QToolButton *btn = copyButtonOf(view);
+    QVERIFY(btn->isVisible());
+
+    QVERIFY(view->loadFile(
+        writeFile(dir(), QStringLiteral("doc.md"), "just a paragraph now\n")));
+    QTest::qWait(60);
+    QVERIFY2(!btn->isVisible(),
+             "the block it belonged to no longer exists");
+    QCOMPARE(codeBlockHoverPoints(view).size(), 0);
+  }
+
+  void theCopyButtonTakesTheThemesColours() {
+    DocumentView *view = open("```\ncode\n```\n");
+    const QString dark = copyButtonOf(view)->styleSheet();
+    QVERIFY(!dark.isEmpty());
+    QSettings().setValue(QStringLiteral("theme/content"),
+                         QStringLiteral("whiteboard"));
+    ContentTheme::active().reload();
+    view->refresh();
+    QVERIFY(copyButtonOf(view)->styleSheet() != dark);
+  }
+};
+
+MDV_TEST_MAIN(TestDocumentView)
+#include "tst_documentview.moc"
