@@ -982,18 +982,24 @@ void DocumentView::updateCopyButton(const QPoint &viewportPos) {
   m_copyFirst = first;
   m_copyLast = cell.lastCursorPosition().position();
 
-  // Top-right of the block, inset from its border. When the block's top is
-  // scrolled out of view the button rides the top of the viewport instead,
-  // so it stays reachable on a block taller than the window.
+  // Top-right of the part of the block that's on screen, inset from its
+  // border: when the block's top (or right edge) is scrolled out of view the
+  // button rides the viewport edge instead, so it stays reachable on a block
+  // bigger than the window. If the visible part is too small to hold the
+  // button — just a sliver of the block peeking in at an edge — there's
+  // nowhere on the block to put it, so it stays hidden until more shows.
   constexpr int margin = 6;
-  const QRect block = paintedTableRect(m_browser->document(), table)
-                          .toAlignedRect()
-                          .translated(-scroll);
-  const int right = std::min(block.right(), viewport->width() - 1);
-  const int x = right - margin - m_copyButton->width();
-  const int y =
-      std::min(std::max(block.top(), 0) + margin,
-               block.bottom() - margin - m_copyButton->height());
+  const QRect visible = paintedTableRect(m_browser->document(), table)
+                            .toAlignedRect()
+                            .translated(-scroll)
+                            .intersected(viewport->rect());
+  if(visible.width() < m_copyButton->width() + 2 * margin ||
+     visible.height() < m_copyButton->height() + 2 * margin) {
+    hideCopyButton();
+    return;
+  }
+  const int x = visible.right() - margin - m_copyButton->width();
+  const int y = visible.top() + margin;
   m_copyButton->move(x, y);
   m_copyButton->show();
   m_copyButton->raise();
