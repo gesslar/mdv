@@ -1,0 +1,349 @@
+// Markdown → HTML rendering and the heading outline (src/Markdown.*).
+//
+// What the renderer promises: GitHub-flavored markdown in; an HTML fragment
+// out whose headings carry unique GitHub-style ids, plus an outline whose ids
+// match those in the HTML exactly. Code blocks and blockquotes come out
+// wrapped in single-cell tables, because that is the only box Qt's document
+// engine will paint a border and padding on.
+
+#include <QRegularExpression>
+#include <QSet>
+
+#include "Markdown.h"
+#include "TestSupport.h"
+
+using mdv::Heading;
+using mdv::renderMarkdown;
+using mdv::RenderResult;
+
+namespace {
+
+int countOf(const QString &haystack, const QString &needle) {
+  return static_cast<int>(haystack.count(needle));
+}
+
+}  // namespace
+
+class TestMarkdown : public QObject {
+  Q_OBJECT
+
+private slots:
+  // --- Outline ---------------------------------------------------------
+
+  void emptyInputRendersNothing() {
+    const RenderResult r = renderMarkdown(QString());
+    QVERIFY(r.html.trimmed().isEmpty());
+    QVERIFY(r.headings.isEmpty());
+  }
+
+  void outlineListsHeadingsInDocumentOrder() {
+    const RenderResult r = renderMarkdown(
+        QStringLiteral("# One\n\ntext\n\n### Three\n\n## Two\n\n###### Six\n"));
+    QCOMPARE(r.headings.size(), 4);
+    QCOMPARE(r.headings[0].level, 1);
+    QCOMPARE(r.headings[0].text, QStringLiteral("One"));
+    QCOMPARE(r.headings[1].level, 3);
+    QCOMPARE(r.headings[1].text, QStringLiteral("Three"));
+    QCOMPARE(r.headings[2].level, 2);
+    QCOMPARE(r.headings[2].text, QStringLiteral("Two"));
+    QCOMPARE(r.headings[3].level, 6);
+    QCOMPARE(r.headings[3].text, QStringLiteral("Six"));
+  }
+
+  void setextHeadingsCount() {
+    const RenderResult r =
+        renderMarkdown(QStringLiteral("Title\n=====\n\nSub\n---\n"));
+    QCOMPARE(r.headings.size(), 2);
+    QCOMPARE(r.headings[0].level, 1);
+    QCOMPARE(r.headings[1].level, 2);
+  }
+
+  // Every outline id must be the id on the matching <hN> tag: the outline
+  // jumps by scrolling to that anchor, so a mismatch is a dead outline row.
+  void outlineIdsAreTheIdsInTheHtml() {
+    const RenderResult r = renderMarkdown(QStringLiteral(
+        "# Alpha\n\n## Beta **bold**\n\n### Gamma `code`\n\n## Beta **bold**\n"));
+    QCOMPARE(r.headings.size(), 4);
+    for(const Heading &h : r.headings) {
+      const QString open =
+          QStringLiteral("<h%1 id=\"%2\">").arg(h.level).arg(h.id);
+      QVERIFY2(r.html.contains(open), qPrintable(open));
+    }
+    // And no heading is left without an id.
+    static const QRegularExpression bare(QStringLiteral("<h[1-6]>"));
+    QVERIFY(!r.html.contains(bare));
+  }
+
+  void slugs_data() {
+    QTest::addColumn<QString>("heading");
+    QTest::addColumn<QString>("slug");
+
+    // These mirror what GitHub generates for the same heading, so a link
+    // written for GitHub resolves the same way here.
+    QTest::newRow("words") << "Hello World" << "hello-world";
+    QTest::newRow("case") << "MiXeD CaSe" << "mixed-case";
+    QTest::newRow("punctuation dropped, hyphens not collapsed")
+        << "FAQ & Troubleshooting" << "faq--troubleshooting";
+    QTest::newRow("underscore and hyphen kept")
+        << "snake_case-and-kebab" << "snake_case-and-kebab";
+    QTest::newRow("digits and dots") << "Version 2.0" << "version-20";
+    QTest::newRow("symbols") << "C++ / Rust" << "c--rust";
+    QTest::newRow("non-ascii letters kept") << "Café Münster"
+                                            << "café-münster";
+    QTest::newRow("emoji dropped, spaces kept")
+        << QString::fromUtf8("🇨🇦 Cautionary 🇨🇦") << "-cautionary-";
+    QTest::newRow("inline code") << "`code` in heading" << "code-in-heading";
+    QTest::newRow("bold and link")
+        << "**Bold** and [link](http://example.com)" << "bold-and-link";
+    QTest::newRow("nothing sluggable") << "!!!" << "section";
+  }
+
+  void slugs() {
+    QFETCH(QString, heading);
+    QFETCH(QString, slug);
+    const RenderResult r = renderMarkdown(QStringLiteral("# ") + heading);
+    QCOMPARE(r.headings.size(), 1);
+    QCOMPARE(r.headings[0].id, slug);
+  }
+
+  void duplicateHeadingsGetNumberedSuffixes() {
+    const RenderResult r = renderMarkdown(QStringLiteral("# A\n\n# A\n\n# A\n"));
+    QCOMPARE(r.headings.size(), 3);
+    QCOMPARE(r.headings[0].id, QStringLiteral("a"));
+    QCOMPARE(r.headings[1].id, QStringLiteral("a-1"));
+    QCOMPARE(r.headings[2].id, QStringLiteral("a-2"));
+  }
+
+  // A real heading that happens to spell a generated suffix must not end up
+  // sharing an id with it.
+  void idsStayUniqueWhenAHeadingCollidesWithASuffix() {
+    const RenderResult r = renderMarkdown(
+        QStringLiteral("# A\n\n# A\n\n# A-1\n\n# A 1\n\n#\n\n#\n"));
+    QSet<QString> seen;
+    for(const Heading &h : r.headings) {
+      QVERIFY2(!h.id.isEmpty(), "every heading needs an id");
+      QVERIFY2(!seen.contains(h.id), qPrintable(h.id));
+      seen.insert(h.id);
+    }
+    QCOMPARE(seen.size(), r.headings.size());
+  }
+
+  void emptyHeadingStillGetsAnId() {
+    const RenderResult r = renderMarkdown(QStringLiteral("#\n"));
+    QCOMPARE(r.headings.size(), 1);
+    QCOMPARE(r.headings[0].text, QString());
+    QCOMPARE(r.headings[0].id, QStringLiteral("section"));
+  }
+
+  // The outline label is the heading as a reader sees it: markup gone,
+  // entities turned back into the characters they stand for.
+  void outlineTextIsPlainText_data() {
+    QTest::addColumn<QString>("markdown");
+    QTest::addColumn<QString>("text");
+
+    QTest::newRow("inline markup")
+        << "## **Bold** *em* `code` [link](http://example.com)"
+        << "Bold em code link";
+    QTest::newRow("ampersand") << "# Tom & Jerry" << "Tom & Jerry";
+    QTest::newRow("angle brackets") << "# 5 < 6 > 4" << "5 < 6 > 4";
+    QTest::newRow("quotes") << "# Say \"hi\" & 'bye'" << "Say \"hi\" & 'bye'";
+    QTest::newRow("entity in source") << "# AT&amp;T" << "AT&T";
+    QTest::newRow("tag inside code span") << "# Use `<div>` here"
+                                          << "Use <div> here";
+    QTest::newRow("literal entity inside code span") << "# Type `&amp;`"
+                                                     << "Type &amp;";
+    QTest::newRow("surrounding space") << "#    Padded    " << "Padded";
+    QTest::newRow("strikethrough") << "# ~~old~~ new" << "old new";
+  }
+
+  void outlineTextIsPlainText() {
+    QFETCH(QString, markdown);
+    QFETCH(QString, text);
+    const RenderResult r = renderMarkdown(markdown);
+    QCOMPARE(r.headings.size(), 1);
+    QCOMPARE(r.headings[0].text, text);
+  }
+
+  void headingsInsideContainersAreInTheOutline() {
+    const RenderResult r = renderMarkdown(
+        QStringLiteral("> # Quoted\n\n- item\n\n  ## In a list\n"));
+    QCOMPARE(r.headings.size(), 2);
+    QCOMPARE(r.headings[0].text, QStringLiteral("Quoted"));
+    QCOMPARE(r.headings[1].text, QStringLiteral("In a list"));
+  }
+
+  // Things that look like headings but are code must not reach the outline.
+  void codeIsNeverMistakenForAHeading() {
+    const RenderResult r = renderMarkdown(QStringLiteral(
+        "```\n# not a heading\n<h1>nor this</h1>\n```\n\n"
+        "    # indented code\n\n"
+        "Inline `<h2>x</h2>` too.\n\n#NoSpaceIsNotAHeading\n"));
+    QVERIFY2(r.headings.isEmpty(),
+             qPrintable(r.headings.isEmpty() ? QString()
+                                             : r.headings[0].text));
+  }
+
+  // --- GitHub-flavored features the README promises ----------------------
+
+  void gfmTableRenders() {
+    const RenderResult r =
+        renderMarkdown(QStringLiteral("| a | b |\n|---|---|\n| 1 | 2 |\n"));
+    QVERIFY(r.html.contains(QStringLiteral("<table>")));
+    QVERIFY(r.html.contains(QStringLiteral("<th>a</th>")));
+    QVERIFY(r.html.contains(QStringLiteral("<td>2</td>")));
+  }
+
+  void gfmStrikethroughRenders() {
+    const RenderResult r = renderMarkdown(QStringLiteral("~~gone~~"));
+    QVERIFY(r.html.contains(QStringLiteral("<del>gone</del>")));
+  }
+
+  void gfmTaskListRenders() {
+    const RenderResult r =
+        renderMarkdown(QStringLiteral("- [x] done\n- [ ] todo\n"));
+    QCOMPARE(countOf(r.html, QStringLiteral("type=\"checkbox\"")), 2);
+    QCOMPARE(countOf(r.html, QStringLiteral("checked")), 1);
+  }
+
+  void gfmAutolinkRenders() {
+    const RenderResult r =
+        renderMarkdown(QStringLiteral("see https://example.com/page now"));
+    QVERIFY(r.html.contains(
+        QStringLiteral("<a href=\"https://example.com/page\">")));
+  }
+
+  // --- Code blocks -----------------------------------------------------
+
+  void fencedCodeIsWrappedInACodeblockTable() {
+    const RenderResult r =
+        renderMarkdown(QStringLiteral("```js\nlet x = 1;\n```\n"));
+    QCOMPARE(countOf(r.html, QStringLiteral("<table class=\"codeblock\"")), 1);
+    QVERIFY(r.html.contains(
+        QStringLiteral("<pre><code class=\"language-js\">")));
+    QVERIFY(r.html.contains(QStringLiteral("</code></pre></td></tr></table>")));
+  }
+
+  void unlabeledAndIndentedCodeAreWrappedToo() {
+    const RenderResult r = renderMarkdown(
+        QStringLiteral("```\nplain\n```\n\npara\n\n    indented\n"));
+    QCOMPARE(countOf(r.html, QStringLiteral("<table class=\"codeblock\"")), 2);
+  }
+
+  void inlineCodeIsNotWrapped() {
+    const RenderResult r = renderMarkdown(QStringLiteral("some `inline` code"));
+    QVERIFY(!r.html.contains(QStringLiteral("codeblock")));
+    QVERIFY(r.html.contains(QStringLiteral("<code>inline</code>")));
+  }
+
+  // md4c ends a block's content with a newline; left in, it would show as a
+  // blank last line inside the block.
+  void trailingNewlineOfABlockIsDropped() {
+    const RenderResult plain = renderMarkdown(QStringLiteral("```\nlast\n```\n"));
+    QVERIFY(plain.html.contains(QStringLiteral("last</code></pre>")));
+    const RenderResult lang =
+        renderMarkdown(QStringLiteral("```nosuchlanguage\nlast\n```\n"));
+    QVERIFY(lang.html.contains(QStringLiteral("last</code></pre>")));
+  }
+
+  // ...but only that one: blank lines the author put at the end are content.
+  void authoredBlankLinesAtTheEndAreKept() {
+    const RenderResult r = renderMarkdown(QStringLiteral("```\nlast\n\n\n```\n"));
+    QVERIFY(r.html.contains(QStringLiteral("last\n\n</code></pre>")));
+  }
+
+  void languageIsTheFirstWordOfTheInfoString() {
+    const RenderResult r = renderMarkdown(
+        QStringLiteral("```python title=\"x.py\" {1,3}\nx = 1\n```\n"));
+    QVERIFY2(r.html.contains(QStringLiteral("class=\"language-python\"")),
+             qPrintable(r.html));
+  }
+
+  // Code must reach the page escaped exactly once, labeled or not, so that
+  // `<`, `&` and quotes display as typed.
+  void codeIsEscapedExactlyOnce_data() {
+    QTest::addColumn<QString>("fence");
+    QTest::newRow("no language") << "```";
+    QTest::newRow("unknown language") << "```nosuchlanguage";
+  }
+
+  void codeIsEscapedExactlyOnce() {
+    QFETCH(QString, fence);
+    const RenderResult r = renderMarkdown(
+        fence + QStringLiteral("\nif (a < b && c > d) s = \"&amp;\";\n```\n"));
+    QVERIFY2(
+        r.html.contains(QStringLiteral(
+            "if (a &lt; b &amp;&amp; c &gt; d) s = &quot;&amp;amp;&quot;;")),
+        qPrintable(r.html));
+  }
+
+  // Tabs are content: a Makefile recipe pasted with spaces doesn't run.
+  void tabsInCodeArePreserved() {
+    const RenderResult r = renderMarkdown(
+        QStringLiteral("```\nall:\n\techo hi\n\t\tdeeper\na\tb\n```\n"));
+    QVERIFY(r.html.contains(QStringLiteral("a\tb")));  // mid-line tabs survive
+    QEXPECT_FAIL("", "KNOWN BUG: a tab at the start of a code line is turned "
+                     "into four spaces by the markdown parser",
+                 Continue);
+    QVERIFY2(r.html.contains(QStringLiteral("\techo hi")), qPrintable(r.html));
+  }
+
+  // --- Blockquotes -----------------------------------------------------
+
+  void blockquoteIsWrappedOnce() {
+    const RenderResult r = renderMarkdown(QStringLiteral("> quoted\n"));
+    QCOMPARE(countOf(r.html, QStringLiteral("<table class=\"blockquote\"")), 1);
+    QVERIFY(r.html.contains(QStringLiteral("</blockquote></td></tr></table>")));
+  }
+
+  void nestedBlockquotesShareTheOuterWrapper() {
+    const RenderResult r =
+        renderMarkdown(QStringLiteral("> outer\n> > inner\n> > > deep\n"));
+    QCOMPARE(countOf(r.html, QStringLiteral("<blockquote>")), 3);
+    QCOMPARE(countOf(r.html, QStringLiteral("<table class=\"blockquote\"")), 1);
+  }
+
+  void separateBlockquotesEachGetAWrapper() {
+    const RenderResult r =
+        renderMarkdown(QStringLiteral("> one\n\npara\n\n> two\n"));
+    QCOMPARE(countOf(r.html, QStringLiteral("<table class=\"blockquote\"")), 2);
+    // The prose between them stays between them.
+    const qsizetype first = r.html.indexOf(QStringLiteral("one"));
+    const qsizetype para = r.html.indexOf(QStringLiteral("para"));
+    const qsizetype second = r.html.indexOf(QStringLiteral("two"));
+    QVERIFY(first < para && para < second);
+    const qsizetype closeFirst = r.html.indexOf(QStringLiteral("</table>"));
+    QVERIFY(closeFirst < para);
+  }
+
+  void codeInsideABlockquoteKeepsBothWrappers() {
+    const RenderResult r =
+        renderMarkdown(QStringLiteral("> text\n>\n> ```js\n> let x;\n> ```\n"));
+    const qsizetype quote =
+        r.html.indexOf(QStringLiteral("<table class=\"blockquote\""));
+    const qsizetype code =
+        r.html.indexOf(QStringLiteral("<table class=\"codeblock\""));
+    const qsizetype quoteEnd =
+        r.html.lastIndexOf(QStringLiteral("</blockquote></td></tr></table>"));
+    QVERIFY(quote >= 0 && code > quote && quoteEnd > code);
+  }
+
+  // The word "<blockquote>" as *text* (in code) is not a blockquote.
+  void blockquoteTagAsCodeTextIsLeftAlone() {
+    const RenderResult r = renderMarkdown(
+        QStringLiteral("```\n<blockquote>not a quote</blockquote>\n```\n\n"
+                       "and `<blockquote>` inline\n"));
+    QCOMPARE(countOf(r.html, QStringLiteral("class=\"blockquote\"")), 0);
+  }
+
+  // Unbalanced raw HTML must not swallow what follows it.
+  void strayClosingBlockquoteLosesNoContent() {
+    const RenderResult r = renderMarkdown(
+        QStringLiteral("before\n\n</blockquote>\n\nafter\n\n> real\n"));
+    QVERIFY(r.html.contains(QStringLiteral("before")));
+    QVERIFY(r.html.contains(QStringLiteral("after")));
+    QVERIFY(r.html.contains(QStringLiteral("real")));
+  }
+};
+
+MDV_TEST_MAIN(TestMarkdown)
+#include "tst_markdown.moc"

@@ -1,0 +1,195 @@
+#pragma once
+
+// Shared scaffolding for the mdv test suite.
+//
+// MDV_TEST_MAIN(TestClass) replaces QTEST_MAIN: it sandboxes the process
+// before QApplication exists, so nothing a test does can read or write the
+// developer's real settings, recent-files list, or imported themes.
+
+#include <QApplication>
+#include <QByteArray>
+#include <QDir>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QLineEdit>
+#include <QAbstractButton>
+#include <QMessageBox>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QString>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTimer>
+#include <QWidget>
+
+#include "ContentTheme.h"
+
+namespace mdvtest {
+
+// One throwaway directory per test process; removed when the process exits.
+inline QTemporaryDir &sandbox() {
+  static QTemporaryDir dir;
+  return dir;
+}
+
+// Point every per-user location at the sandbox. Must run before QApplication
+// is constructed (the XDG variables are read once).
+inline QtMessageHandler g_previousHandler = nullptr;
+
+inline void quietPlatformChatter(QtMsgType type, const QMessageLogContext &ctx,
+                                 const QString &msg) {
+  if(msg.contains(QLatin1String("propagateSizeHints"))) return;
+  if(g_previousHandler) g_previousHandler(type, ctx, msg);
+}
+
+inline void prepareEnvironment(const char *appName) {
+  if(qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+
+  const QString root = sandbox().path();
+  qputenv("XDG_CONFIG_HOME", (root + QStringLiteral("/config")).toUtf8());
+  qputenv("XDG_DATA_HOME", (root + QStringLiteral("/data")).toUtf8());
+  qputenv("XDG_CACHE_HOME", (root + QStringLiteral("/cache")).toUtf8());
+#if !defined(Q_OS_LINUX)
+  // No XDG off Linux; Qt's test mode moves the standard paths to a "qttest"
+  // location instead.
+  QStandardPaths::setTestModeEnabled(true);
+#endif
+
+  // The app constructs `QSettings s;` everywhere, which follows the default
+  // format — so this also keeps Windows runs out of the registry.
+  QSettings::setDefaultFormat(QSettings::IniFormat);
+  QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
+                     root + QStringLiteral("/settings"));
+
+  QCoreApplication::setOrganizationName(QStringLiteral("mdv-tests"));
+  QCoreApplication::setApplicationName(QString::fromLatin1(appName));
+}
+
+// Wipe persisted state between test cases: all settings, all imported themes,
+// and the active theme back to the default.
+inline void resetState() {
+  // Chain in front of Qt Test's own message handler (installed once the run
+  // has started, which is why this happens here and not in main()).
+  if(!g_previousHandler)
+    g_previousHandler = qInstallMessageHandler(quietPlatformChatter);
+  QSettings().clear();
+  const QString themes = ContentTheme::userThemesDir();
+  // Belt and braces: only ever delete inside a directory that is recognisably
+  // the test sandbox.
+  if(themes.contains(QStringLiteral("mdv-tests")))
+    QDir(themes).removeRecursively();
+  ContentTheme::active().reload();
+}
+
+// Write a UTF-8 text file and return its absolute path.
+inline QString writeFile(const QString &dir, const QString &name,
+                         const QByteArray &content) {
+  QDir().mkpath(dir);
+  const QString path = QDir(dir).filePath(name);
+  QFile f(path);
+  if(!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    qFatal("could not write %s", qPrintable(path));
+  f.write(content);
+  f.close();
+  return path;
+}
+
+// The app reports some failures with a modal QMessageBox, which would block a
+// test forever. Arm this *before* triggering the action: when a message box
+// appears it is answered with `button`, and `*seen` (if given) is set.
+inline void answerNextMessageBox(QMessageBox::StandardButton button,
+                                 bool *seen = nullptr, QString *text = nullptr) {
+  auto *timer = new QTimer(qApp);
+  timer->setInterval(10);
+  auto *ticks = new int(0);
+  QObject::connect(timer, &QTimer::timeout, qApp, [=] {
+    auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+    if(box) {
+      if(seen) *seen = true;
+      if(text) *text = box->text();
+      timer->stop();
+      timer->deleteLater();
+      delete ticks;
+      // Press the real button: the static QMessageBox helpers report which
+      // button was clicked, not the dialog's result code.
+      if(auto *b = box->button(button)) b->click();
+      else box->done(button);
+      return;
+    }
+    if(++*ticks > 500) {  // 5 s: nothing appeared; stop looking
+      timer->stop();
+      timer->deleteLater();
+      delete ticks;
+    }
+  });
+  timer->start();
+}
+
+// Run `act` on the next modal dialog of type T that appears (within 5 s).
+// Arm it *before* the action that opens the dialog, because that action
+// blocks until the dialog closes.
+template <typename T, typename F>
+inline void onNextModal(F act, bool *seen = nullptr) {
+  auto *timer = new QTimer(qApp);
+  timer->setInterval(10);
+  auto *ticks = new int(0);
+  QObject::connect(timer, &QTimer::timeout, qApp, [=] {
+    auto *dialog = qobject_cast<T *>(QApplication::activeModalWidget());
+    if(dialog) {
+      if(seen) *seen = true;
+      timer->stop();
+      timer->deleteLater();
+      delete ticks;
+      act(dialog);
+      return;
+    }
+    if(++*ticks > 500) {
+      timer->stop();
+      timer->deleteLater();
+      delete ticks;
+    }
+  });
+  timer->start();
+}
+
+// Answer the next "choose a file" dialog with `path` (empty = Cancel).
+inline void answerNextFileDialog(const QString &path, bool *seen = nullptr) {
+  onNextModal<QFileDialog>(
+      [path](QFileDialog *dialog) {
+        if(path.isEmpty()) {
+          dialog->reject();
+          return;
+        }
+        // Type the full path into the name box, as a user could. (Selecting
+        // the file in the list instead depends on the folder having finished
+        // loading in the background, which is a race.)
+        if(auto *name = dialog->findChild<QLineEdit *>(
+               QStringLiteral("fileNameEdit")))
+          name->setText(QFileInfo(path).absoluteFilePath());
+        else
+          dialog->selectFile(path);
+        static_cast<QDialog *>(dialog)->accept();
+        if(dialog->isVisible()) dialog->reject();  // never leave it blocking
+      },
+      seen);
+}
+
+// Show a widget at a known size and let its first layout pass finish.
+inline void showSized(QWidget *w, int width = 900, int height = 600) {
+  w->resize(width, height);
+  w->show();
+  QVERIFY(QTest::qWaitForWindowExposed(w));
+  QTest::qWait(50);
+}
+
+}  // namespace mdvtest
+
+#define MDV_TEST_MAIN(TestClass)                                              \
+  int main(int argc, char **argv) {                                          \
+    mdvtest::prepareEnvironment(#TestClass);                                 \
+    QApplication app(argc, argv);                                            \
+    TestClass tc;                                                            \
+    return QTest::qExec(&tc, argc, argv);                                    \
+  }

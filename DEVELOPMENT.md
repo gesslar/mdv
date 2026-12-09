@@ -104,6 +104,62 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build
 ```
 
+## Testing
+
+```sh
+make test
+```
+
+That builds, then runs every test in `tests/`. It is headless (no windows
+appear) and sandboxed: settings, recent files and imported themes all live in a
+throwaway folder, so a run never touches your real ones. A full run takes about
+40 seconds and ends with `100% tests passed`.
+
+When something fails, the output names the test and the line, with what was
+expected and what happened:
+
+```
+FAIL!  : TestMarkdown::slugs(words) Compared values are not the same
+   Actual   (r.headings[0].id): "hello_world"
+   Expected (slug)            : "hello-world"
+   Loc: [tests/tst_markdown.cpp(104)]
+```
+
+Test names are sentences describing what mdv should do, so the failing name is
+usually the whole story. `make test V=1` lists every case as it runs. To run one
+file, or one case in it:
+
+```sh
+QT_QPA_PLATFORM=offscreen build/tests/tst_markdown
+QT_QPA_PLATFORM=offscreen build/tests/tst_markdown slugs
+```
+
+| File | Covers |
+| --- | --- |
+| `tst_markdown` | Markdown → HTML, heading ids, the outline list |
+| `tst_highlighter` | Syntax highlighting of code blocks |
+| `tst_contenttheme` | Themes: loading, colour rules, import/remove |
+| `tst_documentview` | One open document: rendering, links, find, zoom, hot reload, copy button |
+| `tst_editor` | Tabs, pinning, splits, dragging tabs between groups |
+| `tst_mainwindow` | Title/status bar, recent files, menus, shortcuts |
+| `tst_preferences` | The Preferences dialog |
+
+**Known bugs.** A test that pins down a bug nobody has fixed yet is marked
+`QEXPECT_FAIL("", "KNOWN BUG: …")`. It shows as `XFAIL` in verbose output and
+does not fail the run. `rg "KNOWN BUG" tests/` lists them all. When you fix one,
+the run fails with `XPASS` ("passed unexpectedly") until you delete that
+`QEXPECT_FAIL` line — that is the reminder to remove it, and from then on the
+test guards the fix.
+
+**Adding a test.** Add a `private slots:` function to the matching file; any
+function there is a test. A new file needs one line in `tests/CMakeLists.txt`
+(`mdv_add_test(tst_name)`) and should end with `MDV_TEST_MAIN(ClassName)` so it
+gets the sandbox. The suite uses Qt Test, which ships with Qt (MSYS2:
+`qt6-base`; Fedora: `qt6-qtbase-devel`).
+
+Tests build with the dev build only; release builds skip them. Pass
+`-DMDV_BUILD_TESTS=ON` or `OFF` to CMake to override.
+
 ## Packaging (Linux)
 
 `.deb` and `.rpm` are built with CPack from the same `install()` rules `make

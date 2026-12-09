@@ -1,0 +1,1079 @@
+// Tabs, groups and splits (src/EditorGroup.*, src/EditorArea.*, src/TabBar.*):
+// opening and closing tabs, pinning, bulk closes, reopening, splitting the
+// area into side-by-side groups, which group is "active", and dragging tabs
+// between groups.
+
+#include <QAbstractButton>
+#include <QDrag>
+#include <QDropEvent>
+#include <QMenu>
+#include <QMimeData>
+#include <QPointer>
+#include <QSignalSpy>
+#include <QSplitter>
+#include <QStyle>
+#include <QTabBar>
+#include <QVBoxLayout>
+
+#include "DocumentHarness.h"
+#include "EditorArea.h"
+#include "EditorGroup.h"
+#include "TabBar.h"
+
+using namespace mdvtest;
+
+namespace {
+
+QAction *actionNamed(QMenu &menu, const QString &text) {
+  for(QAction *a : menu.actions()) {
+    QString t = a->text();
+    t.remove(QLatin1Char('&'));
+    if(t == text) return a;
+  }
+  return nullptr;
+}
+
+QStringList tabNames(EditorGroup *g) {
+  QStringList names;
+  for(int i = 0; i < g->count(); ++i) names << g->tabText(i);
+  return names;
+}
+
+// The close / unpin button on a tab.
+QAbstractButton *tabButton(EditorGroup *g, int index) {
+  const auto side = QTabBar::ButtonPosition(g->style()->styleHint(
+      QStyle::SH_TabBar_CloseButtonPosition, nullptr, g->tabBar()));
+  return qobject_cast<QAbstractButton *>(g->tabBar()->tabButton(index, side));
+}
+
+// What a tab drag carries: the group it came from and the tab's index.
+QMimeData *tabPayload(EditorGroup *source, int index) {
+  QByteArray payload;
+  {
+    QDataStream ds(&payload, QIODevice::WriteOnly);
+    ds << qintptr(source) << qint32(index);
+  }
+  auto *mime = new QMimeData;
+  mime->setData(QString::fromLatin1(TabBar::mimeType()), payload);
+  return mime;
+}
+
+// Deliver a drag-and-drop to `target` at `pos` the way the windowing system
+// would: enter, move, then drop only if the move was accepted. Returns
+// whether the target accepted the drag at that spot.
+bool dragAndDrop(QWidget *target, const QPoint &pos, QMimeData *mime) {
+  QDragEnterEvent enter(pos, Qt::MoveAction | Qt::CopyAction, mime,
+                        Qt::LeftButton, Qt::NoModifier);
+  QApplication::sendEvent(target, &enter);
+  QDragMoveEvent move(pos, Qt::MoveAction | Qt::CopyAction, mime,
+                      Qt::LeftButton, Qt::NoModifier);
+  move.ignore();
+  QApplication::sendEvent(target, &move);
+  const bool accepted = move.isAccepted();
+  if(accepted) {
+    QDropEvent drop(QPointF(pos), Qt::MoveAction | Qt::CopyAction, mime,
+                    Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(target, &drop);
+  } else {
+    QDragLeaveEvent leave;
+    QApplication::sendEvent(target, &leave);
+  }
+  delete mime;
+  return accepted;
+}
+
+// A point inside a group's document area, as fractions of that area.
+QPoint bodyPoint(EditorGroup *g, double fx, double fy) {
+  const int top = g->tabBar()->isVisible()
+                      ? g->tabBar()->geometry().bottom() + 1
+                      : 0;
+  return QPoint(int(g->width() * fx), top + int((g->height() - top) * fy));
+}
+
+}  // namespace
+
+class TestEditor : public QObject {
+  Q_OBJECT
+
+  QString m_dir;
+  int m_serial = 0;
+  QPointer<EditorArea> m_area;
+  QPointer<QWidget> m_window;  // stands in for the main window
+
+  QString file(const QString &name, const QByteArray &content = QByteArray()) {
+    return writeFile(m_dir, name,
+                     content.isEmpty() ? "# " + name.toUtf8() + "\n\nbody\n"
+                                       : content);
+  }
+
+  EditorArea *area() {
+    if(!m_area) {
+      // The area always lives inside a window in the app; give it one here.
+      m_window = new QWidget;
+      auto *layout = new QVBoxLayout(m_window);
+      layout->setContentsMargins(0, 0, 0, 0);
+      m_area = new EditorArea(m_window);
+      layout->addWidget(m_area);
+      m_window->resize(1000, 700);
+      m_window->show();
+      if(!QTest::qWaitForWindowExposed(m_window)) qFatal("never exposed");
+    }
+    return m_area;
+  }
+
+  QList<EditorGroup *> groups() { return area()->findChildren<EditorGroup *>(); }
+
+  // The splitters that arrange groups (not the outline splitter that every
+  // document carries inside itself).
+  QList<QSplitter *> layoutSplitters() {
+    QList<QSplitter *> out;
+    for(QSplitter *s : area()->findChildren<QSplitter *>()) {
+      bool insideDocument = false;
+      for(QWidget *w = s->parentWidget(); w && w != area(); w = w->parentWidget())
+        if(qobject_cast<DocumentView *>(w)) insideDocument = true;
+      if(!insideDocument) out << s;
+    }
+    return out;
+  }
+
+  EditorGroup *otherGroup(EditorGroup *than) {
+    for(EditorGroup *g : groups())
+      if(g != than) return g;
+    return nullptr;
+  }
+
+  // Let deleteLater()d tabs and groups actually go away.
+  static void settle() {
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QTest::qWait(20);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+  }
+
+private slots:
+  void init() {
+    resetState();
+    m_dir = sandbox().path() + QStringLiteral("/editor%1").arg(++m_serial);
+    QDir().mkpath(m_dir);
+  }
+
+  void cleanup() {
+    delete m_window;
+    settle();
+  }
+
+  // === Opening ===========================================================
+
+  void theAreaStartsWithOneEmptyGroup() {
+    QCOMPARE(groups().size(), 1);
+    QCOMPARE(area()->activeGroup(), groups().first());
+    QCOMPARE(area()->activeGroup()->count(), 0);
+    QCOMPARE(area()->currentDocument(), nullptr);
+    QVERIFY(!area()->hasUnpinnedTabs());
+    QVERIFY(!area()->hasClosedTabs());
+  }
+
+  void openingAFileAddsATabNamedAfterIt() {
+    QSignalSpy current(area(), &EditorArea::currentDocumentChanged);
+    const QString path = file(QStringLiteral("notes.md"));
+    DocumentView *doc = area()->openFile(path);
+    QVERIFY(doc);
+    EditorGroup *g = area()->activeGroup();
+    QCOMPARE(g->count(), 1);
+    QCOMPARE(g->tabText(0), QStringLiteral("notes.md"));
+    QCOMPARE(g->tabToolTip(0), QFileInfo(path).canonicalFilePath());
+    QCOMPARE(g->currentDocument(), doc);
+    QCOMPARE(area()->currentDocument(), doc);
+    QVERIFY(area()->hasUnpinnedTabs());
+    QCOMPARE(current.count(), 1);
+    QCOMPARE(current[0][0].value<DocumentView *>(), doc);
+  }
+
+  void aNewTabOpensToTheRightAndBecomesCurrent() {
+    area()->openFile(file(QStringLiteral("a.md")));
+    area()->openFile(file(QStringLiteral("b.md")));
+    DocumentView *c = area()->openFile(file(QStringLiteral("c.md")));
+    QCOMPARE(tabNames(area()->activeGroup()),
+             QStringList({"a.md", "b.md", "c.md"}));
+    QCOMPARE(area()->currentDocument(), c);
+  }
+
+  // Opening a file that already has a tab goes to that tab.
+  void openingAnOpenFileFocusesItsTab() {
+    const QString a = file(QStringLiteral("a.md"));
+    DocumentView *first = area()->openFile(a);
+    area()->openFile(file(QStringLiteral("b.md")));
+    QCOMPARE(area()->activeGroup()->currentIndex(), 1);
+
+    QCOMPARE(area()->openFile(a), first);
+    QCOMPARE(area()->activeGroup()->count(), 2);
+    QCOMPARE(area()->activeGroup()->currentIndex(), 0);
+
+    // The same file reached by a different spelling of its path.
+    QDir().mkpath(m_dir + QStringLiteral("/sub"));
+    QCOMPARE(area()->openFile(m_dir + QStringLiteral("/sub/../a.md")), first);
+    QCOMPARE(area()->activeGroup()->count(), 2);
+  }
+
+  void openingAMissingFileAddsNoTab() {
+    area()->openFile(file(QStringLiteral("a.md")));
+    bool warned = false;
+    answerNextMessageBox(QMessageBox::Ok, &warned);
+    QCOMPARE(area()->openFile(m_dir + QStringLiteral("/missing.md")), nullptr);
+    QVERIFY(warned);
+    QCOMPARE(area()->activeGroup()->count(), 1);
+  }
+
+  void switchingTabsReportsTheCurrentDocument() {
+    DocumentView *a = area()->openFile(file(QStringLiteral("a.md")));
+    DocumentView *b = area()->openFile(file(QStringLiteral("b.md")));
+    QSignalSpy current(area(), &EditorArea::currentDocumentChanged);
+    area()->activeGroup()->setCurrentIndex(0);
+    QCOMPARE(current.count(), 1);
+    QCOMPARE(current[0][0].value<DocumentView *>(), a);
+    QCOMPARE(area()->currentDocument(), a);
+    Q_UNUSED(b);
+  }
+
+  // === Closing ===========================================================
+
+  void closingATabRemovesItAndFreesTheDocument() {
+    EditorGroup *g = area()->activeGroup();
+    QPointer<DocumentView> a = area()->openFile(file(QStringLiteral("a.md")));
+    area()->openFile(file(QStringLiteral("b.md")));
+    QSignalSpy closed(g, &EditorGroup::tabClosed);
+    const QString path = a->filePath();
+
+    g->closeTab(0);
+    settle();
+    QCOMPARE(tabNames(g), QStringList({"b.md"}));
+    QCOMPARE(closed.count(), 1);
+    QCOMPARE(closed[0][0].toString(), path);
+    QVERIFY2(a.isNull(), "a closed tab's document should be destroyed");
+    QVERIFY(area()->hasClosedTabs());
+  }
+
+  void theTabButtonClosesTheTab() {
+    EditorGroup *g = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    area()->openFile(file(QStringLiteral("b.md")));
+    QAbstractButton *btn = tabButton(g, 0);
+    QVERIFY(btn);
+    QCOMPARE(btn->toolTip(), QStringLiteral("Close"));
+    btn->click();
+    settle();
+    QCOMPARE(tabNames(g), QStringList({"b.md"}));
+    // The remaining tab still has a working button of its own.
+    QVERIFY(tabButton(g, 0));
+    tabButton(g, 0)->click();
+    settle();
+    QCOMPARE(g->count(), 0);
+  }
+
+  void closingTheCurrentTabMovesToANeighbour() {
+    EditorGroup *g = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    DocumentView *b = area()->openFile(file(QStringLiteral("b.md")));
+    area()->openFile(file(QStringLiteral("c.md")));
+    QSignalSpy current(area(), &EditorArea::currentDocumentChanged);
+    g->closeTab(2);
+    settle();
+    QCOMPARE(area()->currentDocument(), b);
+    QCOMPARE(current.last()[0].value<DocumentView *>(), b);
+  }
+
+  void closingTheLastTabLeavesAnEmptyGroup() {
+    EditorGroup *g = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    QSignalSpy current(area(), &EditorArea::currentDocumentChanged);
+    g->closeTab(0);
+    settle();
+    QCOMPARE(groups().size(), 1);
+    QCOMPARE(g->count(), 0);
+    QCOMPARE(area()->currentDocument(), nullptr);
+    QVERIFY(current.count() >= 1);
+    QCOMPARE(current.last()[0].value<DocumentView *>(), nullptr);
+    // And the empty group is still usable.
+    QVERIFY(area()->openFile(file(QStringLiteral("b.md"))));
+    QCOMPARE(g->count(), 1);
+  }
+
+  // === Pinning ===========================================================
+
+  void pinnedTabsClusterAtTheLeftInOrder() {
+    EditorGroup *g = area()->activeGroup();
+    DocumentView *a = area()->openFile(file(QStringLiteral("a.md")));
+    DocumentView *b = area()->openFile(file(QStringLiteral("b.md")));
+    DocumentView *c = area()->openFile(file(QStringLiteral("c.md")));
+    DocumentView *d = area()->openFile(file(QStringLiteral("d.md")));
+
+    c->setPinned(true);
+    QCOMPARE(tabNames(g), QStringList({"c.md", "a.md", "b.md", "d.md"}));
+    d->setPinned(true);
+    QCOMPARE(tabNames(g), QStringList({"c.md", "d.md", "a.md", "b.md"}));
+    // Unpinning drops a tab to the front of the unpinned ones.
+    c->setPinned(false);
+    QCOMPARE(tabNames(g), QStringList({"d.md", "c.md", "a.md", "b.md"}));
+    // Each tab still shows its own document.
+    QCOMPARE(g->documentAt(0), d);
+    QCOMPARE(g->documentAt(1), c);
+    QCOMPARE(g->documentAt(2), a);
+    QCOMPARE(g->documentAt(3), b);
+  }
+
+  void pinningKeepsTheSameDocumentCurrent() {
+    EditorGroup *g = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    DocumentView *b = area()->openFile(file(QStringLiteral("b.md")));
+    DocumentView *c = area()->openFile(file(QStringLiteral("c.md")));
+    g->setCurrentIndex(1);
+    c->setPinned(true);
+    QCOMPARE(g->currentDocument(), b);
+  }
+
+  // A pinned tab's button unpins it; it takes a second click to close.
+  void aPinnedTabsButtonUnpinsInsteadOfClosing() {
+    EditorGroup *g = area()->activeGroup();
+    DocumentView *a = area()->openFile(file(QStringLiteral("a.md")));
+    a->setPinned(true);
+    QCOMPARE(tabButton(g, 0)->toolTip(), QStringLiteral("Unpin"));
+    tabButton(g, 0)->click();
+    settle();
+    QCOMPARE(g->count(), 1);
+    QVERIFY(!a->isPinned());
+    QCOMPARE(tabButton(g, 0)->toolTip(), QStringLiteral("Close"));
+    tabButton(g, 0)->click();
+    settle();
+    QCOMPARE(g->count(), 0);
+  }
+
+  void bulkClosesSpareThePinnedTabs() {
+    EditorGroup *g = area()->activeGroup();
+    DocumentView *a = area()->openFile(file(QStringLiteral("a.md")));
+    area()->openFile(file(QStringLiteral("b.md")));
+    area()->openFile(file(QStringLiteral("c.md")));
+    DocumentView *d = area()->openFile(file(QStringLiteral("d.md")));
+    area()->openFile(file(QStringLiteral("e.md")));
+    a->setPinned(true);  // a | b c d e
+    d->setPinned(true);  // a d | b c e
+    QCOMPARE(tabNames(g), QStringList({"a.md", "d.md", "b.md", "c.md", "e.md"}));
+
+    g->closeToRight(2);  // right of b: c, e
+    settle();
+    QCOMPARE(tabNames(g), QStringList({"a.md", "d.md", "b.md"}));
+
+    area()->openFile(file(QStringLiteral("f.md")));
+    g->closeOthers(g->count() - 1);  // keep f; b goes, pinned stay
+    settle();
+    QCOMPARE(tabNames(g), QStringList({"a.md", "d.md", "f.md"}));
+
+    g->closeAll();
+    settle();
+    QCOMPARE(tabNames(g), QStringList({"a.md", "d.md"}));
+    QVERIFY(!g->hasUnpinnedTabs());
+    QVERIFY(!area()->hasUnpinnedTabs());
+
+    // An explicit close still removes a pinned tab.
+    g->closeTab(0);
+    settle();
+    QCOMPARE(tabNames(g), QStringList({"d.md"}));
+  }
+
+  void pinChangesAreAnnounced() {
+    DocumentView *a = area()->openFile(file(QStringLiteral("a.md")));
+    QSignalSpy spy(area(), &EditorArea::pinStateChanged);
+    a->setPinned(true);
+    QCOMPARE(spy.count(), 1);
+    a->setPinned(false);
+    QCOMPARE(spy.count(), 2);
+  }
+
+  // === Keyboard tab navigation ===========================================
+
+  void nextAndPreviousTabWrapAround() {
+    EditorGroup *g = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    g->nextTab();  // one tab: nothing to do
+    QCOMPARE(g->currentIndex(), 0);
+    area()->openFile(file(QStringLiteral("b.md")));
+    area()->openFile(file(QStringLiteral("c.md")));
+    QCOMPARE(g->currentIndex(), 2);
+    g->nextTab();
+    QCOMPARE(g->currentIndex(), 0);
+    g->previousTab();
+    QCOMPARE(g->currentIndex(), 2);
+    g->previousTab();
+    QCOMPARE(g->currentIndex(), 1);
+  }
+
+  void movingATabStopsAtTheEdges() {
+    EditorGroup *g = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    area()->openFile(file(QStringLiteral("b.md")));
+    DocumentView *c = area()->openFile(file(QStringLiteral("c.md")));
+    g->moveCurrentTabRight();  // already last
+    QCOMPARE(tabNames(g), QStringList({"a.md", "b.md", "c.md"}));
+    g->moveCurrentTabLeft();
+    QCOMPARE(tabNames(g), QStringList({"a.md", "c.md", "b.md"}));
+    QCOMPARE(g->currentDocument(), c);
+    g->moveCurrentTabLeft();
+    g->moveCurrentTabLeft();  // already first
+    QCOMPARE(tabNames(g), QStringList({"c.md", "a.md", "b.md"}));
+    QCOMPARE(g->currentDocument(), c);
+    QCOMPARE(g->documentAt(0), c);
+  }
+
+  // An unpinned tab can't be moved in among the pinned ones.
+  void aTabCannotCrossThePinBoundary() {
+    EditorGroup *g = area()->activeGroup();
+    DocumentView *a = area()->openFile(file(QStringLiteral("a.md")));
+    DocumentView *b = area()->openFile(file(QStringLiteral("b.md")));
+    a->setPinned(true);
+    g->setCurrentWidget(b);
+    g->moveCurrentTabLeft();
+    QCOMPARE(tabNames(g), QStringList({"a.md", "b.md"}));
+    g->setCurrentWidget(a);
+    g->moveCurrentTabRight();
+    QCOMPARE(tabNames(g), QStringList({"a.md", "b.md"}));
+  }
+
+  // === Tab context menu ==================================================
+
+  void theTabMenuReflectsAndChangesTheDocumentsState() {
+    EditorGroup *g = area()->activeGroup();
+    DocumentView *a = area()->openFile(file(QStringLiteral("a.md")));
+    {
+      QMenu menu;
+      g->populateTabContextMenu(&menu, a);
+      QAction *pin = actionNamed(menu, QStringLiteral("Pin"));
+      QAction *watch = actionNamed(menu, QStringLiteral("Watch for changes"));
+      QAction *outline = actionNamed(menu, QStringLiteral("Show Outline"));
+      QVERIFY(pin && watch && outline);
+      QVERIFY(!pin->isChecked());
+      QVERIFY(watch->isChecked());
+      QVERIFY(!outline->isChecked());
+      pin->trigger();
+      watch->trigger();
+      outline->trigger();
+    }
+    QVERIFY(a->isPinned());
+    QVERIFY(!a->isWatching());
+    QVERIFY(a->outlineVisible());
+    {
+      QMenu menu;
+      g->populateTabContextMenu(&menu, a);
+      QVERIFY(actionNamed(menu, QStringLiteral("Pin"))->isChecked());
+      QVERIFY(!actionNamed(menu, QStringLiteral("Watch for changes"))->isChecked());
+      QVERIFY(actionNamed(menu, QStringLiteral("Show Outline"))->isChecked());
+    }
+  }
+
+  // Bulk-close entries grey out when they would close nothing.
+  void bulkCloseEntriesAreEnabledOnlyWhenTheyWouldCloseSomething() {
+    EditorGroup *g = area()->activeGroup();
+    DocumentView *a = area()->openFile(file(QStringLiteral("a.md")));
+    auto enabled = [&](DocumentView *doc, const QString &name) {
+      QMenu menu;
+      g->populateTabContextMenu(&menu, doc);
+      return actionNamed(menu, name)->isEnabled();
+    };
+    QVERIFY(enabled(a, QStringLiteral("Close")));
+    QVERIFY(!enabled(a, QStringLiteral("Close Others")));
+    QVERIFY(!enabled(a, QStringLiteral("Close to the Right")));
+    QVERIFY(enabled(a, QStringLiteral("Close Group")));
+
+    DocumentView *b = area()->openFile(file(QStringLiteral("b.md")));
+    QVERIFY(enabled(a, QStringLiteral("Close Others")));
+    QVERIFY(enabled(a, QStringLiteral("Close to the Right")));
+    QVERIFY(!enabled(b, QStringLiteral("Close to the Right")));
+
+    b->setPinned(true);  // b | a
+    QVERIFY(enabled(b, QStringLiteral("Close Others")));
+    QVERIFY(!enabled(a, QStringLiteral("Close Others")));
+    a->setPinned(true);
+    QVERIFY(!enabled(a, QStringLiteral("Close Group")));
+    QVERIFY(enabled(a, QStringLiteral("Close")));
+  }
+
+  void theTabMenuClosesTheRightTabs() {
+    EditorGroup *g = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    DocumentView *b = area()->openFile(file(QStringLiteral("b.md")));
+    area()->openFile(file(QStringLiteral("c.md")));
+    {
+      QMenu menu;
+      g->populateTabContextMenu(&menu, b);
+      actionNamed(menu, QStringLiteral("Close to the Right"))->trigger();
+      settle();
+      QCOMPARE(tabNames(g), QStringList({"a.md", "b.md"}));
+    }
+    {
+      QMenu menu;
+      g->populateTabContextMenu(&menu, b);
+      actionNamed(menu, QStringLiteral("Close Others"))->trigger();
+      settle();
+      QCOMPARE(tabNames(g), QStringList({"b.md"}));
+    }
+    {
+      QMenu menu;
+      g->populateTabContextMenu(&menu, b);
+      actionNamed(menu, QStringLiteral("Close"))->trigger();
+      settle();
+      QCOMPARE(g->count(), 0);
+    }
+  }
+
+  // "Split Right" shows the same file side by side, at the same place.
+  void splitFromTheTabMenuShowsTheSameFileAtTheSamePlace() {
+    EditorGroup *left = area()->activeGroup();
+    DocumentView *doc =
+        area()->openFile(file(QStringLiteral("long.md"), longDocument(12, 8)));
+    QTest::qWait(60);
+    doc->scrollToAnchor(positionOf(doc, QStringLiteral("Paragraph 6.3")));
+    QTest::qWait(400);
+    QVERIFY(topBlockText(doc).startsWith(QStringLiteral("Paragraph 6.3")));
+    {
+      QMenu menu;
+      left->populateTabContextMenu(&menu, doc);
+      actionNamed(menu, QStringLiteral("Split Right"))->trigger();
+    }
+    QTest::qWait(500);
+
+    QCOMPARE(groups().size(), 2);
+    EditorGroup *right = otherGroup(left);
+    QCOMPARE(area()->activeGroup(), right);
+    QCOMPARE(left->count(), 1);
+    QCOMPARE(right->count(), 1);
+    DocumentView *clone = right->currentDocument();
+    QVERIFY(clone != doc);
+    QCOMPARE(clone->filePath(), doc->filePath());
+    QVERIFY(right->mapTo(area(), QPoint(0, 0)).x() >
+            left->mapTo(area(), QPoint(0, 0)).x());
+    QVERIFY2(topBlockText(clone).startsWith(QStringLiteral("Paragraph 6.3")),
+             qPrintable(topBlockText(clone)));
+    QVERIFY2(topBlockText(doc).startsWith(QStringLiteral("Paragraph 6.3")),
+             qPrintable(topBlockText(doc)));
+  }
+
+  void splitDownPutsTheCopyBelow() {
+    EditorGroup *top = area()->activeGroup();
+    DocumentView *doc = area()->openFile(file(QStringLiteral("a.md")));
+    {
+      QMenu menu;
+      top->populateTabContextMenu(&menu, doc);
+      actionNamed(menu, QStringLiteral("Split Down"))->trigger();
+    }
+    QTest::qWait(50);
+    EditorGroup *bottom = otherGroup(top);
+    QVERIFY(bottom);
+    QVERIFY(bottom->mapTo(area(), QPoint(0, 0)).y() >
+            top->mapTo(area(), QPoint(0, 0)).y());
+    QCOMPARE(bottom->mapTo(area(), QPoint(0, 0)).x(),
+             top->mapTo(area(), QPoint(0, 0)).x());
+  }
+
+  // === Splitting =========================================================
+
+  void splittingAddsAnEmptyActiveGroupOnTheChosenSide_data() {
+    QTest::addColumn<int>("side");
+    QTest::newRow("left") << int(EditorArea::Left);
+    QTest::newRow("right") << int(EditorArea::Right);
+    QTest::newRow("top") << int(EditorArea::Top);
+    QTest::newRow("bottom") << int(EditorArea::Bottom);
+  }
+
+  void splittingAddsAnEmptyActiveGroupOnTheChosenSide() {
+    QFETCH(int, side);
+    EditorGroup *first = area()->activeGroup();
+    DocumentView *a = area()->openFile(file(QStringLiteral("a.md")));
+    QSignalSpy current(area(), &EditorArea::currentDocumentChanged);
+    area()->splitActive(EditorArea::SplitSide(side));
+    QTest::qWait(50);
+
+    QCOMPARE(groups().size(), 2);
+    EditorGroup *fresh = area()->activeGroup();
+    QVERIFY(fresh != first);
+    QCOMPARE(fresh->count(), 0);
+    QCOMPARE(first->currentDocument(), a);
+    // The window's "current document" follows the active group: now none.
+    QCOMPARE(area()->currentDocument(), nullptr);
+    QCOMPARE(current.count(), 1);
+
+    const QPoint f = first->mapTo(area(), QPoint(0, 0));
+    const QPoint n = fresh->mapTo(area(), QPoint(0, 0));
+    switch(EditorArea::SplitSide(side)) {
+    case EditorArea::Left:
+      QVERIFY(n.x() < f.x());
+      break;
+    case EditorArea::Right:
+      QVERIFY(n.x() > f.x());
+      break;
+    case EditorArea::Top:
+      QVERIFY(n.y() < f.y());
+      break;
+    case EditorArea::Bottom:
+      QVERIFY(n.y() > f.y());
+      break;
+    }
+    // The space is shared evenly.
+    const bool horizontal =
+        side == int(EditorArea::Left) || side == int(EditorArea::Right);
+    const int a1 = horizontal ? first->width() : first->height();
+    const int a2 = horizontal ? fresh->width() : fresh->height();
+    QVERIFY2(qAbs(a1 - a2) <= 12,
+             qPrintable(QStringLiteral("%1 vs %2").arg(a1).arg(a2)));
+  }
+
+  void aFileOpensInTheActiveGroup() {
+    EditorGroup *first = area()->activeGroup();
+    const QString a = file(QStringLiteral("a.md"));
+    area()->openFile(a);
+    area()->splitActive(EditorArea::Right);
+    EditorGroup *second = area()->activeGroup();
+
+    area()->openFile(file(QStringLiteral("b.md")));
+    QCOMPARE(tabNames(first), QStringList({"a.md"}));
+    QCOMPARE(tabNames(second), QStringList({"b.md"}));
+
+    // The same file may be open in both groups (side-by-side reading).
+    area()->openFile(a);
+    QCOMPARE(tabNames(second), QStringList({"b.md", "a.md"}));
+    QCOMPARE(tabNames(first), QStringList({"a.md"}));
+    QVERIFY(first->documentAt(0) != second->documentAt(1));
+  }
+
+  void threeGroupsInARowShareOneSplitter() {
+    area()->openFile(file(QStringLiteral("a.md")));
+    area()->splitActive(EditorArea::Right);
+    area()->splitActive(EditorArea::Right);
+    QTest::qWait(50);
+    QCOMPARE(groups().size(), 3);
+    // No needless nesting: one splitter holds all three.
+    QCOMPARE(layoutSplitters().size(), 1);
+    // Left-to-right order: original, first split, second split.
+    QList<int> xs;
+    for(EditorGroup *g : groups()) xs << g->mapTo(area(), QPoint(0, 0)).x();
+    std::sort(xs.begin(), xs.end());
+    QVERIFY(xs[0] < xs[1] && xs[1] < xs[2]);
+  }
+
+  // A group whose last tab closes disappears; the rest take its space.
+  void anEmptiedGroupCollapses() {
+    EditorGroup *first = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    area()->splitActive(EditorArea::Right);
+    QPointer<EditorGroup> second = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("b.md")));
+
+    second->closeTab(0);
+    settle();
+    QVERIFY(second.isNull());
+    QCOMPARE(groups().size(), 1);
+    QCOMPARE(area()->activeGroup(), first);
+    QVERIFY(layoutSplitters().isEmpty());
+    QVERIFY(qAbs(first->width() - area()->width()) < 30);
+    QCOMPARE(area()->currentDocument(), first->currentDocument());
+  }
+
+  void nestedSplitsCollapseBackToOneGroup() {
+    area()->openFile(file(QStringLiteral("a.md")));
+    area()->splitActive(EditorArea::Right);
+    area()->openFile(file(QStringLiteral("b.md")));
+    area()->splitActive(EditorArea::Bottom);
+    area()->openFile(file(QStringLiteral("c.md")));
+    area()->splitActive(EditorArea::Left);
+    area()->openFile(file(QStringLiteral("d.md")));
+    QTest::qWait(30);
+    QCOMPARE(groups().size(), 4);
+
+    area()->closeAllEverywhere();
+    settle();
+    settle();
+    QCOMPARE(groups().size(), 1);
+    QVERIFY(layoutSplitters().isEmpty());
+    QCOMPARE(area()->activeGroup(), groups().first());
+    QCOMPARE(area()->activeGroup()->count(), 0);
+    // Still usable afterwards.
+    QVERIFY(area()->openFile(file(QStringLiteral("e.md"))));
+    QCOMPARE(area()->activeGroup()->count(), 1);
+    QVERIFY(area()->activeGroup()->isVisible());
+  }
+
+  void closeAllEverywhereKeepsPinnedTabsAndTheirGroups() {
+    EditorGroup *first = area()->activeGroup();
+    DocumentView *a = area()->openFile(file(QStringLiteral("a.md")));
+    area()->openFile(file(QStringLiteral("b.md")));
+    a->setPinned(true);
+    area()->splitActive(EditorArea::Right);
+    area()->openFile(file(QStringLiteral("c.md")));
+
+    area()->closeAllEverywhere();
+    settle();
+    QCOMPARE(groups().size(), 1);
+    QCOMPARE(groups().first(), first);
+    QCOMPARE(tabNames(first), QStringList({"a.md"}));
+    QCOMPARE(area()->activeGroup(), first);
+  }
+
+  void closeAllInActiveOnlyTouchesTheActiveGroup() {
+    EditorGroup *first = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    area()->splitActive(EditorArea::Right);
+    area()->openFile(file(QStringLiteral("b.md")));
+    area()->openFile(file(QStringLiteral("c.md")));
+    area()->closeAllInActive();
+    settle();
+    QCOMPARE(groups().size(), 1);
+    QCOMPARE(tabNames(first), QStringList({"a.md"}));
+  }
+
+  // === Which group is active =============================================
+
+  // Closing the last tab of a group you are *not* working in must not pull
+  // "active" away from the group you are working in.
+  void closingAnotherGroupsLastTabKeepsYourGroupActive() {
+    EditorGroup *first = area()->activeGroup();
+    DocumentView *a = area()->openFile(file(QStringLiteral("a.md")));
+    area()->splitActive(EditorArea::Right);
+    EditorGroup *second = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("b.md")));
+    area()->splitActive(EditorArea::Right);
+    area()->openFile(file(QStringLiteral("c.md")));
+    QTest::qWait(30);
+
+    // Go back to working in the first group...
+    QTest::mouseClick(first, Qt::LeftButton, Qt::NoModifier,
+                      QPoint(first->width() - 5, 5));
+    QCOMPARE(area()->activeGroup(), first);
+
+    // ...and close the middle group's only tab with its × button.
+    tabButton(second, 0)->click();
+    settle();
+    QCOMPARE(groups().size(), 2);
+    QEXPECT_FAIL("", "KNOWN BUG: when a group empties and collapses, an "
+                     "arbitrary surviving group becomes active — even if you "
+                     "were working in a different group that is still open "
+                     "(so the next file you open lands in the wrong group)",
+                 Abort);
+    QCOMPARE(area()->activeGroup(), first);
+    QCOMPARE(area()->currentDocument(), a);
+  }
+
+  void onlyTheActiveGroupsTabChangesAreReported() {
+    EditorGroup *first = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    area()->openFile(file(QStringLiteral("b.md")));
+    area()->splitActive(EditorArea::Right);
+    DocumentView *c = area()->openFile(file(QStringLiteral("c.md")));
+
+    QSignalSpy current(area(), &EditorArea::currentDocumentChanged);
+    first->setCurrentIndex(0);  // background group changes tab
+    QCOMPARE(current.count(), 0);
+    QCOMPARE(area()->currentDocument(), c);
+  }
+
+  void clickingInAGroupMakesItActive() {
+    EditorGroup *first = area()->activeGroup();
+    DocumentView *a = area()->openFile(file(QStringLiteral("a.md")));
+    area()->splitActive(EditorArea::Right);
+    EditorGroup *second = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("b.md")));
+    QTest::qWait(50);
+    m_window->activateWindow();
+    QSignalSpy current(area(), &EditorArea::currentDocumentChanged);
+
+    // Click in the empty strip right of the first group's tabs.
+    QTest::mouseClick(first, Qt::LeftButton, Qt::NoModifier,
+                      QPoint(first->width() - 5, 5));
+    QCOMPARE(area()->activeGroup(), first);
+    QCOMPARE(area()->currentDocument(), a);
+    QCOMPARE(current.count(), 1);
+
+    // Keyboard focus landing inside a document does it too.
+    browserOf(second->currentDocument())->setFocus();
+    if(QApplication::focusWidget() != browserOf(second->currentDocument()))
+      QSKIP("this platform does not hand out keyboard focus");
+    QCOMPARE(area()->activeGroup(), second);
+  }
+
+  // === Reopen closed tab =================================================
+
+  void reopenBringsBackTabsMostRecentFirst() {
+    EditorGroup *g = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    area()->openFile(file(QStringLiteral("b.md")));
+    area()->openFile(file(QStringLiteral("c.md")));
+    QVERIFY(!area()->hasClosedTabs());
+    g->closeTab(0);  // a
+    g->closeTab(1);  // c
+    settle();
+    QCOMPARE(tabNames(g), QStringList({"b.md"}));
+    QVERIFY(area()->hasClosedTabs());
+
+    area()->reopenLastClosed();
+    QCOMPARE(tabNames(g), QStringList({"b.md", "c.md"}));
+    QCOMPARE(g->currentDocument()->displayName(), QStringLiteral("c.md"));
+    area()->reopenLastClosed();
+    QCOMPARE(tabNames(g), QStringList({"b.md", "c.md", "a.md"}));
+    QVERIFY(!area()->hasClosedTabs());
+    area()->reopenLastClosed();  // nothing left: harmless
+    QCOMPARE(g->count(), 3);
+  }
+
+  void reopenSkipsFilesThatNoLongerExist() {
+    EditorGroup *g = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("keep.md")));
+    const QString doomed = file(QStringLiteral("doomed.md"));
+    area()->openFile(doomed);
+    g->closeTab(0);  // keep
+    g->closeTab(0);  // doomed (most recent)
+    settle();
+    QVERIFY(QFile::remove(doomed));
+
+    area()->reopenLastClosed();
+    QCOMPARE(tabNames(g), QStringList({"keep.md"}));
+    QVERIFY(!area()->hasClosedTabs());
+  }
+
+  // Closing the same file twice leaves one entry, not two.
+  void aFileClosedTwiceIsRememberedOnce() {
+    EditorGroup *g = area()->activeGroup();
+    const QString a = file(QStringLiteral("a.md"));
+    area()->openFile(a);
+    g->closeTab(0);
+    area()->openFile(a);
+    g->closeTab(0);
+    settle();
+    area()->reopenLastClosed();
+    QCOMPARE(g->count(), 1);
+    QVERIFY(!area()->hasClosedTabs());
+  }
+
+  void bulkClosedTabsCanAllBeReopened() {
+    EditorGroup *g = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    area()->openFile(file(QStringLiteral("b.md")));
+    area()->openFile(file(QStringLiteral("c.md")));
+    area()->closeAllEverywhere();
+    settle();
+    QCOMPARE(g->count(), 0);
+    area()->reopenLastClosed();
+    area()->reopenLastClosed();
+    area()->reopenLastClosed();
+    QCOMPARE(g->count(), 3);
+    QVERIFY(!area()->hasClosedTabs());
+  }
+
+  // A tab moved to another group was not closed, so there is nothing to
+  // reopen.
+  void movingATabIsNotClosingIt() {
+    EditorGroup *first = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    area()->openFile(file(QStringLiteral("b.md")));
+    area()->splitActive(EditorArea::Right);
+    EditorGroup *second = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("c.md")));
+    QTest::qWait(50);
+    QVERIFY(dragAndDrop(second, bodyPoint(second, 0.5, 0.5),
+                        tabPayload(first, 0)));
+    QVERIFY(!area()->hasClosedTabs());
+  }
+
+  // === Dragging tabs between groups ======================================
+
+  void droppingATabOnAnotherGroupMovesItThere() {
+    EditorGroup *first = area()->activeGroup();
+    QPointer<DocumentView> a = area()->openFile(file(QStringLiteral("a.md")));
+    area()->openFile(file(QStringLiteral("b.md")));
+    area()->splitActive(EditorArea::Right);
+    EditorGroup *second = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("c.md")));
+    QTest::qWait(50);
+
+    QVERIFY(dragAndDrop(second, bodyPoint(second, 0.5, 0.5),
+                        tabPayload(first, 0)));
+    settle();
+    QVERIFY(a);  // moved, not recreated
+    QCOMPARE(tabNames(first), QStringList({"b.md"}));
+    QCOMPARE(tabNames(second), QStringList({"c.md", "a.md"}));
+    QCOMPARE(second->currentDocument(), a.data());
+    QCOMPARE(groups().size(), 2);
+    // The moved tab's button works in its new home.
+    QCOMPARE(tabButton(second, 1)->toolTip(), QStringLiteral("Close"));
+    tabButton(second, 1)->click();
+    settle();
+    QCOMPARE(tabNames(second), QStringList({"c.md"}));
+  }
+
+  void droppingATabOnAnotherGroupsTabBarMovesItThere() {
+    EditorGroup *first = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    area()->openFile(file(QStringLiteral("b.md")));
+    area()->splitActive(EditorArea::Right);
+    EditorGroup *second = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("c.md")));
+    QTest::qWait(50);
+
+    QVERIFY(dragAndDrop(second->tabBar(), QPoint(20, 10), tabPayload(first, 1)));
+    settle();
+    QCOMPARE(tabNames(first), QStringList({"a.md"}));
+    QVERIFY(tabNames(second).contains(QStringLiteral("b.md")));
+    QCOMPARE(second->count(), 2);
+  }
+
+  void droppingATabOnAnEdgeSplitsThere_data() {
+    QTest::addColumn<double>("fx");
+    QTest::addColumn<double>("fy");
+    QTest::addColumn<int>("dx");
+    QTest::addColumn<int>("dy");
+    QTest::newRow("left edge") << 0.05 << 0.5 << -1 << 0;
+    QTest::newRow("right edge") << 0.95 << 0.5 << 1 << 0;
+    QTest::newRow("top edge") << 0.5 << 0.05 << 0 << -1;
+    QTest::newRow("bottom edge") << 0.5 << 0.95 << 0 << 1;
+  }
+
+  void droppingATabOnAnEdgeSplitsThere() {
+    QFETCH(double, fx);
+    QFETCH(double, fy);
+    QFETCH(int, dx);
+    QFETCH(int, dy);
+    EditorGroup *g = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    QPointer<DocumentView> b = area()->openFile(file(QStringLiteral("b.md")));
+    QTest::qWait(50);
+
+    // Drag b out of its own group and onto that group's edge.
+    QVERIFY(dragAndDrop(g, bodyPoint(g, fx, fy), tabPayload(g, 1)));
+    QTest::qWait(50);
+    QCOMPARE(groups().size(), 2);
+    EditorGroup *fresh = otherGroup(g);
+    QCOMPARE(tabNames(g), QStringList({"a.md"}));
+    QCOMPARE(tabNames(fresh), QStringList({"b.md"}));
+    QCOMPARE(fresh->currentDocument(), b.data());
+    QCOMPARE(area()->activeGroup(), fresh);
+    const QPoint from = g->mapTo(area(), QPoint(0, 0));
+    const QPoint to = fresh->mapTo(area(), QPoint(0, 0));
+    if(dx) QVERIFY((to.x() - from.x()) * dx > 0);
+    if(dy) QVERIFY((to.y() - from.y()) * dy > 0);
+  }
+
+  void droppingATabBackOnItsOwnGroupDoesNothing() {
+    EditorGroup *g = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    area()->openFile(file(QStringLiteral("b.md")));
+    QTest::qWait(50);
+    QVERIFY(!dragAndDrop(g, bodyPoint(g, 0.5, 0.5), tabPayload(g, 0)));
+    QCOMPARE(tabNames(g), QStringList({"a.md", "b.md"}));
+    QCOMPARE(groups().size(), 1);
+  }
+
+  void pinnedTabsCannotBeDraggedToAnotherGroup() {
+    EditorGroup *first = area()->activeGroup();
+    DocumentView *a = area()->openFile(file(QStringLiteral("a.md")));
+    area()->openFile(file(QStringLiteral("b.md")));
+    a->setPinned(true);
+    area()->splitActive(EditorArea::Right);
+    EditorGroup *second = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("c.md")));
+    QTest::qWait(50);
+
+    QVERIFY(!dragAndDrop(second, bodyPoint(second, 0.5, 0.5),
+                         tabPayload(first, 0)));
+    QVERIFY(!dragAndDrop(second, bodyPoint(second, 0.95, 0.5),
+                         tabPayload(first, 0)));
+    QVERIFY(!dragAndDrop(second->tabBar(), QPoint(20, 10),
+                         tabPayload(first, 0)));
+    QCOMPARE(tabNames(first), QStringList({"a.md", "b.md"}));
+    QCOMPARE(tabNames(second), QStringList({"c.md"}));
+    QCOMPARE(groups().size(), 2);
+  }
+
+  void draggingAGroupsLastTabAwayCollapsesIt() {
+    EditorGroup *first = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    area()->splitActive(EditorArea::Right);
+    QPointer<EditorGroup> second = area()->activeGroup();
+    QPointer<DocumentView> b = area()->openFile(file(QStringLiteral("b.md")));
+    QTest::qWait(50);
+
+    QVERIFY(dragAndDrop(first, bodyPoint(first, 0.5, 0.5),
+                        tabPayload(second, 0)));
+    settle();
+    QVERIFY(second.isNull());
+    QVERIFY(b);
+    QCOMPARE(groups().size(), 1);
+    QCOMPARE(tabNames(first), QStringList({"a.md", "b.md"}));
+    QCOMPARE(area()->activeGroup(), first);
+    QCOMPARE(area()->currentDocument(), b.data());
+  }
+
+  // A link clicked in a tab that has been moved between groups asks for the
+  // file once, not once per group it has lived in.
+  void aMovedTabsLinksAskToOpenOnce() {
+    EditorGroup *first = area()->activeGroup();
+    file(QStringLiteral("other.md"));
+    DocumentView *a = area()->openFile(
+        file(QStringLiteral("a.md"), "[target](other.md)\n"));
+    area()->openFile(file(QStringLiteral("b.md")));
+    area()->splitActive(EditorArea::Right);
+    EditorGroup *second = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("c.md")));
+    QTest::qWait(50);
+    QVERIFY(dragAndDrop(second, bodyPoint(second, 0.5, 0.5),
+                        tabPayload(first, first->indexOf(a))));
+    QTest::qWait(50);
+    QCOMPARE(second->currentDocument(), a);
+
+    QSignalSpy requests(area(), &EditorArea::openFileRequested);
+    QVERIFY(clickText(a, QStringLiteral("target")));
+    QEXPECT_FAIL("", "KNOWN BUG: a tab dragged to another group stays wired "
+                     "to its old group too, so one link click is relayed "
+                     "once per group the tab has been in",
+                 Continue);
+    QCOMPARE(requests.count(), 1);
+  }
+
+  // === Dropping files from the system ====================================
+
+  void filesDroppedOnAGroupOpenThere() {
+    EditorGroup *first = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    area()->splitActive(EditorArea::Right);
+    EditorGroup *second = area()->activeGroup();
+    QTest::qWait(50);
+    QCOMPARE(area()->activeGroup(), second);
+    // Route drops the way the window does.
+    connect(area(), &EditorArea::filesDropped, area(),
+            [this](const QStringList &paths) {
+              for(const QString &p : paths) area()->openFile(p);
+            });
+    QSignalSpy dropped(area(), &EditorArea::filesDropped);
+    m_window->activateWindow();
+
+    const QString x = file(QStringLiteral("x.md"));
+    const QString y = file(QStringLiteral("y.md"));
+    auto *mime = new QMimeData;
+    mime->setUrls({QUrl::fromLocalFile(x), QUrl::fromLocalFile(y),
+                   QUrl(QStringLiteral("https://example.com/not-a-file"))});
+    QVERIFY(dragAndDrop(first, bodyPoint(first, 0.5, 0.5), mime));
+
+    QCOMPARE(dropped.count(), 1);
+    QCOMPARE(dropped[0][0].toStringList(), QStringList({x, y}));
+    if(area()->activeGroup() != first)
+      QSKIP("this platform does not hand out keyboard focus, so the dropped-on "
+            "group could not become active");
+    QCOMPARE(tabNames(first), QStringList({"a.md", "x.md", "y.md"}));
+    QCOMPARE(second->count(), 0);
+  }
+
+  void aDropWithNoLocalFilesIsRefused() {
+    EditorGroup *g = area()->activeGroup();
+    QSignalSpy dropped(area(), &EditorArea::filesDropped);
+    auto *mime = new QMimeData;
+    mime->setText(QStringLiteral("just some text"));
+    QVERIFY(!dragAndDrop(g, bodyPoint(g, 0.5, 0.5), mime));
+    QCOMPARE(dropped.count(), 0);
+  }
+};
+
+MDV_TEST_MAIN(TestEditor)
+#include "tst_editor.moc"

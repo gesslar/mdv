@@ -1,0 +1,618 @@
+// The application window (src/MainWindow.*): window title and status bar,
+// the recent-files list, when File-menu entries are available, keyboard
+// actions, and how files reach it (links, drops, the outline toggle).
+
+#include <QAbstractButton>
+#include <QAction>
+#include <QClipboard>
+#include <QDropEvent>
+#include <QMenu>
+#include <QMimeData>
+#include <QStatusBar>
+#include <QStyleHints>
+#include <QStyle>
+#include <QTabBar>
+
+#include "DocumentHarness.h"
+#include "EditorArea.h"
+#include "EditorGroup.h"
+#include "MainWindow.h"
+
+using namespace mdvtest;
+
+namespace {
+
+// What Qt actually paints for a menu entry / tab / button label: a single
+// "&" marks a keyboard mnemonic and is not shown; "&&" shows one "&".
+QString asDisplayed(const QString &label) {
+  QString out;
+  for(int i = 0; i < label.size(); ++i) {
+    if(label[i] == QLatin1Char('&')) {
+      if(i + 1 < label.size() && label[i + 1] == QLatin1Char('&')) {
+        out += QLatin1Char('&');
+        ++i;
+      }
+      continue;
+    }
+    out += label[i];
+  }
+  return out;
+}
+
+QString plain(QString label) { return label.remove(QLatin1Char('&')); }
+
+}  // namespace
+
+class TestMainWindow : public QObject {
+  Q_OBJECT
+
+  QString m_dir;
+  int m_serial = 0;
+  QPointer<MainWindow> m_window;
+
+  QString file(const QString &name, const QByteArray &content = QByteArray()) {
+    return writeFile(m_dir, name,
+                     content.isEmpty() ? "# " + name.toUtf8() + "\n\nbody\n"
+                                       : content);
+  }
+
+  MainWindow *window() {
+    if(!m_window) {
+      m_window = new MainWindow;
+      m_window->show();
+      if(!QTest::qWaitForWindowExposed(m_window)) qFatal("window never exposed");
+    }
+    return m_window;
+  }
+
+  // Close the window and start a new one, as quitting and relaunching would.
+  void relaunch() {
+    delete m_window;
+    settle();
+  }
+
+  static void settle() {
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QTest::qWait(20);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+  }
+
+  EditorArea *area() { return window()->findChild<EditorArea *>(); }
+  EditorGroup *group() { return area()->activeGroup(); }
+
+  QMenu *menu(const QString &title) {
+    for(QMenu *m : window()->findChildren<QMenu *>())
+      if(plain(m->title()) == title) return m;
+    return nullptr;
+  }
+
+  QAction *menuAction(const QString &menuTitle, const QString &text) {
+    QMenu *m = menu(menuTitle);
+    if(!m) return nullptr;
+    for(QAction *a : m->actions())
+      if(plain(a->text()) == text) return a;
+    return nullptr;
+  }
+
+  // The action a keyboard shortcut is bound to, wherever it lives.
+  QAction *actionFor(const QKeySequence &keys) {
+    for(QAction *a : window()->findChildren<QAction *>())
+      if(a->shortcuts().contains(keys)) return a;
+    return nullptr;
+  }
+
+  // The File menu as the user would find it on opening it.
+  QAction *fileAction(const QString &text) {
+    emit menu(QStringLiteral("File"))->aboutToShow();
+    return menuAction(QStringLiteral("File"), text);
+  }
+
+  // The entries of File ▸ Open Recent, as shown (files only).
+  QStringList recentEntries() {
+    QMenu *recent = menu(QStringLiteral("Open Recent"));
+    emit recent->aboutToShow();
+    QStringList names;
+    for(QAction *a : recent->actions()) {
+      if(a->isSeparator()) continue;
+      const QString t = plain(a->text());
+      if(t == QLatin1String("Reopen All") ||
+         t == QLatin1String("Clear Recently Opened"))
+        continue;
+      names << asDisplayed(a->text());
+    }
+    return names;
+  }
+
+  QAction *recentAction(const QString &text) {
+    QMenu *recent = menu(QStringLiteral("Open Recent"));
+    emit recent->aboutToShow();
+    for(QAction *a : recent->actions())
+      if(plain(a->text()) == text) return a;
+    return nullptr;
+  }
+
+  QToolButton *statusButton() {
+    return window()->statusBar()->findChild<QToolButton *>();
+  }
+
+  QStringList tabNames() {
+    QStringList names;
+    for(int i = 0; i < group()->count(); ++i) names << group()->tabText(i);
+    return names;
+  }
+
+  QAbstractButton *tabButton(int index) {
+    const auto side = QTabBar::ButtonPosition(group()->style()->styleHint(
+        QStyle::SH_TabBar_CloseButtonPosition, nullptr, group()->tabBar()));
+    return qobject_cast<QAbstractButton *>(
+        group()->tabBar()->tabButton(index, side));
+  }
+
+private slots:
+  void init() {
+    resetState();
+    m_dir = sandbox().path() + QStringLiteral("/window%1").arg(++m_serial);
+    QDir().mkpath(m_dir);
+  }
+
+  void cleanup() {
+    delete m_window;
+    settle();
+  }
+
+  // === Title and status bar ==============================================
+
+  void anEmptyWindowSaysSo() {
+    QCOMPARE(window()->windowTitle(), QStringLiteral("mdv"));
+    QCOMPARE(statusButton()->text(), QStringLiteral("No file open."));
+    QVERIFY(!statusButton()->isEnabled());
+  }
+
+  void theTitleAndStatusBarNameTheCurrentFile() {
+    const QString a = file(QStringLiteral("alpha.md"));
+    const QString b = file(QStringLiteral("beta.md"));
+    DocumentView *da = window()->openFile(a);
+    QVERIFY(da);
+    QCOMPARE(window()->windowTitle(), QString::fromUtf8("alpha.md — mdv"));
+    QCOMPARE(asDisplayed(statusButton()->text()),
+             QDir::toNativeSeparators(da->filePath()));
+    QVERIFY(statusButton()->isEnabled());
+
+    window()->openFile(b);
+    QCOMPARE(window()->windowTitle(), QString::fromUtf8("beta.md — mdv"));
+    group()->setCurrentIndex(0);
+    QCOMPARE(window()->windowTitle(), QString::fromUtf8("alpha.md — mdv"));
+    QCOMPARE(asDisplayed(statusButton()->text()),
+             QDir::toNativeSeparators(da->filePath()));
+
+    group()->closeTab(0);
+    group()->closeTab(0);
+    settle();
+    QCOMPARE(window()->windowTitle(), QStringLiteral("mdv"));
+    QCOMPARE(statusButton()->text(), QStringLiteral("No file open."));
+    QVERIFY(!statusButton()->isEnabled());
+  }
+
+  void theTitleFollowsTheActiveGroup() {
+    window()->openFile(file(QStringLiteral("left.md")));
+    area()->splitActive(EditorArea::Right);
+    QCOMPARE(window()->windowTitle(), QStringLiteral("mdv"));  // empty group
+    window()->openFile(file(QStringLiteral("right.md")));
+    QCOMPARE(window()->windowTitle(), QString::fromUtf8("right.md — mdv"));
+  }
+
+  void clickingTheStatusBarCopiesThePath() {
+    DocumentView *doc = window()->openFile(file(QStringLiteral("a.md")));
+    QGuiApplication::clipboard()->setText(QStringLiteral("<untouched>"));
+    statusButton()->click();
+    QCOMPARE(QGuiApplication::clipboard()->text(),
+             QDir::toNativeSeparators(doc->filePath()));
+    QCOMPARE(window()->statusBar()->currentMessage(),
+             QStringLiteral("Path copied to clipboard"));
+  }
+
+  // A file name is shown as it is spelled, wherever it appears. ("&" is the
+  // awkward one: Qt reads it as "underline the next letter".)
+  void anAmpersandInAFileNameIsShown() {
+    DocumentView *doc = window()->openFile(file(QStringLiteral("Q&A.md")));
+    QVERIFY(doc);
+    QCOMPARE(window()->windowTitle(), QString::fromUtf8("Q&A.md — mdv"));
+    QEXPECT_FAIL("", "KNOWN BUG: a file called \"Q&A.md\" is labelled "
+                     "\"QA.md\" on its tab (the & is eaten as a keyboard-"
+                     "mnemonic marker)",
+                 Continue);
+    QCOMPARE(asDisplayed(group()->tabText(0)), QStringLiteral("Q&A.md"));
+    QEXPECT_FAIL("", "KNOWN BUG: same & problem in File > Open Recent",
+                 Continue);
+    QCOMPARE(recentEntries(), QStringList({"Q&A.md"}));
+    QEXPECT_FAIL("", "KNOWN BUG: same & problem in the status-bar path",
+                 Continue);
+    QCOMPARE(asDisplayed(statusButton()->text()),
+             QDir::toNativeSeparators(doc->filePath()));
+  }
+
+  // === Recent files ======================================================
+
+  void recentFilesAreListedMostRecentFirst() {
+    QVERIFY(recentEntries().isEmpty());
+    const QString a = file(QStringLiteral("a.md"));
+    window()->openFile(a);
+    window()->openFile(file(QStringLiteral("b.md")));
+    window()->openFile(file(QStringLiteral("c.md")));
+    QCOMPARE(recentEntries(), QStringList({"c.md", "b.md", "a.md"}));
+    // Opening one again moves it to the front without duplicating it.
+    window()->openFile(a);
+    QCOMPARE(recentEntries(), QStringList({"a.md", "c.md", "b.md"}));
+    // Each entry says where the file lives.
+    QCOMPARE(recentAction(QStringLiteral("a.md"))->toolTip(),
+             QDir::toNativeSeparators(QFileInfo(a).canonicalFilePath()));
+  }
+
+  void recentFilesSurviveARestart() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    window()->openFile(file(QStringLiteral("b.md")));
+    relaunch();
+    QCOMPARE(recentEntries(), QStringList({"b.md", "a.md"}));
+    // Nothing is reopened by itself, though.
+    QCOMPARE(group()->count(), 0);
+  }
+
+  void theRecentListKeepsTheLastTen() {
+    for(int i = 1; i <= 13; ++i)
+      window()->openFile(file(QStringLiteral("f%1.md").arg(i)));
+    const QStringList recent = recentEntries();
+    QCOMPARE(recent.size(), 10);
+    QCOMPARE(recent.first(), QStringLiteral("f13.md"));
+    QCOMPARE(recent.last(), QStringLiteral("f4.md"));
+  }
+
+  void choosingARecentFileOpensIt() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    window()->openFile(file(QStringLiteral("b.md")));
+    group()->closeAll();
+    settle();
+    recentAction(QStringLiteral("a.md"))->trigger();
+    QCOMPARE(tabNames(), QStringList({"a.md"}));
+    QCOMPARE(recentEntries(), QStringList({"a.md", "b.md"}));
+  }
+
+  // A recent file that has since been deleted: say so, and stop listing it.
+  void aVanishedRecentFileIsDroppedFromTheList() {
+    window()->openFile(file(QStringLiteral("keep.md")));
+    const QString gone = file(QStringLiteral("gone.md"));
+    window()->openFile(gone);
+    group()->closeAll();
+    settle();
+    QVERIFY(QFile::remove(gone));
+
+    bool warned = false;
+    answerNextMessageBox(QMessageBox::Ok, &warned);
+    recentAction(QStringLiteral("gone.md"))->trigger();
+    QVERIFY(warned);
+    QCOMPARE(group()->count(), 0);
+    QCOMPARE(recentEntries(), QStringList({"keep.md"}));
+    relaunch();
+    QCOMPARE(recentEntries(), QStringList({"keep.md"}));
+  }
+
+  // "Reopen All" restores the whole list, ending on the most recent file.
+  void reopenAllOpensEveryRecentFile() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    window()->openFile(file(QStringLiteral("b.md")));
+    window()->openFile(file(QStringLiteral("c.md")));
+    relaunch();
+    recentAction(QStringLiteral("Reopen All"))->trigger();
+    QCOMPARE(tabNames(), QStringList({"a.md", "b.md", "c.md"}));
+    QCOMPARE(group()->currentDocument()->displayName(), QStringLiteral("c.md"));
+    // The list is unchanged by it.
+    QCOMPARE(recentEntries(), QStringList({"c.md", "b.md", "a.md"}));
+  }
+
+  void clearingRecentFilesEmptiesTheList() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    recentAction(QStringLiteral("Clear Recently Opened"))->trigger();
+    QVERIFY(recentEntries().isEmpty());
+    QVERIFY(!fileAction(QStringLiteral("Open Recent"))->isEnabled());
+    relaunch();
+    QVERIFY(recentEntries().isEmpty());
+    // Open tabs are not affected by clearing the list.
+    window()->openFile(file(QStringLiteral("b.md")));
+    recentAction(QStringLiteral("Clear Recently Opened"))->trigger();
+    QCOMPARE(group()->count(), 1);
+  }
+
+  // === File menu availability ============================================
+
+  void fileMenuEntriesAreOfferedOnlyWhenTheyApply() {
+    QVERIFY(!fileAction(QStringLiteral("Close Tab"))->isEnabled());
+    QVERIFY(!fileAction(QStringLiteral("Close All in Group"))->isEnabled());
+    QVERIFY(!fileAction(QStringLiteral("Close All Tabs"))->isEnabled());
+    QVERIFY(!fileAction(QStringLiteral("Reopen Closed Tab"))->isEnabled());
+    QVERIFY(!fileAction(QStringLiteral("Open Recent"))->isEnabled());
+    QVERIFY(fileAction(QStringLiteral("Open..."))->isEnabled());
+    QVERIFY(fileAction(QStringLiteral("Quit"))->isEnabled());
+
+    DocumentView *a = window()->openFile(file(QStringLiteral("a.md")));
+    QVERIFY(fileAction(QStringLiteral("Close Tab"))->isEnabled());
+    QVERIFY(fileAction(QStringLiteral("Close All in Group"))->isEnabled());
+    QVERIFY(fileAction(QStringLiteral("Close All Tabs"))->isEnabled());
+    QVERIFY(fileAction(QStringLiteral("Open Recent"))->isEnabled());
+
+    // Only pinned tabs left: the bulk closes would do nothing.
+    a->setPinned(true);
+    QVERIFY(fileAction(QStringLiteral("Close Tab"))->isEnabled());
+    QVERIFY(!fileAction(QStringLiteral("Close All in Group"))->isEnabled());
+    QVERIFY(!fileAction(QStringLiteral("Close All Tabs"))->isEnabled());
+
+    group()->closeTab(0);
+    settle();
+    QVERIFY(fileAction(QStringLiteral("Reopen Closed Tab"))->isEnabled());
+    QVERIFY(!fileAction(QStringLiteral("Close Tab"))->isEnabled());
+  }
+
+  // The keyboard shortcut only fires while its menu entry is enabled, and
+  // nobody opens the File menu before pressing a shortcut — so the entries
+  // have to be right *without* the menu having been shown.
+  void pinningUpdatesTheShortcutsWithoutOpeningTheMenu() {
+    DocumentView *a = window()->openFile(file(QStringLiteral("a.md")));
+    QAction *closeGroup =
+        menuAction(QStringLiteral("File"), QStringLiteral("Close All in Group"));
+    QVERIFY(closeGroup->isEnabled());
+    a->setPinned(true);
+    QVERIFY(!closeGroup->isEnabled());
+    a->setPinned(false);
+    QVERIFY(closeGroup->isEnabled());
+  }
+
+  void reopenIsAvailableRightAfterClosingABackgroundTab() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    window()->openFile(file(QStringLiteral("b.md")));
+    window()->openFile(file(QStringLiteral("c.md")));
+    group()->setCurrentIndex(0);
+    QAction *reopen =
+        menuAction(QStringLiteral("File"), QStringLiteral("Reopen Closed Tab"));
+    emit menu(QStringLiteral("File"))->aboutToShow();
+    QVERIFY(!reopen->isEnabled());
+
+    // Close a tab that isn't the one being read, with its × button.
+    tabButton(2)->click();
+    settle();
+    QCOMPARE(tabNames(), QStringList({"a.md", "b.md"}));
+    QEXPECT_FAIL("", "KNOWN BUG: after closing a tab other than the current "
+                     "one, Ctrl+Shift+T (Reopen Closed Tab) does nothing "
+                     "until the File menu has been opened once",
+                 Abort);
+    QVERIFY(reopen->isEnabled());
+  }
+
+  void closeTabIsAvailableOnAFreshWindowWithAFile() {
+    // No File menu shown at any point: straight to the shortcut.
+    window()->openFile(file(QStringLiteral("a.md")));
+    QAction *close = actionFor(QKeySequence(Qt::CTRL | Qt::Key_W));
+    QVERIFY(close);
+    QVERIFY(close->isEnabled());
+    close->trigger();
+    settle();
+    QCOMPARE(group()->count(), 0);
+  }
+
+  // === Keyboard actions ==================================================
+
+  void closeTabClosesTheCurrentTab() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    window()->openFile(file(QStringLiteral("b.md")));
+    window()->openFile(file(QStringLiteral("c.md")));
+    group()->setCurrentIndex(1);
+    actionFor(QKeySequence(Qt::CTRL | Qt::Key_W))->trigger();
+    settle();
+    QCOMPARE(tabNames(), QStringList({"a.md", "c.md"}));
+  }
+
+  void reopenClosedTabBringsItBack() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    window()->openFile(file(QStringLiteral("b.md")));
+    actionFor(QKeySequence(Qt::CTRL | Qt::Key_W))->trigger();
+    settle();
+    QAction *reopen = actionFor(QKeySequence(QStringLiteral("Ctrl+Shift+T")));
+    QVERIFY(reopen);
+    QVERIFY(reopen->isEnabled());
+    reopen->trigger();
+    QCOMPARE(tabNames(), QStringList({"a.md", "b.md"}));
+  }
+
+  void closeAllShortcutsRespectPins() {
+    DocumentView *a = window()->openFile(file(QStringLiteral("a.md")));
+    window()->openFile(file(QStringLiteral("b.md")));
+    a->setPinned(true);
+    area()->splitActive(EditorArea::Right);
+    window()->openFile(file(QStringLiteral("c.md")));
+    window()->openFile(file(QStringLiteral("d.md")));
+    QCOMPARE(area()->findChildren<EditorGroup *>().size(), 2);
+
+    // Close All in Group: only the active (right-hand) group.
+    actionFor(QKeySequence(QStringLiteral("Ctrl+Shift+W")))->trigger();
+    settle();
+    QCOMPARE(area()->findChildren<EditorGroup *>().size(), 1);
+    QCOMPARE(tabNames(), QStringList({"a.md", "b.md"}));
+
+    actionFor(QKeySequence(QStringLiteral("Ctrl+Alt+Shift+W")))->trigger();
+    settle();
+    QCOMPARE(tabNames(), QStringList({"a.md"}));
+  }
+
+  void tabNavigationShortcutsWork() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    window()->openFile(file(QStringLiteral("b.md")));
+    window()->openFile(file(QStringLiteral("c.md")));
+    actionFor(QKeySequence(QStringLiteral("Ctrl+PgDown")))->trigger();
+    QCOMPARE(group()->currentIndex(), 0);
+    actionFor(QKeySequence(QStringLiteral("Ctrl+PgUp")))->trigger();
+    QCOMPARE(group()->currentIndex(), 2);
+    actionFor(QKeySequence(QStringLiteral("Ctrl+Shift+PgUp")))->trigger();
+    QCOMPARE(tabNames(), QStringList({"a.md", "c.md", "b.md"}));
+    actionFor(QKeySequence(QStringLiteral("Ctrl+Shift+PgDown")))->trigger();
+    QCOMPARE(tabNames(), QStringList({"a.md", "b.md", "c.md"}));
+  }
+
+  void splitShortcutsAddAGroup() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    EditorGroup *first = group();
+    actionFor(QKeySequence(QStringLiteral("Ctrl+\\")))->trigger();
+    QTest::qWait(30);
+    QCOMPARE(area()->findChildren<EditorGroup *>().size(), 2);
+    EditorGroup *right = group();
+    QVERIFY(right->mapTo(area(), QPoint(0, 0)).x() >
+            first->mapTo(area(), QPoint(0, 0)).x());
+
+    actionFor(QKeySequence(QStringLiteral("Ctrl+Shift+\\")))->trigger();
+    QTest::qWait(30);
+    QCOMPARE(area()->findChildren<EditorGroup *>().size(), 3);
+    QVERIFY(group()->mapTo(area(), QPoint(0, 0)).y() >
+            right->mapTo(area(), QPoint(0, 0)).y());
+  }
+
+  void preferencesCanBeOpenedFromTheKeyboard() {
+    QAction *prefs = nullptr;
+    for(QAction *a : window()->findChildren<QAction *>())
+      if(plain(a->text()) == QLatin1String("Preferences...")) prefs = a;
+    QVERIFY(prefs);
+#ifndef Q_OS_MACOS
+    QEXPECT_FAIL("", "KNOWN BUG: Preferences has no keyboard shortcut on "
+                     "Linux and Windows (the standard \"Preferences\" key "
+                     "only exists on macOS, so Ctrl+, is never bound)",
+                 Continue);
+#endif
+    QVERIFY2(!prefs->shortcut().isEmpty(), "no key opens Preferences");
+  }
+
+  // Every shortcut is bound to exactly one action: a clash makes Qt report
+  // the key as ambiguous and fire neither.
+  void noTwoActionsShareAShortcut() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    QHash<QString, QString> seen;
+    for(QAction *a : window()->findChildren<QAction *>()) {
+      // Document-scoped actions (find, etc.) only apply inside their view.
+      if(a->shortcutContext() != Qt::WindowShortcut) continue;
+      for(const QKeySequence &k : a->shortcuts()) {
+        if(k.isEmpty()) continue;
+        const QString key = k.toString();
+        QVERIFY2(!seen.contains(key),
+                 qPrintable(QStringLiteral("%1 is bound to both \"%2\" and "
+                                           "\"%3\"")
+                                .arg(key, seen.value(key), a->text())));
+        seen.insert(key, a->text());
+      }
+    }
+    QVERIFY(seen.size() >= 10);
+  }
+
+  // === How files arrive ==================================================
+
+  void aLinkToAnotherFileOpensItInANewTab() {
+    file(QStringLiteral("other.md"));
+    DocumentView *a = window()->openFile(
+        file(QStringLiteral("a.md"), "[go](other.md)\n"));
+    QTest::qWait(50);
+    QVERIFY(clickText(a, QStringLiteral("go")));
+    QCOMPARE(tabNames(), QStringList({"a.md", "other.md"}));
+    QCOMPARE(group()->currentDocument()->displayName(),
+             QStringLiteral("other.md"));
+    QCOMPARE(recentEntries(), QStringList({"other.md", "a.md"}));
+    // Clicking it again goes to the tab that's already open.
+    group()->setCurrentIndex(0);
+    QVERIFY(clickText(a, QStringLiteral("go")));
+    QCOMPARE(group()->count(), 2);
+    QCOMPARE(group()->currentIndex(), 1);
+  }
+
+  void aLinkToAMissingFileSaysSoAndOpensNothing() {
+    DocumentView *a = window()->openFile(
+        file(QStringLiteral("a.md"), "[go](not-there.md)\n"));
+    QTest::qWait(50);
+    bool warned = false;
+    answerNextMessageBox(QMessageBox::Ok, &warned);
+    QVERIFY(clickText(a, QStringLiteral("go")));
+    QVERIFY(warned);
+    QCOMPARE(tabNames(), QStringList({"a.md"}));
+  }
+
+  void filesDroppedOnTheWindowOpen() {
+    const QString a = file(QStringLiteral("a.md"));
+    const QString b = file(QStringLiteral("b.md"));
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(a), QUrl::fromLocalFile(b)});
+    const QPoint pos(20, window()->height() - 5);  // over the status bar
+    QDragEnterEvent enter(pos, Qt::CopyAction, &mime, Qt::LeftButton,
+                          Qt::NoModifier);
+    QApplication::sendEvent(window(), &enter);
+    QVERIFY(enter.isAccepted());
+    QDropEvent drop(QPointF(pos), Qt::CopyAction, &mime, Qt::LeftButton,
+                    Qt::NoModifier);
+    QApplication::sendEvent(window(), &drop);
+    QCOMPARE(tabNames(), QStringList({"a.md", "b.md"}));
+    QCOMPARE(recentEntries(), QStringList({"b.md", "a.md"}));
+  }
+
+  // === View ▸ Show Outline ================================================
+
+  void theOutlineToggleTracksTheCurrentDocument() {
+    QAction *outline =
+        menuAction(QStringLiteral("View"), QStringLiteral("Show Outline"));
+    QVERIFY(outline);
+    QVERIFY(!outline->isEnabled());  // nothing open
+
+    DocumentView *a = window()->openFile(file(QStringLiteral("a.md")));
+    QVERIFY(outline->isEnabled());
+    QVERIFY(!outline->isChecked());
+    outline->trigger();
+    QVERIFY(a->outlineVisible());
+
+    // Another document has its own outline state.
+    DocumentView *b = window()->openFile(file(QStringLiteral("b.md")));
+    QVERIFY(!outline->isChecked());
+    QVERIFY(!b->outlineVisible());
+    group()->setCurrentIndex(0);
+    QVERIFY(outline->isChecked());
+    // Switching tabs must not have changed either document.
+    QVERIFY(a->outlineVisible());
+    QVERIFY(!b->outlineVisible());
+
+    // Toggled from elsewhere (the tab menu), the View menu keeps up.
+    a->setOutlineVisible(false);
+    QVERIFY(!outline->isChecked());
+
+    group()->closeAll();
+    settle();
+    QVERIFY(!outline->isEnabled());
+    QVERIFY(!outline->isChecked());
+  }
+
+  // === Theme changes reach every open document ===========================
+
+  void followingTheSystemReThemesOpenDocuments() {
+    QSettings().setValue(QStringLiteral("theme/followSystem"), true);
+    ContentTheme::active().reload();
+    DocumentView *a = window()->openFile(file(QStringLiteral("a.md")));
+    area()->splitActive(EditorArea::Right);
+    DocumentView *b = window()->openFile(file(QStringLiteral("b.md")));
+    const QColor darkPage = browserOf(a)->palette().color(QPalette::Base);
+    QVERIFY(darkPage.lightness() < 128);
+
+    QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Light);
+    const bool switched = QGuiApplication::styleHints()->colorScheme() ==
+                          Qt::ColorScheme::Light;
+    QTest::qWait(50);
+    if(!switched) {
+      QGuiApplication::styleHints()->unsetColorScheme();
+      QSKIP("this platform cannot be switched to a light colour scheme");
+    }
+    const QColor pageA = browserOf(a)->palette().color(QPalette::Base);
+    const QColor pageB = browserOf(b)->palette().color(QPalette::Base);
+    QGuiApplication::styleHints()->unsetColorScheme();
+    QVERIFY(pageA.lightness() > 128);
+    QVERIFY(pageB.lightness() > 128);
+  }
+};
+
+MDV_TEST_MAIN(TestMainWindow)
+#include "tst_mainwindow.moc"

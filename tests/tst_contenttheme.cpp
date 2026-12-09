@@ -1,0 +1,553 @@
+// Content themes (src/ContentTheme.*): loading, the colour rules applied on
+// the way to the stylesheet, choosing the active theme, and the user's
+// imported themes on disk.
+
+#include <QColor>
+#include <QGuiApplication>
+#include <QRegularExpression>
+#include <QSet>
+#include <QStyleHints>
+
+#include "ContentTheme.h"
+#include "TestSupport.h"
+
+namespace {
+
+// Ask the platform for a colour scheme. The headless test platform may not be
+// able to switch; report whether it did, so a test can skip rather than lie.
+bool forceColorScheme(Qt::ColorScheme scheme) {
+  QGuiApplication::styleHints()->setColorScheme(scheme);
+  return QGuiApplication::styleHints()->colorScheme() == scheme;
+}
+
+QByteArray themeJson(const QByteArray &name, const QByteArray &type,
+                     const QByteArray &colors = "{\"text.foreground\":\"#111111\"}",
+                     const QByteArray &extra = QByteArray()) {
+  return "{\"name\":\"" + name + "\",\"type\":\"" + type +
+         "\",\"colors\":" + colors + extra + "}";
+}
+
+// A scratch directory (inside the sandbox) to import theme files *from*.
+QString inbox() { return mdvtest::sandbox().path() + QStringLiteral("/inbox"); }
+
+ContentTheme loaded(const QByteArray &json) {
+  const QString path =
+      mdvtest::writeFile(inbox(), QStringLiteral("probe.json"), json);
+  ContentTheme t;
+  if(!t.loadFile(path)) qFatal("test theme failed to load");
+  return t;
+}
+
+}  // namespace
+
+class TestContentTheme : public QObject {
+  Q_OBJECT
+
+private slots:
+  void init() {
+    mdvtest::resetState();
+    QDir(inbox()).removeRecursively();
+    QGuiApplication::styleHints()->unsetColorScheme();
+  }
+
+  void cleanupTestCase() {
+    QGuiApplication::styleHints()->unsetColorScheme();
+  }
+
+  // --- Bundled themes ---------------------------------------------------
+
+  // The README promises six bundled themes as three dark/light pairs.
+  void sixThemesAreBundledAsThreePairs() {
+    const QStringList ids = ContentTheme::availableThemes();
+    QCOMPARE(ids.size(), 6);
+    int light = 0, dark = 0;
+    for(const QString &id : ids) {
+      QVERIFY2(ContentTheme::isBundled(id), qPrintable(id));
+      const QString type = ContentTheme::typeFor(id);
+      if(type == QLatin1String("light")) ++light;
+      else if(type == QLatin1String("dark")) ++dark;
+      else QFAIL(qPrintable(id + QStringLiteral(" has type ") + type));
+      QVERIFY(!ContentTheme::displayNameFor(id).isEmpty());
+      QVERIFY(ContentTheme::displayNameFor(id) != id);  // a real name, not the id
+    }
+    QCOMPARE(light, 3);
+    QCOMPARE(dark, 3);
+    QStringList sorted = ids;
+    sorted.sort();
+    QCOMPARE(ids, sorted);
+  }
+
+  // A placeholder the theme doesn't define would emit broken CSS such as
+  // `color: ;` — which silently drops that rule for the whole document.
+  void everyBundledThemeFillsTheWholeStylesheet() {
+    static const QRegularExpression emptyValue(QStringLiteral(":\\s*;"));
+    static const QRegularExpression emptyQuoted(QStringLiteral("\"\""));
+    for(const QString &id : ContentTheme::availableThemes()) {
+      ContentTheme t;
+      QVERIFY2(t.loadBundled(id), qPrintable(id));
+      const QString qss = t.qss();
+      QVERIFY2(!qss.isEmpty(), qPrintable(id));
+      QVERIFY2(!qss.contains(QStringLiteral("@{")), qPrintable(id));
+      const auto m = emptyValue.match(qss);
+      QVERIFY2(!m.hasMatch(),
+               qPrintable(id + QStringLiteral(": empty value near: ") +
+                          qss.mid(qMax(0, m.capturedStart() - 60), 80)));
+      QVERIFY2(!qss.contains(emptyQuoted), qPrintable(id));
+    }
+  }
+
+  // Every colour a bundled theme ships must be one Qt can actually parse.
+  void everyBundledColourIsAValidColour() {
+    const QStringList keys = {
+        QStringLiteral("text.foreground"),
+        QStringLiteral("text.background"),
+        QStringLiteral("heading.foreground"),
+        QStringLiteral("heading.border"),
+        QStringLiteral("link.foreground"),
+        QStringLiteral("code.foreground"),
+        QStringLiteral("code.background"),
+        QStringLiteral("code.border"),
+        QStringLiteral("code.inline.background"),
+        QStringLiteral("code.inline.outline"),
+        QStringLiteral("blockquote.foreground"),
+        QStringLiteral("blockquote.border"),
+        QStringLiteral("blockquote.background"),
+        QStringLiteral("table.border"),
+        QStringLiteral("table.header.background"),
+        QStringLiteral("table.header.foreground"),
+        QStringLiteral("hr.foreground"),
+    };
+    for(const QString &id : ContentTheme::availableThemes()) {
+      ContentTheme t;
+      QVERIFY(t.loadBundled(id));
+      for(const QString &key : keys) {
+        const QString value = t.renderedColor(key);
+        QVERIFY2(QColor(value).isValid(),
+                 qPrintable(id + QStringLiteral(" ") + key +
+                            QStringLiteral(" = '") + value +
+                            QStringLiteral("'")));
+      }
+    }
+  }
+
+  void loadFailuresAreReported() {
+    ContentTheme t;
+    QVERIFY(!t.loadBundled(QStringLiteral("no-such-theme")));
+    QVERIFY(!t.loadFile(inbox() + QStringLiteral("/missing.json")));
+    QVERIFY(!t.loadFile(mdvtest::writeFile(inbox(), QStringLiteral("bad.json"),
+                                           "{ not json")));
+    QVERIFY(!t.loadFile(mdvtest::writeFile(inbox(), QStringLiteral("arr.json"),
+                                           "[1,2,3]")));
+  }
+
+  // A failed load must not leave a half-replaced theme behind.
+  void failedLoadKeepsThePreviousTheme() {
+    ContentTheme t;
+    QVERIFY(t.loadBundled(QStringLiteral("blackboard")));
+    const QString before = t.qss();
+    QVERIFY(!t.loadFile(mdvtest::writeFile(inbox(), QStringLiteral("bad.json"),
+                                           "{ not json")));
+    QCOMPARE(t.name(), QStringLiteral("Blackboard"));
+    QCOMPARE(t.qss(), before);
+  }
+
+  // --- Colour rules -----------------------------------------------------
+
+  // Theme authors write CSS-standard #RRGGBBAA; Qt parses 8 digits as
+  // #AARRGGBB. The stylesheet has to receive the Qt ordering.
+  void eightDigitHexIsReorderedForQt_data() {
+    QTest::addColumn<QString>("authored");
+    QTest::addColumn<QString>("rendered");
+    QTest::newRow("rrggbbaa") << "#11223344" << "#44112233";
+    QTest::newRow("upper case") << "#AABBCCDD" << "#DDAABBCC";
+    QTest::newRow("six digits untouched") << "#112233" << "#112233";
+    QTest::newRow("three digits untouched") << "#abc" << "#abc";
+    QTest::newRow("named untouched") << "red" << "red";
+    QTest::newRow("rgba() untouched") << "rgba(1,2,3,0.5)" << "rgba(1,2,3,0.5)";
+  }
+
+  void eightDigitHexIsReorderedForQt() {
+    QFETCH(QString, authored);
+    QFETCH(QString, rendered);
+    const ContentTheme t = loaded(themeJson(
+        "T", "dark", "{\"link.foreground\":\"" + authored.toUtf8() + "\"}"));
+    QCOMPARE(t.renderedColor(QStringLiteral("link.foreground")), rendered);
+    // And Qt reads the result as the colour the author meant.
+    if(authored == QLatin1String("#11223344")) {
+      const QColor c(rendered);
+      QCOMPARE(c.red(), 0x11);
+      QCOMPARE(c.green(), 0x22);
+      QCOMPARE(c.blue(), 0x33);
+      QCOMPARE(c.alpha(), 0x44);
+    }
+  }
+
+  void undefinedColourIsEmpty() {
+    const ContentTheme t = loaded(themeJson("T", "dark"));
+    QCOMPARE(t.color(QStringLiteral("nope")), QString());
+    QCOMPARE(t.renderedColor(QStringLiteral("nope")), QString());
+  }
+
+  // Block backgrounds are pre-mixed onto the page colour so they come out
+  // opaque (a translucent fill would seam between text lines).
+  void blockBackgroundsAreFlattenedOntoThePage_data() {
+    QTest::addColumn<QString>("key");
+    QTest::newRow("code") << "code.background";
+    QTest::newRow("blockquote") << "blockquote.background";
+    QTest::newRow("table header") << "table.header.background";
+  }
+
+  void blockBackgroundsAreFlattenedOntoThePage() {
+    QFETCH(QString, key);
+    // White at ~50% over black is mid grey.
+    const ContentTheme t = loaded(themeJson(
+        "T", "dark",
+        "{\"text.background\":\"#000000\",\"" + key.toUtf8() +
+            "\":\"#ffffff80\"}"));
+    QCOMPARE(t.renderedColor(key), QStringLiteral("#808080"));
+
+    // 25% red over white.
+    const ContentTheme u = loaded(themeJson(
+        "T", "light",
+        "{\"text.background\":\"#ffffff\",\"" + key.toUtf8() +
+            "\":\"#ff000040\"}"));
+    const QColor c(u.renderedColor(key));
+    QCOMPARE(c.alpha(), 255);
+    QCOMPARE(c.red(), 255);
+    QVERIFY2(qAbs(c.green() - 191) <= 1, qPrintable(c.name()));
+    QVERIFY2(qAbs(c.blue() - 191) <= 1, qPrintable(c.name()));
+  }
+
+  void opaqueBlockBackgroundPassesThrough() {
+    const ContentTheme t = loaded(themeJson(
+        "T", "dark",
+        "{\"text.background\":\"#000000\",\"code.background\":\"#AABBCC\"}"));
+    QCOMPARE(QColor(t.renderedColor(QStringLiteral("code.background"))),
+             QColor(0xAA, 0xBB, 0xCC));
+  }
+
+  // Other colours keep their alpha; only block fills are flattened.
+  void nonBlockColoursKeepTheirAlpha() {
+    const ContentTheme t = loaded(themeJson(
+        "T", "dark",
+        "{\"text.background\":\"#000000\",\"heading.border\":\"#ffffff80\"}"));
+    QCOMPARE(QColor(t.renderedColor(QStringLiteral("heading.border"))).alpha(),
+             0x80);
+  }
+
+  // With no page colour to mix onto, the tint is kept (right hue, right
+  // alpha) rather than turned into something else.
+  void translucentBlockWithoutAPageColourKeepsItsTint() {
+    const ContentTheme t = loaded(
+        themeJson("T", "dark", "{\"code.background\":\"#ff000080\"}"));
+    QTest::ignoreMessage(QtWarningMsg,
+                         QRegularExpression(QStringLiteral("translucent")));
+    const QColor c(t.renderedColor(QStringLiteral("code.background")));
+    QVERIFY(c.isValid());
+    QCOMPARE(c.red(), 255);
+    QCOMPARE(c.green(), 0);
+    QCOMPARE(c.blue(), 0);
+    QCOMPARE(c.alpha(), 0x80);
+  }
+
+  // --- Non-colour placeholders -----------------------------------------
+
+  void fontsComeFromSettingsWithDefaults() {
+    const ContentTheme t = loaded(themeJson("T", "dark"));
+    QCOMPARE(t.renderedColor(QStringLiteral("fonts.prose")),
+             QStringLiteral("sans-serif"));
+    QCOMPARE(t.renderedColor(QStringLiteral("fonts.mono")),
+             QStringLiteral("monospace"));
+    QCOMPARE(t.renderedColor(QStringLiteral("fonts.prose.size")),
+             QStringLiteral("14px"));
+
+    QSettings s;
+    s.setValue(QStringLiteral("fonts/prose"), QStringLiteral("Comfortaa"));
+    s.setValue(QStringLiteral("fonts/mono"), QStringLiteral("Fira Code"));
+    s.setValue(QStringLiteral("fonts/prose.size"), 18);
+    QCOMPARE(t.renderedColor(QStringLiteral("fonts.prose")),
+             QStringLiteral("Comfortaa"));
+    QCOMPARE(t.renderedColor(QStringLiteral("fonts.mono")),
+             QStringLiteral("Fira Code"));
+    // Preferences store a bare number; CSS needs a unit.
+    QCOMPARE(t.renderedColor(QStringLiteral("fonts.prose.size")),
+             QStringLiteral("18px"));
+
+    s.setValue(QStringLiteral("fonts/prose.size"), QStringLiteral("12pt"));
+    QCOMPARE(t.renderedColor(QStringLiteral("fonts.prose.size")),
+             QStringLiteral("12pt"));
+  }
+
+  void monoFontReachesTheStylesheet() {
+    QSettings().setValue(QStringLiteral("fonts/mono"),
+                         QStringLiteral("Test Mono Face"));
+    ContentTheme t;
+    QVERIFY(t.loadBundled(QStringLiteral("blackboard")));
+    QVERIFY(t.qss().contains(QStringLiteral("\"Test Mono Face\"")));
+  }
+
+  void spacingAndWeightsComeFromTheTheme() {
+    const ContentTheme t = loaded(themeJson(
+        "T", "dark", "{\"text.foreground\":\"#111111\"}",
+        ",\"spacing\":{\"paragraph\":\"7em\"},\"weights\":{\"heading\":\"650\"}"));
+    QCOMPARE(t.renderedColor(QStringLiteral("spacing.paragraph")),
+             QStringLiteral("7em"));
+    QCOMPARE(t.spacing(QStringLiteral("paragraph")), QStringLiteral("7em"));
+    QCOMPARE(t.renderedColor(QStringLiteral("weights.heading")),
+             QStringLiteral("650"));
+  }
+
+  // A theme that says nothing about weights must still produce valid CSS.
+  void missingWeightHasADefault() {
+    const ContentTheme t = loaded(themeJson("T", "dark"));
+    bool ok = false;
+    const int w =
+        t.renderedColor(QStringLiteral("weights.heading")).toInt(&ok);
+    QVERIFY(ok);
+    QVERIFY(w >= 100 && w <= 900);
+  }
+
+  void nameAndTypeAreExposed() {
+    const ContentTheme t = loaded(themeJson("My Theme", "light"));
+    QCOMPARE(t.name(), QStringLiteral("My Theme"));
+    QCOMPARE(t.type(), QStringLiteral("light"));
+  }
+
+  // --- Choosing the active theme ----------------------------------------
+
+  void defaultThemeIsBlackboard() {
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Blackboard"));
+  }
+
+  void manualChoiceIsHonoured() {
+    QSettings().setValue(QStringLiteral("theme/content"),
+                         QStringLiteral("whiteboard"));
+    ContentTheme::active().reload();
+    QCOMPARE(ContentTheme::active().name(),
+             ContentTheme::displayNameFor(QStringLiteral("whiteboard")));
+    QCOMPARE(ContentTheme::active().type(), QStringLiteral("light"));
+  }
+
+  // A stored choice that no longer exists must not leave the document
+  // unstyled: fall back to the default.
+  void missingThemeFallsBackToTheDefault() {
+    QSettings().setValue(QStringLiteral("theme/content"),
+                         QStringLiteral("deleted-long-ago"));
+    QTest::ignoreMessage(
+        QtWarningMsg, QRegularExpression(QStringLiteral("failed to load")));
+    ContentTheme::active().reload();
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Blackboard"));
+    QVERIFY(!ContentTheme::active().qss().contains(QStringLiteral("@{")));
+  }
+
+  // "Follow system": the OS colour scheme picks between the preferred light
+  // and dark themes; the manual choice is ignored.
+  void followSystemPicksByColourScheme() {
+    QSettings s;
+    s.setValue(QStringLiteral("theme/followSystem"), true);
+    s.setValue(QStringLiteral("theme/content"), QStringLiteral("corporate"));
+    s.setValue(QStringLiteral("theme/light"), QStringLiteral("sky-diving"));
+    s.setValue(QStringLiteral("theme/dark"), QStringLiteral("bubblegum-goth"));
+
+    // Dark (and "unknown", which counts as dark) uses the preferred dark.
+    ContentTheme::active().reload();
+    QCOMPARE(ContentTheme::active().name(),
+             ContentTheme::displayNameFor(QStringLiteral("bubblegum-goth")));
+
+    if(!forceColorScheme(Qt::ColorScheme::Light))
+      QSKIP("this platform cannot be switched to a light colour scheme");
+    ContentTheme::active().reload();
+    QCOMPARE(ContentTheme::active().name(),
+             ContentTheme::displayNameFor(QStringLiteral("sky-diving")));
+  }
+
+  void followSystemDefaultsToTheBoardPair() {
+    QSettings().setValue(QStringLiteral("theme/followSystem"), true);
+
+    ContentTheme::active().reload();
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Blackboard"));
+
+    if(!forceColorScheme(Qt::ColorScheme::Light))
+      QSKIP("this platform cannot be switched to a light colour scheme");
+    ContentTheme::active().reload();
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Whiteboard"));
+  }
+
+  // --- Imported themes --------------------------------------------------
+
+  void importCopiesTheThemeIntoTheUserFolder() {
+    const QString src = mdvtest::writeFile(inbox(), QStringLiteral("solar.json"),
+                                           themeJson("Solar Flare", "light"));
+    QString id, error;
+    QVERIFY2(ContentTheme::importThemeFile(src, &id, &error), qPrintable(error));
+    QCOMPARE(id, QStringLiteral("solar"));
+    QVERIFY(QFile::exists(ContentTheme::userThemePath(id)));
+    QVERIFY(QFile::exists(src));  // a copy, not a move
+    QVERIFY(!ContentTheme::isBundled(id));
+    QCOMPARE(ContentTheme::displayNameFor(id), QStringLiteral("Solar Flare"));
+    QCOMPARE(ContentTheme::typeFor(id), QStringLiteral("light"));
+
+    // Listed after the bundled themes.
+    const QStringList ids = ContentTheme::availableThemes();
+    QCOMPARE(ids.size(), 7);
+    QCOMPARE(ids.last(), QStringLiteral("solar"));
+
+    // And selectable.
+    QSettings().setValue(QStringLiteral("theme/content"), id);
+    ContentTheme::active().reload();
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Solar Flare"));
+  }
+
+  void importAcceptsNullOutParameters() {
+    const QString src = mdvtest::writeFile(inbox(), QStringLiteral("quiet.json"),
+                                           themeJson("Quiet", "dark"));
+    QVERIFY(ContentTheme::importThemeFile(src, nullptr, nullptr));
+    QVERIFY(!ContentTheme::importThemeFile(inbox() + QStringLiteral("/nope.json"),
+                                           nullptr, nullptr));
+  }
+
+  void importRejectsThingsThatAreNotThemes_data() {
+    QTest::addColumn<QString>("fileName");
+    QTest::addColumn<QByteArray>("content");
+    QTest::newRow("not json") << "a.json" << QByteArray("hello");
+    QTest::newRow("json array") << "a.json" << QByteArray("[]");
+    QTest::newRow("no colors")
+        << "a.json" << QByteArray("{\"name\":\"A\",\"type\":\"dark\"}");
+    QTest::newRow("empty colors") << "a.json" << themeJson("A", "dark", "{}");
+    QTest::newRow("no type") << "a.json"
+                             << QByteArray("{\"name\":\"A\",\"colors\":"
+                                           "{\"text.foreground\":\"#111\"}}");
+    QTest::newRow("bad type") << "a.json" << themeJson("A", "sepia");
+    QTest::newRow("bundled name") << "blackboard.json"
+                                  << themeJson("Impostor", "dark");
+    QTest::newRow("bundled name, full suffix")
+        << "whiteboard.content.json" << themeJson("Impostor", "light");
+  }
+
+  void importRejectsThingsThatAreNotThemes() {
+    QFETCH(QString, fileName);
+    QFETCH(QByteArray, content);
+    const QString src = mdvtest::writeFile(inbox(), fileName, content);
+    QString id = QStringLiteral("untouched"), error;
+    QVERIFY(!ContentTheme::importThemeFile(src, &id, &error));
+    QVERIFY2(!error.isEmpty(), "a rejection needs a message for the user");
+    QCOMPARE(id, QStringLiteral("untouched"));
+    QCOMPARE(ContentTheme::availableThemes().size(), 6);  // nothing landed
+  }
+
+  void importOfAMissingFileIsRejected() {
+    QString id, error;
+    QVERIFY(!ContentTheme::importThemeFile(inbox() + QStringLiteral("/nope.json"),
+                                           &id, &error));
+    QVERIFY(!error.isEmpty());
+  }
+
+  void reimportReplacesTheExistingTheme() {
+    const QString src = mdvtest::writeFile(inbox(), QStringLiteral("mine.json"),
+                                           themeJson("First", "dark"));
+    QVERIFY(ContentTheme::importThemeFile(src, nullptr, nullptr));
+    mdvtest::writeFile(inbox(), QStringLiteral("mine.json"),
+                       themeJson("Second", "light"));
+    QString error;
+    QVERIFY2(ContentTheme::importThemeFile(src, nullptr, &error),
+             qPrintable(error));
+    QCOMPARE(ContentTheme::displayNameFor(QStringLiteral("mine")),
+             QStringLiteral("Second"));
+    QCOMPARE(ContentTheme::availableThemes().size(), 7);
+  }
+
+  // Importing a file straight out of the themes folder is a no-op, not a
+  // delete (removing the destination first would remove the source too).
+  void importingFromTheThemesFolderKeepsTheFile() {
+    const QString src = mdvtest::writeFile(inbox(), QStringLiteral("keep.json"),
+                                           themeJson("Keeper", "dark"));
+    QVERIFY(ContentTheme::importThemeFile(src, nullptr, nullptr));
+    const QString inPlace = ContentTheme::userThemePath(QStringLiteral("keep"));
+
+    QString id, error;
+    QVERIFY2(ContentTheme::importThemeFile(inPlace, &id, &error),
+             qPrintable(error));
+    QCOMPARE(id, QStringLiteral("keep"));
+    QVERIFY(QFile::exists(inPlace));
+    QCOMPARE(ContentTheme::displayNameFor(QStringLiteral("keep")),
+             QStringLiteral("Keeper"));
+  }
+
+  void userThemesCanBeRemovedButBundledOnesCannot() {
+    const QString src = mdvtest::writeFile(inbox(), QStringLiteral("temp.json"),
+                                           themeJson("Temp", "dark"));
+    QVERIFY(ContentTheme::importThemeFile(src, nullptr, nullptr));
+    QVERIFY(ContentTheme::removeUserTheme(QStringLiteral("temp")));
+    QVERIFY(!QFile::exists(ContentTheme::userThemePath(QStringLiteral("temp"))));
+    QCOMPARE(ContentTheme::availableThemes().size(), 6);
+
+    QVERIFY(!ContentTheme::removeUserTheme(QStringLiteral("temp")));  // gone
+    QVERIFY(!ContentTheme::removeUserTheme(QStringLiteral("blackboard")));
+    ContentTheme t;
+    QVERIFY(t.loadBundled(QStringLiteral("blackboard")));
+  }
+
+  // The selected theme was deleted from disk: next load uses the default.
+  void deletedSelectedThemeFallsBackToTheDefault() {
+    const QString src = mdvtest::writeFile(inbox(), QStringLiteral("gone.json"),
+                                           themeJson("Gone", "dark"));
+    QVERIFY(ContentTheme::importThemeFile(src, nullptr, nullptr));
+    QSettings().setValue(QStringLiteral("theme/content"),
+                         QStringLiteral("gone"));
+    ContentTheme::active().reload();
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Gone"));
+
+    QVERIFY(ContentTheme::removeUserTheme(QStringLiteral("gone")));
+    QTest::ignoreMessage(
+        QtWarningMsg, QRegularExpression(QStringLiteral("failed to load")));
+    ContentTheme::active().reload();
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Blackboard"));
+  }
+
+  // A file dropped into the themes folder by hand under a bundled name must
+  // not shadow or duplicate the bundled theme.
+  void handPlacedFileCannotShadowABundledTheme() {
+    mdvtest::writeFile(ContentTheme::userThemesDir(),
+                       QStringLiteral("blackboard.content.json"),
+                       themeJson("Impostor", "light"));
+    const QStringList ids = ContentTheme::availableThemes();
+    QCOMPARE(ids.count(QStringLiteral("blackboard")), 1);
+    QCOMPARE(ids.size(), 6);
+    QCOMPARE(ContentTheme::displayNameFor(QStringLiteral("blackboard")),
+             QStringLiteral("Blackboard"));
+    QCOMPARE(ContentTheme::typeFor(QStringLiteral("blackboard")),
+             QStringLiteral("dark"));
+  }
+
+  // Whatever the picker lists, the user must be able to select and load.
+  void everyListedThemeCanBeLoaded() {
+    mdvtest::writeFile(ContentTheme::userThemesDir(),
+                       QStringLiteral("plain.content.json"),
+                       themeJson("Plain", "dark"));
+    mdvtest::writeFile(ContentTheme::userThemesDir(),
+                       QStringLiteral("solar.dark.content.json"),
+                       themeJson("Dotted", "dark"));
+    mdvtest::writeFile(ContentTheme::userThemesDir(),
+                       QStringLiteral("notes.txt"), "not a theme");
+
+    const QStringList ids = ContentTheme::availableThemes();
+    QVERIFY(ids.contains(QStringLiteral("plain")));
+    for(const QString &id : ids) {
+      ContentTheme t;
+      const bool ok = ContentTheme::isBundled(id)
+                          ? t.loadBundled(id)
+                          : t.loadFile(ContentTheme::userThemePath(id));
+      // KNOWN BUG: a hand-placed "solar.dark.content.json" is listed under the
+      // id "solar" (the name up to the first dot), but that id resolves to
+      // "solar.content.json", which doesn't exist — so picking it silently
+      // falls back to the default theme.
+      if(id == QLatin1String("solar"))
+        QEXPECT_FAIL("", "dotted theme file names are listed under an id that "
+                         "cannot be loaded", Continue);
+      QVERIFY2(ok, qPrintable(QStringLiteral("listed but not loadable: ") + id));
+    }
+  }
+};
+
+MDV_TEST_MAIN(TestContentTheme)
+#include "tst_contenttheme.moc"

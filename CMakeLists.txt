@@ -332,8 +332,12 @@ endforeach()
 
 qt_standard_project_setup()
 
-qt_add_executable(mdv
-    src/main.cpp
+# Everything except main.cpp lives in an object library so the app and the test
+# suite (tests/) link the very same compiled objects — the tests exercise the
+# code that ships, not a second build of it. An OBJECT library (rather than a
+# static one) keeps the qrc's resource initializers in the link without a
+# Q_INIT_RESOURCE call.
+qt_add_library(mdv_core OBJECT
     src/MainWindow.cpp
     src/MainWindow.h
     src/TitleBar.cpp
@@ -368,21 +372,39 @@ qt_add_executable(mdv
     resources/resources.qrc
 )
 
+target_link_libraries(mdv_core PUBLIC Qt6::Widgets ${MD4C} ${KSH} QWindowKit::Widgets)
+
+target_include_directories(mdv_core PUBLIC src)
+
+if(WIN32)
+    # dwmapi: DwmSetWindowAttribute for the Win11 immersive-dark / Mica
+    # titlebar opt-in. Ships with the OS since Vista; safe to link
+    # unconditionally on Windows.
+    target_link_libraries(mdv_core PUBLIC dwmapi)
+endif()
+
+# Qt autogen is scoped to our own targets (rather than set globally) so the
+# FetchContent md4c build doesn't inherit AUTOMOC — which would emit a stray
+# C++ moc unit and trip md4c's C-only -Wdeclaration-after-statement flag.
+set_target_properties(mdv_core PROPERTIES
+    AUTOMOC ON
+    AUTOUIC ON
+    AUTORCC ON
+)
+
+qt_add_executable(mdv
+    src/main.cpp
+)
+
 # Windows app icon: embed resources/mdv.rc → mdv.ico into the executable so
 # Explorer, the taskbar, Start Menu shortcuts, and the Apps & Features entry
 # render the app icon (without this they fall back to the generic exe icon).
 # CMake autoselects windres on MinGW / rc.exe on MSVC.
 if(WIN32)
     target_sources(mdv PRIVATE resources/mdv.rc)
-    # dwmapi: DwmSetWindowAttribute for the Win11 immersive-dark / Mica
-    # titlebar opt-in. Ships with the OS since Vista; safe to link
-    # unconditionally on Windows.
-    target_link_libraries(mdv PRIVATE dwmapi)
 endif()
 
-target_link_libraries(mdv PRIVATE Qt6::Widgets ${MD4C} ${KSH} QWindowKit::Widgets)
-
-target_include_directories(mdv PRIVATE src)
+target_link_libraries(mdv PRIVATE mdv_core)
 
 # Bake the identity into the binary so main.cpp doesn't re-hardcode it.
 target_compile_definitions(mdv PRIVATE
@@ -390,9 +412,6 @@ target_compile_definitions(mdv PRIVATE
     MDV_APP="${PROJECT_NAME}"
     MDV_VERSION="${PROJECT_VERSION}")
 
-# Qt autogen is scoped to this target (rather than set globally) so the
-# FetchContent md4c build doesn't inherit AUTOMOC — which would emit a stray
-# C++ moc unit and trip md4c's C-only -Wdeclaration-after-statement flag.
 set_target_properties(mdv PROPERTIES
     AUTOMOC ON
     AUTOUIC ON
@@ -400,6 +419,28 @@ set_target_properties(mdv PROPERTIES
     WIN32_EXECUTABLE ON
     MACOSX_BUNDLE ON
 )
+
+# Test suite (tests/). On by default for the dev (Debug) build, where
+# `make test` runs it; off for Release so packaging builds neither compile the
+# tests nor need Qt Test installed. Uses its own switch rather than CTest's
+# BUILD_TESTING, which the Windows branch above forces OFF to keep the
+# FetchContent'd dependencies from building theirs.
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(_mdv_tests_default ON)
+else()
+    set(_mdv_tests_default OFF)
+endif()
+option(MDV_BUILD_TESTS "Build the mdv test suite" ${_mdv_tests_default})
+if(MDV_BUILD_TESTS)
+    find_package(Qt6 6.10 QUIET COMPONENTS Test)
+    if(Qt6Test_FOUND)
+        enable_testing()
+        add_subdirectory(tests)
+    else()
+        message(WARNING "MDV_BUILD_TESTS is ON but Qt6 Test was not found; "
+                        "skipping the test suite.")
+    endif()
+endif()
 
 # Linux desktop integration: install the launcher, AppStream metainfo, and a
 # themed icon so the Wayland/X11 compositor can match the running window

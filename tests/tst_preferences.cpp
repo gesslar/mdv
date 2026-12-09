@@ -1,0 +1,656 @@
+// The Preferences dialog (src/PreferencesDialog.*): what it shows, what OK /
+// Apply / Cancel do, importing and deleting themes, and that applied changes
+// reach the documents that are open.
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDesktopServices>
+#include <QDialogButtonBox>
+#include <QFontComboBox>
+#include <QPushButton>
+#include <QSignalSpy>
+#include <QSpinBox>
+
+#include "DocumentHarness.h"
+#include "EditorArea.h"
+#include "EditorGroup.h"
+#include "MainWindow.h"
+#include "PreferencesDialog.h"
+
+using namespace mdvtest;
+
+namespace {
+
+QByteArray themeJson(const QByteArray &name, const QByteArray &type,
+                     const QByteArray &background = "#102030") {
+  return "{\"name\":\"" + name + "\",\"type\":\"" + type +
+         "\",\"colors\":{\"text.foreground\":\"#808080\","
+         "\"text.background\":\"" + background + "\"}}";
+}
+
+// Stands in for the system file manager so nothing is really launched.
+class UrlCatcher : public QObject {
+  Q_OBJECT
+public:
+  QList<QUrl> urls;
+public slots:
+  void open(const QUrl &url) { urls.append(url); }
+};
+
+// Handles on the dialog's controls, found the way a user would name them.
+struct Controls {
+  QCheckBox *followSystem = nullptr;
+  QCheckBox *outlineDefault = nullptr;
+  QComboBox *theme = nullptr;
+  QComboBox *light = nullptr;
+  QComboBox *dark = nullptr;
+  QFontComboBox *prose = nullptr;
+  QFontComboBox *mono = nullptr;
+  QSpinBox *size = nullptr;
+  QPushButton *ok = nullptr;
+  QPushButton *apply = nullptr;
+  QPushButton *cancel = nullptr;
+
+  explicit Controls(QDialog *d) {
+    for(QCheckBox *c : d->findChildren<QCheckBox *>()) {
+      if(c->text().contains(QLatin1String("system"))) followSystem = c;
+      if(c->text().contains(QLatin1String("outline"))) outlineDefault = c;
+    }
+    QList<QComboBox *> plain;
+    for(QComboBox *c : d->findChildren<QComboBox *>()) {
+      if(auto *f = qobject_cast<QFontComboBox *>(c)) {
+        if(f->fontFilters() & QFontComboBox::MonospacedFonts) mono = f;
+        else prose = f;
+      } else {
+        plain << c;
+      }
+    }
+    if(plain.size() == 3) {
+      theme = plain[0];
+      light = plain[1];
+      dark = plain[2];
+    }
+    size = d->findChild<QSpinBox *>();
+    auto *box = d->findChild<QDialogButtonBox *>();
+    ok = box->button(QDialogButtonBox::Ok);
+    apply = box->button(QDialogButtonBox::Apply);
+    cancel = box->button(QDialogButtonBox::Cancel);
+  }
+
+  bool complete() const {
+    return followSystem && outlineDefault && theme && light && dark && prose &&
+           mono && size && ok && apply && cancel;
+  }
+};
+
+// The small icon button next to a control, by its tooltip's first word(s).
+QToolButton *toolButton(QWidget *dialog, const QString &tipStart,
+                        QComboBox *beside = nullptr) {
+  for(QToolButton *b : dialog->findChildren<QToolButton *>()) {
+    if(!b->toolTip().startsWith(tipStart)) continue;
+    if(beside && b->y() != beside->y() &&
+       qAbs(b->geometry().center().y() - beside->geometry().center().y()) > 12)
+      continue;
+    if(beside && b->parentWidget() != beside->parentWidget()) continue;
+    return b;
+  }
+  return nullptr;
+}
+
+QStringList itemsOf(QComboBox *c) {
+  QStringList out;
+  for(int i = 0; i < c->count(); ++i) out << c->itemData(i).toString();
+  return out;
+}
+
+bool selectTheme(QComboBox *c, const QString &id) {
+  const int i = c->findData(id);
+  if(i < 0) return false;
+  c->setCurrentIndex(i);
+  return true;
+}
+
+// Every stored setting, for "nothing changed" comparisons.
+QMap<QString, QVariant> storedSettings() {
+  QSettings s;
+  QMap<QString, QVariant> out;
+  for(const QString &k : s.allKeys()) out.insert(k, s.value(k));
+  return out;
+}
+
+}  // namespace
+
+class TestPreferences : public QObject {
+  Q_OBJECT
+
+  QString m_dir;
+  int m_serial = 0;
+  QPointer<PreferencesDialog> m_dialog;
+  QPointer<MainWindow> m_window;
+
+  PreferencesDialog *dialog() {
+    if(!m_dialog) {
+      m_dialog = new PreferencesDialog;
+      m_dialog->show();
+      if(!QTest::qWaitForWindowExposed(m_dialog)) qFatal("dialog not exposed");
+    }
+    return m_dialog;
+  }
+
+  // What MainWindow does each time the user opens Preferences.
+  void reopen() {
+    dialog()->reload();
+    dialog()->show();
+    QTest::qWait(10);
+  }
+
+  static void settle() {
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QTest::qWait(20);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+  }
+
+  QString themeFile(const QString &fileName, const QByteArray &json) {
+    return writeFile(m_dir, fileName, json);
+  }
+
+private slots:
+  void init() {
+    resetState();
+    m_dir = sandbox().path() + QStringLiteral("/prefs%1").arg(++m_serial);
+    QDir().mkpath(m_dir);
+  }
+
+  void cleanup() {
+    delete m_dialog;
+    delete m_window;
+    settle();
+  }
+
+  // === What the dialog shows =============================================
+
+  void aFreshInstallShowsTheDefaults() {
+    const Controls c(dialog());
+    QVERIFY(c.complete());
+    QVERIFY(!c.followSystem->isChecked());
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("blackboard"));
+    QCOMPARE(c.light->currentData().toString(), QStringLiteral("whiteboard"));
+    QCOMPARE(c.dark->currentData().toString(), QStringLiteral("blackboard"));
+    QCOMPARE(c.size->value(), 14);
+    QVERIFY(!c.outlineDefault->isChecked());
+  }
+
+  void theDialogShowsWhatIsStored() {
+    QSettings s;
+    s.setValue(QStringLiteral("theme/followSystem"), true);
+    s.setValue(QStringLiteral("theme/content"), QStringLiteral("corporate"));
+    s.setValue(QStringLiteral("theme/light"), QStringLiteral("sky-diving"));
+    s.setValue(QStringLiteral("theme/dark"), QStringLiteral("bubblegum-goth"));
+    s.setValue(QStringLiteral("fonts/prose.size"), 19);
+    s.setValue(QStringLiteral("outline/showByDefault"), true);
+
+    const Controls c(dialog());
+    QVERIFY(c.followSystem->isChecked());
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("corporate"));
+    QCOMPARE(c.light->currentData().toString(), QStringLiteral("sky-diving"));
+    QCOMPARE(c.dark->currentData().toString(),
+             QStringLiteral("bubblegum-goth"));
+    QCOMPARE(c.size->value(), 19);
+    QVERIFY(c.outlineDefault->isChecked());
+  }
+
+  void thePickersOfferTheRightThemes() {
+    const Controls c(dialog());
+    QCOMPARE(itemsOf(c.theme), ContentTheme::availableThemes());
+    QCOMPARE(c.light->count(), 3);
+    QCOMPARE(c.dark->count(), 3);
+    for(const QString &id : itemsOf(c.light))
+      QCOMPARE(ContentTheme::typeFor(id), QStringLiteral("light"));
+    for(const QString &id : itemsOf(c.dark))
+      QCOMPARE(ContentTheme::typeFor(id), QStringLiteral("dark"));
+    // Shown by their proper names.
+    QCOMPARE(c.theme->currentText(), QStringLiteral("Blackboard"));
+  }
+
+  // "Follow system" swaps the single picker for a light/dark pair.
+  void followSystemSwitchesBetweenOnePickerAndAPair() {
+    const Controls c(dialog());
+    QVERIFY(c.theme->isVisible());
+    QVERIFY(!c.light->isVisible());
+    QVERIFY(!c.dark->isVisible());
+    c.followSystem->click();
+    QVERIFY(!c.theme->isVisible());
+    QVERIFY(c.light->isVisible());
+    QVERIFY(c.dark->isVisible());
+    c.followSystem->click();
+    QVERIFY(c.theme->isVisible());
+    QVERIFY(!c.light->isVisible());
+  }
+
+  void theFontSizeIsKeptWithinAReadableRange() {
+    const Controls c(dialog());
+    c.size->setValue(2);
+    QCOMPARE(c.size->value(), 8);
+    c.size->setValue(500);
+    QCOMPARE(c.size->value(), 48);
+  }
+
+  // === OK / Apply / Cancel ===============================================
+
+  void okSavesEverythingAndCloses() {
+    const Controls c(dialog());
+    QSignalSpy applied(dialog(), &PreferencesDialog::preferencesApplied);
+    QVERIFY(selectTheme(c.theme, QStringLiteral("whiteboard")));
+    QVERIFY(selectTheme(c.light, QStringLiteral("cherry-adjacent")));
+    QVERIFY(selectTheme(c.dark, QStringLiteral("corporate")));
+    c.size->setValue(17);
+    c.outlineDefault->setChecked(true);
+    c.ok->click();
+
+    QSettings s;
+    QCOMPARE(s.value(QStringLiteral("theme/content")).toString(),
+             QStringLiteral("whiteboard"));
+    QCOMPARE(s.value(QStringLiteral("theme/light")).toString(),
+             QStringLiteral("cherry-adjacent"));
+    QCOMPARE(s.value(QStringLiteral("theme/dark")).toString(),
+             QStringLiteral("corporate"));
+    QCOMPARE(s.value(QStringLiteral("theme/followSystem")).toBool(), false);
+    QCOMPARE(s.value(QStringLiteral("fonts/prose.size")).toInt(), 17);
+    QCOMPARE(s.value(QStringLiteral("outline/showByDefault")).toBool(), true);
+    QCOMPARE(applied.count(), 1);
+    QVERIFY(!dialog()->isVisible());
+    QCOMPARE(dialog()->result(), int(QDialog::Accepted));
+  }
+
+  void applySavesAndStaysOpen() {
+    const Controls c(dialog());
+    QSignalSpy applied(dialog(), &PreferencesDialog::preferencesApplied);
+    c.size->setValue(20);
+    c.apply->click();
+    QCOMPARE(QSettings().value(QStringLiteral("fonts/prose.size")).toInt(), 20);
+    QCOMPARE(applied.count(), 1);
+    QVERIFY(dialog()->isVisible());
+    c.size->setValue(22);
+    c.apply->click();
+    QCOMPARE(QSettings().value(QStringLiteral("fonts/prose.size")).toInt(), 22);
+    QCOMPARE(applied.count(), 2);
+  }
+
+  void cancelSavesNothing() {
+    QSettings().setValue(QStringLiteral("fonts/prose.size"), 15);
+    const QMap<QString, QVariant> before = storedSettings();
+    const Controls c(dialog());
+    QSignalSpy applied(dialog(), &PreferencesDialog::preferencesApplied);
+    QVERIFY(selectTheme(c.theme, QStringLiteral("whiteboard")));
+    c.followSystem->setChecked(true);
+    c.size->setValue(30);
+    c.outlineDefault->setChecked(true);
+    c.cancel->click();
+
+    QCOMPARE(storedSettings(), before);
+    QCOMPARE(applied.count(), 0);
+    QVERIFY(!dialog()->isVisible());
+    QCOMPARE(dialog()->result(), int(QDialog::Rejected));
+  }
+
+  // Cancelled edits must be gone the next time the dialog opens — otherwise
+  // an OK there would quietly save them.
+  void cancelledEditsDoNotComeBack() {
+    const Controls c(dialog());
+    QVERIFY(selectTheme(c.theme, QStringLiteral("whiteboard")));
+    c.followSystem->setChecked(true);
+    c.size->setValue(30);
+    c.outlineDefault->setChecked(true);
+    c.cancel->click();
+    reopen();
+
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("blackboard"));
+    QVERIFY(!c.followSystem->isChecked());
+    QCOMPARE(c.size->value(), 14);
+    QVERIFY(!c.outlineDefault->isChecked());
+    QVERIFY(c.theme->isVisible());
+  }
+
+  void aCancelledFontChoiceDoesNotComeBack() {
+    const Controls c(dialog());
+    const QString initialProse = c.prose->currentFont().family();
+    const QString initialMono = c.mono->currentFont().family();
+    // Pick any other entry in each list.
+    c.prose->setCurrentIndex((c.prose->currentIndex() + 1) % c.prose->count());
+    c.mono->setCurrentIndex((c.mono->currentIndex() + 1) % c.mono->count());
+    if(c.prose->currentFont().family() == initialProse ||
+       c.mono->currentFont().family() == initialMono)
+      QSKIP("this machine has only one font to choose from");
+    c.cancel->click();
+    reopen();
+
+    QEXPECT_FAIL("", "KNOWN BUG: with no font saved yet, a font picked and "
+                     "then cancelled is still selected when Preferences is "
+                     "reopened — pressing OK there saves the cancelled choice",
+                 Abort);
+    QCOMPARE(c.prose->currentFont().family(), initialProse);
+    QCOMPARE(c.mono->currentFont().family(), initialMono);
+  }
+
+  void aSavedFontChoiceIsShownAgain() {
+    const Controls c(dialog());
+    c.mono->setCurrentIndex((c.mono->currentIndex() + 1) % c.mono->count());
+    const QString chosen = c.mono->currentFont().family();
+    c.ok->click();
+    QCOMPARE(QSettings().value(QStringLiteral("fonts/mono")).toString(), chosen);
+    c.mono->setCurrentIndex(0);
+    c.cancel->click();
+    reopen();
+    QCOMPARE(c.mono->currentFont().family(), chosen);
+  }
+
+  // Opening Preferences and pressing OK without touching anything is a
+  // no-op: documents must look the same afterwards.
+  void okWithoutChangesChangesNothingVisible() {
+    const ContentTheme &t = ContentTheme::active();
+    auto effective = [&](const char *key) {
+      return QFontInfo(QFont(t.renderedColor(QString::fromLatin1(key)))).family();
+    };
+    const QString proseBefore = effective("fonts.prose");
+    const QString monoBefore = effective("fonts.mono");
+    const QString sizeBefore = t.renderedColor(QStringLiteral("fonts.prose.size"));
+    const QString themeBefore = t.name();
+
+    const Controls c(dialog());
+    c.ok->click();
+    ContentTheme::active().reload();
+
+    QCOMPARE(ContentTheme::active().name(), themeBefore);
+    QCOMPARE(t.renderedColor(QStringLiteral("fonts.prose.size")), sizeBefore);
+    const QString proseAfter = effective("fonts.prose");
+    const QString monoAfter = effective("fonts.mono");
+    if(proseAfter != proseBefore || monoAfter != monoBefore)
+      QEXPECT_FAIL("", "KNOWN BUG: the first OK in Preferences saves whatever "
+                       "fonts the two font lists happen to start on, which "
+                       "can differ from the system defaults documents were "
+                       "using — so text changes font although nothing was "
+                       "changed",
+                   Continue);
+    QCOMPARE(proseAfter + QStringLiteral(" / ") + monoAfter,
+             proseBefore + QStringLiteral(" / ") + monoBefore);
+  }
+
+  // === Importing and deleting themes =====================================
+
+  void bundledThemesHaveNoReloadOrDeleteButtons() {
+    const Controls c(dialog());
+    QToolButton *reload = toolButton(dialog(), QStringLiteral("Reload"), c.theme);
+    QToolButton *del = toolButton(dialog(), QStringLiteral("Delete"), c.theme);
+    QVERIFY(reload && del);
+    for(const QString &id : itemsOf(c.theme)) {
+      selectTheme(c.theme, id);
+      QVERIFY2(!reload->isVisible(), qPrintable(id));
+      QVERIFY2(!del->isVisible(), qPrintable(id));
+    }
+  }
+
+  void importingAThemeAddsAndSelectsIt() {
+    const Controls c(dialog());
+    const QString src =
+        themeFile(QStringLiteral("solar.json"), themeJson("Solar Flare", "light"));
+    bool asked = false;
+    answerNextFileDialog(src, &asked);
+    toolButton(dialog(), QStringLiteral("Import"))->click();
+    if(!asked) QSKIP("the file chooser could not be driven on this platform");
+
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("solar"));
+    QCOMPARE(c.theme->currentText(), QStringLiteral("Solar Flare"));
+    QCOMPARE(c.theme->count(), 7);
+    // It is a light theme: offered as a preferred-light choice, not dark.
+    QVERIFY(itemsOf(c.light).contains(QStringLiteral("solar")));
+    QVERIFY(!itemsOf(c.dark).contains(QStringLiteral("solar")));
+    // The other pickers keep their selections.
+    QCOMPARE(c.light->currentData().toString(), QStringLiteral("whiteboard"));
+    QCOMPARE(c.dark->currentData().toString(), QStringLiteral("blackboard"));
+    // An imported theme can be reloaded and deleted.
+    QVERIFY(toolButton(dialog(), QStringLiteral("Reload"), c.theme)->isVisible());
+    QVERIFY(toolButton(dialog(), QStringLiteral("Delete"), c.theme)->isVisible());
+    // Importing alone doesn't switch themes; OK does.
+    QVERIFY(QSettings().value(QStringLiteral("theme/content")).toString() !=
+            QLatin1String("solar"));
+    c.ok->click();
+    QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
+             QStringLiteral("solar"));
+  }
+
+  void cancellingTheImportChooserChangesNothing() {
+    const Controls c(dialog());
+    bool asked = false;
+    answerNextFileDialog(QString(), &asked);
+    toolButton(dialog(), QStringLiteral("Import"))->click();
+    if(!asked) QSKIP("the file chooser could not be driven on this platform");
+    QCOMPARE(c.theme->count(), 6);
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("blackboard"));
+  }
+
+  void importingSomethingThatIsNotAThemeIsRefusedWithAReason() {
+    const Controls c(dialog());
+    const QString src = themeFile(QStringLiteral("junk.json"), "{\"a\":1}");
+    bool asked = false, warned = false;
+    QString message;
+    answerNextFileDialog(src, &asked);
+    answerNextMessageBox(QMessageBox::Ok, &warned, &message);
+    toolButton(dialog(), QStringLiteral("Import"))->click();
+    if(!asked) QSKIP("the file chooser could not be driven on this platform");
+    QVERIFY(warned);
+    QVERIFY(!message.isEmpty());
+    QCOMPARE(c.theme->count(), 6);
+    QCOMPARE(ContentTheme::availableThemes().size(), 6);
+  }
+
+  void importingOverAnExistingThemeAsksFirst() {
+    const Controls c(dialog());
+    QString src = themeFile(QStringLiteral("mine.json"), themeJson("First", "dark"));
+    bool asked = false;
+    answerNextFileDialog(src, &asked);
+    toolButton(dialog(), QStringLiteral("Import"))->click();
+    if(!asked) QSKIP("the file chooser could not be driven on this platform");
+    QCOMPARE(c.theme->currentText(), QStringLiteral("First"));
+
+    // Same file name, new content; answer "No".
+    themeFile(QStringLiteral("mine.json"), themeJson("Second", "dark"));
+    bool confirm = false;
+    answerNextFileDialog(src);
+    answerNextMessageBox(QMessageBox::No, &confirm);
+    toolButton(dialog(), QStringLiteral("Import"))->click();
+    QVERIFY2(confirm, "replacing an imported theme should ask first");
+    QCOMPARE(ContentTheme::displayNameFor(QStringLiteral("mine")),
+             QStringLiteral("First"));
+
+    // ...and "Yes".
+    answerNextFileDialog(src);
+    answerNextMessageBox(QMessageBox::Yes, &confirm);
+    toolButton(dialog(), QStringLiteral("Import"))->click();
+    QCOMPARE(ContentTheme::displayNameFor(QStringLiteral("mine")),
+             QStringLiteral("Second"));
+    QCOMPARE(c.theme->currentText(), QStringLiteral("Second"));
+    QCOMPARE(c.theme->count(), 7);
+  }
+
+  void deletingAnImportedThemeAsksAndThenRemovesItEverywhere() {
+    QVERIFY(ContentTheme::importThemeFile(
+        themeFile(QStringLiteral("night.json"), themeJson("Night", "dark")),
+        nullptr, nullptr));
+    reopen();
+    const Controls c(dialog());
+    QVERIFY(selectTheme(c.theme, QStringLiteral("night")));
+    QVERIFY(itemsOf(c.dark).contains(QStringLiteral("night")));
+    QToolButton *del = toolButton(dialog(), QStringLiteral("Delete"), c.theme);
+    QVERIFY(del->isVisible());
+
+    bool asked = false;
+    answerNextMessageBox(QMessageBox::No, &asked);
+    del->click();
+    QVERIFY(asked);
+    QVERIFY(itemsOf(c.theme).contains(QStringLiteral("night")));
+    QVERIFY(QFile::exists(ContentTheme::userThemePath(QStringLiteral("night"))));
+
+    answerNextMessageBox(QMessageBox::Yes, &asked);
+    del->click();
+    QVERIFY(!itemsOf(c.theme).contains(QStringLiteral("night")));
+    QVERIFY(!itemsOf(c.dark).contains(QStringLiteral("night")));
+    QVERIFY(!QFile::exists(ContentTheme::userThemePath(QStringLiteral("night"))));
+    // The picker lands on a real theme, with no delete button.
+    QVERIFY(ContentTheme::isBundled(c.theme->currentData().toString()));
+    QVERIFY(!del->isVisible());
+  }
+
+  // Deleting the theme that is in use must not leave documents unstyled or
+  // the setting pointing at a file that is gone.
+  void deletingTheThemeInUseFallsBackCleanly() {
+    QVERIFY(ContentTheme::importThemeFile(
+        themeFile(QStringLiteral("night.json"), themeJson("Night", "dark")),
+        nullptr, nullptr));
+    QSettings().setValue(QStringLiteral("theme/content"), QStringLiteral("night"));
+    ContentTheme::active().reload();
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Night"));
+    reopen();
+    const Controls c(dialog());
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("night"));
+
+    answerNextMessageBox(QMessageBox::Yes);
+    toolButton(dialog(), QStringLiteral("Delete"), c.theme)->click();
+    c.cancel->click();  // the delete already happened; Cancel can't undo it
+
+    QEXPECT_FAIL("", "KNOWN BUG: deleting the theme in use and then pressing "
+                     "Cancel leaves the setting pointing at the deleted "
+                     "theme (it falls back to Blackboard with a warning on "
+                     "every launch)",
+                 Continue);
+    QVERIFY2(ContentTheme::availableThemes().contains(
+                 QSettings().value(QStringLiteral("theme/content")).toString()),
+             "the stored theme no longer exists");
+  }
+
+  // "Reload" re-applies one theme from disk without committing anything
+  // else the user has half-edited in the dialog.
+  void reloadingAThemeAppliesItWithoutSavingOtherEdits() {
+    const QString src =
+        themeFile(QStringLiteral("live.json"), themeJson("Live", "dark", "#101010"));
+    QVERIFY(ContentTheme::importThemeFile(src, nullptr, nullptr));
+    QSettings().setValue(QStringLiteral("theme/content"), QStringLiteral("live"));
+    ContentTheme::active().reload();
+    reopen();
+    const Controls c(dialog());
+    QSignalSpy applied(dialog(), &PreferencesDialog::preferencesApplied);
+    connect(dialog(), &PreferencesDialog::preferencesApplied, this,
+            [] { ContentTheme::active().reload(); });
+
+    // The theme author edits the installed file...
+    writeFile(ContentTheme::userThemesDir(), QStringLiteral("live.content.json"),
+              themeJson("Live", "dark", "#202020"));
+    // ...while some other edits sit unsaved in the dialog.
+    c.size->setValue(33);
+    c.outlineDefault->setChecked(true);
+    toolButton(dialog(), QStringLiteral("Reload"), c.theme)->click();
+
+    QCOMPARE(applied.count(), 1);
+    QCOMPARE(ContentTheme::active().color(QStringLiteral("text.background")),
+             QStringLiteral("#202020"));
+    QVERIFY(!QSettings().contains(QStringLiteral("fonts/prose.size")));
+    QVERIFY(!QSettings().contains(QStringLiteral("outline/showByDefault")));
+  }
+
+  void theFolderButtonOpensTheThemesFolder() {
+    QVERIFY(!QDir(ContentTheme::userThemesDir()).exists());
+    UrlCatcher catcher;
+    QDesktopServices::setUrlHandler(QStringLiteral("file"), &catcher, "open");
+    toolButton(dialog(), QStringLiteral("Open your themes"))->click();
+    QDesktopServices::unsetUrlHandler(QStringLiteral("file"));
+    // The folder is created on demand so there is something to open.
+    QVERIFY(QDir(ContentTheme::userThemesDir()).exists());
+    QCOMPARE(catcher.urls.size(), 1);
+    QCOMPARE(QDir(catcher.urls[0].toLocalFile()).absolutePath(),
+             QDir(ContentTheme::userThemesDir()).absolutePath());
+  }
+
+  // === Through the real window ===========================================
+
+  // Ctrl+, → change things → OK: every open document picks them up, in
+  // every group, and new documents use them too.
+  void applyingPreferencesUpdatesEveryOpenDocument() {
+    m_window = new MainWindow;
+    m_window->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_window));
+    auto *area = m_window->findChild<EditorArea *>();
+    DocumentView *a = m_window->openFile(writeFile(m_dir, QStringLiteral("a.md"),
+                                                   "# A\n\ntext\n"));
+    area->splitActive(EditorArea::Right);
+    DocumentView *b = m_window->openFile(writeFile(m_dir, QStringLiteral("b.md"),
+                                                   "# B\n\ntext\n"));
+    QVERIFY(browserOf(a)->palette().color(QPalette::Base).lightness() < 128);
+
+    QAction *prefs = nullptr;
+    for(QAction *act : m_window->findChildren<QAction *>())
+      if(act->text().remove(QLatin1Char('&')) == QLatin1String("Preferences..."))
+        prefs = act;
+    QVERIFY2(prefs, "the window has no Preferences action");
+
+    bool opened = false;
+    onNextModal<PreferencesDialog>(
+        [](PreferencesDialog *d) {
+          const Controls c(d);
+          selectTheme(c.theme, QStringLiteral("whiteboard"));
+          c.size->setValue(23);
+          c.outlineDefault->setChecked(true);
+          c.ok->click();
+        },
+        &opened);
+    prefs->trigger();
+    QVERIFY(opened);
+    QTest::qWait(50);
+
+    for(DocumentView *doc : {a, b}) {
+      QVERIFY(browserOf(doc)->palette().color(QPalette::Base).lightness() > 128);
+      QCOMPARE(browserOf(doc)->document()->defaultFont().pointSize(), 23);
+      // "Show outline by default" is for documents opened from now on.
+      QVERIFY(!doc->outlineVisible());
+    }
+    DocumentView *fresh = m_window->openFile(
+        writeFile(m_dir, QStringLiteral("c.md"), "# C\n"));
+    QVERIFY(fresh->outlineVisible());
+    QCOMPARE(browserOf(fresh)->document()->defaultFont().pointSize(), 23);
+  }
+
+  void cancellingPreferencesLeavesOpenDocumentsAlone() {
+    m_window = new MainWindow;
+    m_window->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_window));
+    DocumentView *a = m_window->openFile(writeFile(m_dir, QStringLiteral("a.md"),
+                                                   "# A\n\ntext\n"));
+    const QColor page = browserOf(a)->palette().color(QPalette::Base);
+    QAction *prefs = nullptr;
+    for(QAction *act : m_window->findChildren<QAction *>())
+      if(act->text().remove(QLatin1Char('&')) == QLatin1String("Preferences..."))
+        prefs = act;
+    QVERIFY(prefs);
+
+    for(int round = 0; round < 2; ++round) {
+      bool opened = false;
+      QString shownTheme;
+      onNextModal<PreferencesDialog>(
+          [&shownTheme](PreferencesDialog *d) {
+            const Controls c(d);
+            shownTheme = c.theme->currentData().toString();
+            selectTheme(c.theme, QStringLiteral("whiteboard"));
+            c.cancel->click();
+          },
+          &opened);
+      prefs->trigger();
+      QVERIFY(opened);
+      // The second opening starts from what is saved, not from the edit
+      // that was cancelled the first time.
+      QCOMPARE(shownTheme, QStringLiteral("blackboard"));
+    }
+    QCOMPARE(browserOf(a)->palette().color(QPalette::Base), page);
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Blackboard"));
+  }
+};
+
+MDV_TEST_MAIN(TestPreferences)
+#include "tst_preferences.moc"
