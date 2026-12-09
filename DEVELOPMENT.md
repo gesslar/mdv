@@ -319,10 +319,18 @@ the `clangd-lsp` plugin for Claude Code. With it, Claude Code gets C/C++ code
 intelligence and diagnostics from clangd rather than relying on text search
 alone.
 
-It needs `clangd` on `PATH` (Fedora: `sudo dnf install clang-tools-extra`;
-Debian/Ubuntu: `sudo apt install clangd`) and reads the
-`build/compile_commands.json` that `make build` emits, so run a dev build once
-first. It has no effect on the build itself or on anyone not using Claude Code.
+The plugin only talks to clangd; it doesn't ship it. Install `clangd` and make
+sure it's on `PATH`:
+
+- Fedora: `sudo dnf install clang-tools-extra`
+- Debian/Ubuntu: `sudo apt install clangd`
+- Arch: `sudo pacman -S clang`
+- macOS: `brew install llvm`, then add `/opt/homebrew/opt/llvm/bin` to `PATH`
+- Windows: `winget install LLVM.LLVM`
+
+clangd reads the `build/compile_commands.json` that `make build` emits, so run
+a dev build once first. None of this affects the build itself or anyone not
+using Claude Code.
 
 ## Project layout
 
