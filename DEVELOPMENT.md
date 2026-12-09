@@ -315,9 +315,9 @@ Then in Qt Creator: **Edit → Preferences → Text Editor → Fonts & Colors �
 ## Using Claude Code
 
 The repo carries a project settings file, `.claude/settings.json`, that enables
-the `clangd-lsp` plugin for [Claude Code](https://claude.com/claude-code). With
-it, Claude Code gets C/C++ code intelligence and diagnostics from clangd rather
-than relying on text search alone.
+the `clangd-lsp` plugin for Claude Code. With it, Claude Code gets C/C++ code
+intelligence and diagnostics from clangd rather than relying on text search
+alone.
 
 It needs `clangd` on `PATH` (Fedora: `sudo dnf install clang-tools-extra`;
 Debian/Ubuntu: `sudo apt install clangd`) and reads the
