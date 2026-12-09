@@ -5,7 +5,9 @@
 
 #include <QAbstractTextDocumentLayout>
 #include <QAction>
+#include <QClipboard>
 #include <QColor>
+#include <QCursor>
 #include <QDesktopServices>
 #include <QDir>
 #include <QEvent>
@@ -13,9 +15,11 @@
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QFont>
+#include <QGuiApplication>
 #include <QKeySequence>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPalette>
 #include <QRect>
 #include <QRegularExpression>
@@ -28,12 +32,16 @@
 #include <QTextCursor>
 #include <QTextEdit>
 #include <QTextFragment>
+#include <QTextFrame>
 #include <QTextStream>
+#include <QTextTable>
 #include <QTimer>
+#include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
+#include "CodiconFont.h"
 #include "ContentTheme.h"
 #include "EditorGroup.h"
 #include "FindBar.h"
@@ -87,6 +95,8 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
             // tracks reflow (and lands on the top section after first layout).
             m_headingYDirty = true;
             onScrolled();
+            // Code blocks moved too; re-seat the copy button under the pointer.
+            updateCopyButtonFromCursor();
           });
 
   // Each document carries its own outline panel beside the browser, so split
@@ -162,6 +172,42 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   connect(m_findBar, &FindBar::findPrevious, this, [this] { stepMatch(-1); });
   connect(m_findBar, &FindBar::closed, this, &DocumentView::clearFind);
 
+  // Copy button for code blocks: a child of the viewport, so it sits in
+  // viewport coordinates and paints over the text. The viewport's mouse moves
+  // (already filtered above) decide which block it sits on; scrolling moves
+  // blocks under a still pointer, so both scrollbars re-seat it as well. The
+  // filter on the button itself catches the pointer leaving it for somewhere
+  // outside the block.
+  m_copyButton = new QToolButton(m_browser->viewport());
+  m_copyButton->setFocusPolicy(Qt::NoFocus);
+  m_copyButton->setCursor(Qt::PointingHandCursor);
+  m_copyButton->setToolTip(tr("Copy"));
+  if(const QString family = Codicon::family(); !family.isEmpty()) {
+    QFont f(family);
+    f.setPixelSize(14);
+    m_copyButton->setFont(f);
+    m_copyButton->setText(QString(QChar(Codicon::Copy)));
+    m_copyButton->setFixedSize(26, 26);
+  } else {
+    m_copyButton->setText(tr("Copy"));
+  }
+  m_copyButton->hide();
+  m_copyButton->installEventFilter(this);
+  restyleCopyButton();
+  connect(m_copyButton, &QToolButton::clicked, this,
+          &DocumentView::copyHoveredCode);
+  m_copyFeedbackTimer = new QTimer(this);
+  m_copyFeedbackTimer->setSingleShot(true);
+  m_copyFeedbackTimer->setInterval(1200);
+  connect(m_copyFeedbackTimer, &QTimer::timeout, this, [this] {
+    if(!Codicon::family().isEmpty())
+      m_copyButton->setText(QString(QChar(Codicon::Copy)));
+  });
+  connect(m_browser->verticalScrollBar(), &QAbstractSlider::valueChanged, this,
+          &DocumentView::updateCopyButtonFromCursor);
+  connect(m_browser->horizontalScrollBar(), &QAbstractSlider::valueChanged,
+          this, &DocumentView::updateCopyButtonFromCursor);
+
   // Ctrl+F opens it; F3 / Shift+F3 step matches even while focus is in the
   // text. Widget-with-children context routes them to whichever split has
   // focus.
@@ -204,6 +250,7 @@ bool DocumentView::loadFile(const QString &path) {
   // the document's default stylesheet actually applies. setMarkdown
   // would bypass CSS by baking in QTextCharFormats during import.
   const mdv::RenderResult rendered = mdv::renderMarkdown(in.readAll());
+  hideCopyButton();
   m_browser->setHtml(rendered.html);
   applyHeadingSizes();
   m_zoomAccum = 0;  // new document; drop any banked sub-notch zoom scroll
@@ -238,6 +285,7 @@ void DocumentView::refresh() {
   m_browser->document()->setDefaultStyleSheet(ContentTheme::active().qss());
   applyDocumentFont();
   applyDocumentPalette();
+  restyleCopyButton();
 
   if(m_filePath.isEmpty()) return;
 
@@ -324,6 +372,18 @@ bool DocumentView::eventFilter(QObject *watched, QEvent *event) {
     // resizes (group split/resize, outline toggle).
     if(m_findBar && m_findBar->isVisible()) positionFindBar();
     return false;  // observe only
+  }
+  // Copy button tracking — all observe-only. Moving over the viewport picks
+  // the block; leaving the viewport or the button re-checks where the pointer
+  // went (onto the button counts as still over its block).
+  if(watched == m_browser->viewport() && event->type() == QEvent::MouseMove) {
+    updateCopyButton(static_cast<QMouseEvent *>(event)->position().toPoint());
+    return false;
+  }
+  if((watched == m_browser->viewport() || watched == m_copyButton) &&
+     event->type() == QEvent::Leave) {
+    updateCopyButtonFromCursor();
+    return false;
   }
   if(watched == m_browser->viewport() && event->type() == QEvent::Wheel) {
     auto *wheel = static_cast<QWheelEvent *>(event);
@@ -643,6 +703,7 @@ void DocumentView::reloadFromDisk() {
   // hot-reload self-contained, so a future change that clears or repoints the
   // search paths can't silently break image loading on reload only.
   m_browser->setSearchPaths({QFileInfo(m_filePath).absolutePath()});
+  hideCopyButton();
   m_browser->setHtml(rendered.html);
   applyHeadingSizes();
   m_zoomAccum = 0;  // content swap; drop any banked sub-notch zoom scroll
@@ -859,3 +920,124 @@ void DocumentView::positionFindBar() {
   m_findBar->move(x, margin);
 }
 
+namespace {
+
+// The rectangle a wrapper table visibly paints (border, background), in
+// document coordinates. Qt reports a table frame at its full outer size —
+// margins included — but with the origin already pushed in by the left/top
+// margin, so the reported rect sits one margin down and right of the painted
+// box. Pull it back and take the margins off the size.
+QRectF paintedTableRect(const QTextDocument *doc, QTextTable *table) {
+  const QRectF outer = doc->documentLayout()->frameBoundingRect(table);
+  const QTextFrameFormat fmt = table->frameFormat();
+  return QRectF(outer.x() - fmt.leftMargin(), outer.y() - fmt.topMargin(),
+                outer.width() - fmt.leftMargin() - fmt.rightMargin(),
+                outer.height() - fmt.topMargin() - fmt.bottomMargin());
+}
+
+}  // namespace
+
+QTextTable *DocumentView::codeBlockAt(QTextFrame *frame,
+                                      const QPointF &docPos) const {
+  for(QTextFrame *child : frame->childFrames()) {
+    // Deepest match first: a code block inside a blockquote is a table nested
+    // in the blockquote's own wrapper table.
+    if(QTextTable *nested = codeBlockAt(child, docPos)) return nested;
+    // highlightCodeBlocks() wraps each block in a single-cell table around a
+    // <pre>, and <pre> is what marks a block non-breakable. Blockquote
+    // wrappers and real tables don't open with one.
+    auto *table = qobject_cast<QTextTable *>(child);
+    if(table && table->rows() == 1 && table->columns() == 1 &&
+       table->cellAt(0, 0)
+           .firstCursorPosition()
+           .blockFormat()
+           .nonBreakableLines() &&
+       paintedTableRect(m_browser->document(), table).contains(docPos))
+      return table;
+  }
+  return nullptr;
+}
+
+void DocumentView::updateCopyButton(const QPoint &viewportPos) {
+  QWidget *viewport = m_browser->viewport();
+  const QPoint scroll(m_browser->horizontalScrollBar()->value(),
+                      m_browser->verticalScrollBar()->value());
+  QTextTable *table = nullptr;
+  if(viewport->rect().contains(viewportPos))
+    table = codeBlockAt(m_browser->document()->rootFrame(),
+                        QPointF(viewportPos + scroll));
+  if(!table) {
+    hideCopyButton();
+    return;
+  }
+
+  const QTextTableCell cell = table->cellAt(0, 0);
+  const int first = cell.firstCursorPosition().position();
+  if(first != m_copyFirst) {
+    // A different block: drop any check mark left from the previous one.
+    m_copyFeedbackTimer->stop();
+    if(!Codicon::family().isEmpty())
+      m_copyButton->setText(QString(QChar(Codicon::Copy)));
+  }
+  m_copyFirst = first;
+  m_copyLast = cell.lastCursorPosition().position();
+
+  // Top-right of the block, inset from its border. When the block's top is
+  // scrolled out of view the button rides the top of the viewport instead,
+  // so it stays reachable on a block taller than the window.
+  constexpr int margin = 6;
+  const QRect block = paintedTableRect(m_browser->document(), table)
+                          .toAlignedRect()
+                          .translated(-scroll);
+  const int right = std::min(block.right(), viewport->width() - 1);
+  const int x = right - margin - m_copyButton->width();
+  const int y =
+      std::min(std::max(block.top(), 0) + margin,
+               block.bottom() - margin - m_copyButton->height());
+  m_copyButton->move(x, y);
+  m_copyButton->show();
+  m_copyButton->raise();
+}
+
+void DocumentView::updateCopyButtonFromCursor() {
+  if(!m_copyButton) return;  // signals can fire before the button exists
+  updateCopyButton(m_browser->viewport()->mapFromGlobal(QCursor::pos()));
+}
+
+void DocumentView::hideCopyButton() {
+  if(!m_copyButton) return;
+  m_copyButton->hide();
+  m_copyFirst = m_copyLast = -1;
+}
+
+void DocumentView::copyHoveredCode() {
+  if(m_copyFirst < 0) return;
+  QTextCursor cur(m_browser->document());
+  cur.setPosition(m_copyFirst);
+  cur.setPosition(m_copyLast, QTextCursor::KeepAnchor);
+  // The cell's text is the code as written (indentation and all), with Qt's
+  // paragraph / line separators standing in for the newlines.
+  QString code = cur.selectedText();
+  code.replace(QChar::ParagraphSeparator, QLatin1Char('\n'));
+  code.replace(QChar::LineSeparator, QLatin1Char('\n'));
+  QGuiApplication::clipboard()->setText(code);
+
+  if(!Codicon::family().isEmpty()) {
+    m_copyButton->setText(QString(QChar(Codicon::Check)));
+    m_copyFeedbackTimer->start();
+  }
+}
+
+void DocumentView::restyleCopyButton() {
+  const ContentTheme &theme = ContentTheme::active();
+  // Opaque block background so the code scrolling underneath doesn't show
+  // through; the border and hover tint reuse the block's own frame colours.
+  m_copyButton->setStyleSheet(
+      QStringLiteral("QToolButton { color: %1; background-color: %2;"
+                     " border: 1px solid %3; border-radius: 4px; }"
+                     "QToolButton:hover { color: %4; border-color: %4; }")
+          .arg(theme.renderedColor(QStringLiteral("text.foreground")),
+               theme.renderedColor(QStringLiteral("code.background")),
+               theme.renderedColor(QStringLiteral("code.border")),
+               theme.renderedColor(QStringLiteral("link.foreground"))));
+}

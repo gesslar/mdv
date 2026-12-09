@@ -77,6 +77,11 @@ public:
   QString color(const QString &key) const;
   QString spacing(const QString &key) const;
 
+  // A color exactly as the stylesheet gets it: alpha reordered for Qt, and
+  // block backgrounds flattened onto the page color. For widgets that have to
+  // match what the document paints.
+  QString renderedColor(const QString &key) const { return resolveKey(key); }
+
   QString name() const { return m_name; }
   QString type() const { return m_type; }
 

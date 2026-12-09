@@ -32,4 +32,6 @@ constexpr char16_t ChromeClose = 0xEAB8;
 constexpr char16_t ChromeMaximize = 0xEAB9;
 constexpr char16_t ChromeMinimize = 0xEABA;
 constexpr char16_t ChromeRestore = 0xEABB;
+constexpr char16_t Copy = 0xEBCC;
+constexpr char16_t Check = 0xEAB2;
 }  // namespace Codicon

@@ -14,7 +14,10 @@ class OutlinePanel;
 class QFileSystemWatcher;
 class QSplitter;
 class QTextBrowser;
+class QTextFrame;
+class QTextTable;
 class QTimer;
+class QToolButton;
 class QUrl;
 
 class DocumentView : public QWidget {
@@ -243,4 +246,33 @@ private:
   // index of the current one (-1 when there are none).
   QList<QPair<int, int>> m_matches;
   int m_currentMatch = -1;
+
+  // === Code-block copy button ===
+  // One button, floated over the viewport at the top-right of whichever code
+  // block the pointer is over, and hidden everywhere else.
+  QToolButton *m_copyButton = nullptr;
+  // Restores the copy glyph a moment after a click swapped in the check mark.
+  QTimer *m_copyFeedbackTimer = nullptr;
+  // Character range of the hovered code block's cell (-1 = none hovered).
+  int m_copyFirst = -1;
+  int m_copyLast = -1;
+
+  // The innermost code-block table (as wrapped by highlightCodeBlocks())
+  // whose frame contains docPos, searching `frame` and its children; null
+  // when the point isn't over one.
+  QTextTable *codeBlockAt(QTextFrame *frame, const QPointF &docPos) const;
+
+  // Show the button on the code block under viewportPos, or hide it.
+  void updateCopyButton(const QPoint &viewportPos);
+  // Same, for wherever the pointer currently is — used when the content moves
+  // under a still pointer (scroll, reflow) or the pointer leaves.
+  void updateCopyButtonFromCursor();
+  // Hide the button and forget the hovered block. Called before the document
+  // is replaced, since the stored range doesn't survive a re-render.
+  void hideCopyButton();
+  // Put the hovered block's text on the clipboard and flash the check mark.
+  void copyHoveredCode();
+  // Colour the button from the active content theme, so it sits on the code
+  // block like part of the page rather than like window chrome.
+  void restyleCopyButton();
 };
