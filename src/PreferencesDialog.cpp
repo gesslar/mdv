@@ -251,7 +251,20 @@ void PreferencesDialog::reload() {
     }
     const QString fallback =
         ContentTheme::active().renderedColor(QString::fromLatin1(themeKey));
-    combo->setCurrentFont(QFont(QFontInfo(QFont(fallback)).family()));
+    // Pick a family that is definitely in this (filtered) list — the default
+    // if it is listed, else the first entry — and only then hand it to
+    // setCurrentFont(). Given a family the list doesn't contain,
+    // setCurrentFont leaves the list on whatever row it was (a cancelled pick
+    // included) while still reporting the family it was given; and selecting
+    // by row alone leaves the reported family stale when the row doesn't
+    // change. Doing both keeps what is shown, what is reported, and what the
+    // next opening shows all the same.
+    if(combo->count() > 0) {
+      const int found = combo->findText(QFontInfo(QFont(fallback)).family());
+      const int row = found >= 0 ? found : 0;
+      combo->setCurrentIndex(row);
+      combo->setCurrentFont(QFont(combo->itemText(row)));
+    }
     defaultShown = combo->currentFont().family();
   };
 
