@@ -47,6 +47,19 @@ if(NOT EXISTS "${_layout}/bin/mdv.exe")
     message(FATAL_ERROR "no bin/mdv.exe in ${STAGE_DIR} — was it installed?")
 endif()
 
+# A packaged app loads DLLs only from its own package (never PATH), so the
+# staged tree has to be complete. The official Qt build's deployment is; MSYS2's
+# puts plugins elsewhere and leaves out the runtime DLLs. Still pack it — the
+# manifest and logos can be checked — but say that it will not start.
+if(NOT EXISTS "${_layout}/plugins/platforms/qwindows.dll"
+   OR NOT EXISTS "${_layout}/bin/libstdc++-6.dll")
+    message(WARNING
+        "The staged files are not self-contained (no plugins/platforms/"
+        "qwindows.dll or no bin/libstdc++-6.dll) — typical of MSYS2's Qt. "
+        "This package will NOT start once installed. Build it with the "
+        "official Qt (the release workflow does), or see DEVELOPMENT.md.")
+endif()
+
 # resources.pri maps the names the manifest uses (Assets\StoreLogo.png) to the
 # scale- and size-qualified files actually shipped.
 function(_run)

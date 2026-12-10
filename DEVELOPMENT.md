@@ -431,10 +431,14 @@ To try a package on your own machine, turn on Developer Mode and run
 under a separate test name, alongside any Store-installed mdv, and `-Remove`
 takes it away again.
 
-A package built with MSYS2's Qt is for testing only: MSYS2's Qt depends on many
-DLLs that are not staged, so it runs only where `C:\msys64\mingw64\bin` is on
-`PATH`. The package for the Store comes from the release workflow, which uses
-the official Qt build.
+A package built with **MSYS2's Qt will not start.** A packaged app loads DLLs
+only from its own package, never from `PATH`, and MSYS2's deployment leaves out
+the compiler runtime and the many DLLs its Qt depends on (`make msix` warns
+when it sees that). The package for the Store comes from the release workflow,
+which uses the official Qt build and stages everything. To test the packaging
+itself from an MSYS2 machine, pack an officially built tree instead: unpack a
+released installer with 7-Zip and pass its `bin`, `plugins` and `translations`
+folders to `cmake/MakeMsix.cmake` as `STAGE_DIR`.
 
 ## Using Qt Creator
 
