@@ -70,6 +70,9 @@ signals:
   // Re-emission of a group's pinStateChanged — a tab was pinned/unpinned, which
   // can change whether bulk-close actions are no-ops.
   void pinStateChanged();
+  // The reopen stack gained or lost an entry (a tab was closed, or one was
+  // reopened) — so whether "Reopen Closed Tab" can do anything has changed.
+  void closedTabsChanged();
 
 private slots:
   void onGroupActivated();

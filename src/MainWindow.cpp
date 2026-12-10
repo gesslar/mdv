@@ -28,6 +28,7 @@
 #include "DocumentView.h"
 #include "EditorArea.h"
 #include "EditorGroup.h"
+#include "Labels.h"
 #include "PreferencesDialog.h"
 
 #include <QWKWidgets/widgetwindowagent.h>
@@ -150,6 +151,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   // after opening a file until the File menu was next shown. This keeps the
   // shortcuts in step with the actual open/close/switch state.
   connect(m_area, &EditorArea::currentDocumentChanged, this,
+          &MainWindow::updateFileMenuState);
+  // Closing a tab that isn't the current one changes neither the current
+  // document nor the pin state, so nothing above fires — but it does make
+  // "Reopen Closed Tab" possible, and its shortcut only works while the action
+  // is enabled.
+  connect(m_area, &EditorArea::closedTabsChanged, this,
           &MainWindow::updateFileMenuState);
   // Pin/unpin doesn't change the current document, but it flips whether the
   // bulk closes have anything to act on — refresh on it too.
@@ -490,7 +497,7 @@ void MainWindow::onCurrentDocumentChanged(DocumentView *doc) {
   }
   setWindowTitle(tr("%1 — mdv").arg(doc->displayName()));
   m_currentPath = QDir::toNativeSeparators(doc->filePath());
-  m_statusButton->setText(m_currentPath);
+  m_statusButton->setText(literalLabel(m_currentPath));
   m_statusButton->setToolTip(tr("Click to copy path"));
   m_statusButton->setEnabled(true);
 }
@@ -562,7 +569,7 @@ void MainWindow::rebuildRecentMenu() {
 
   for(const QString &path : std::as_const(m_recentFiles)) {
     const QFileInfo info(path);
-    auto *action = m_recentMenu->addAction(info.fileName());
+    auto *action = m_recentMenu->addAction(literalLabel(info.fileName()));
     action->setToolTip(QDir::toNativeSeparators(path));
     connect(action, &QAction::triggered, this, [this, path]() {
       openFile(path);

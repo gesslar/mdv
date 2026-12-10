@@ -219,17 +219,8 @@ private slots:
     DocumentView *doc = window()->openFile(file(QStringLiteral("Q&A.md")));
     QVERIFY(doc);
     QCOMPARE(window()->windowTitle(), QString::fromUtf8("Q&A.md — mdv"));
-    QEXPECT_FAIL("",
-                 "KNOWN BUG: a file called \"Q&A.md\" is labelled "
-                 "\"QA.md\" on its tab (the & is eaten as a keyboard-"
-                 "mnemonic marker)",
-                 Continue);
     QCOMPARE(asDisplayed(group()->tabText(0)), QStringLiteral("Q&A.md"));
-    QEXPECT_FAIL("", "KNOWN BUG: same & problem in File > Open Recent",
-                 Continue);
     QCOMPARE(recentEntries(), QStringList({"Q&A.md"}));
-    QEXPECT_FAIL("", "KNOWN BUG: same & problem in the status-bar path",
-                 Continue);
     QCOMPARE(asDisplayed(statusButton()->text()),
              QDir::toNativeSeparators(doc->filePath()));
   }
@@ -381,11 +372,6 @@ private slots:
     tabButton(2)->click();
     settle();
     QCOMPARE(tabNames(), QStringList({"a.md", "b.md"}));
-    QEXPECT_FAIL("",
-                 "KNOWN BUG: after closing a tab other than the current "
-                 "one, Ctrl+Shift+T (Reopen Closed Tab) does nothing "
-                 "until the File menu has been opened once",
-                 Abort);
     QVERIFY(reopen->isEnabled());
   }
 

@@ -199,6 +199,9 @@ private:
   // (Re)point the watcher at m_filePath when watching is on; clears it
   // otherwise. Safe to call repeatedly (used after load and after each reload,
   // since an atomic save drops the watched path).
+  // Whether the rendered document has a link target with this name (a
+  // heading id, or a raw <a name>).
+  bool hasAnchor(const QString &name) const;
   void armWatch();
 
   // Re-render the file in place, preserving zoom (the font is left untouched)

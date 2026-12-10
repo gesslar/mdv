@@ -23,6 +23,7 @@
 #include "CodiconFont.h"
 #include "DocumentView.h"
 #include "EditorArea.h"
+#include "Labels.h"
 #include "TabBar.h"
 
 namespace {
@@ -171,7 +172,7 @@ int EditorGroup::addDocument(DocumentView *doc) {
   connect(doc, &DocumentView::pinnedChanged, this,
           &EditorGroup::onDocPinnedChanged, Qt::UniqueConnection);
 
-  const int idx = addTab(doc, doc->displayName());
+  const int idx = addTab(doc, literalLabel(doc->displayName()));
   setTabToolTip(idx, doc->filePath());
   installTabButton(idx, doc);
   setCurrentIndex(idx);

@@ -461,11 +461,6 @@ private slots:
     view->scrollToHeading(QString());
     QCOMPARE(vbarOf(view)->value(), 200);
     view->scrollToHeading(QStringLiteral("no-such-heading"));
-    QEXPECT_FAIL("",
-                 "KNOWN BUG: a jump to a heading that doesn't exist (for "
-                 "example a stale [link](#old-name)) throws the reader "
-                 "back to the top of the document",
-                 Continue);
     QCOMPARE(vbarOf(view)->value(), 200);
   }
 
