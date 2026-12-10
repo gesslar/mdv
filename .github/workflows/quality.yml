@@ -130,13 +130,19 @@ jobs:
 
       # ctest shows nothing for a failed test here (the test programs are
       # Windows GUI executables), so run each one again and print what failed.
+      # On Windows the test programs are built into build/ itself, next to the
+      # DLLs they load. Each run is guarded: the shell exits on the first
+      # failing command otherwise, which is exactly the case this step is for.
       - name: Show failing test output
         if: failure()
         run: |
           export QT_QPA_PLATFORM=offscreen
-          for exe in build/tst_*.exe; do
+          shopt -s nullglob
+          for exe in build/tst_*.exe build/tests/tst_*.exe; do
             name=$(basename "$exe" .exe)
-            "$exe" -o "build/$name.txt,txt" > /dev/null 2>&1
-            echo "=== $name (exit $?)"
-            grep -E -A4 '^(FAIL!|XPASS|QFATAL|Totals)' "build/$name.txt" || tail -n 15 "build/$name.txt"
+            rc=0
+            "$exe" -o "build/$name.txt,txt" > /dev/null 2>&1 || rc=$?
+            echo "=== $name (exit $rc)"
+            grep -E -A4 '^(FAIL!|XPASS|QFATAL|Totals)' "build/$name.txt" \
+              || tail -n 15 "build/$name.txt" || true
           done
