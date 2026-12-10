@@ -330,6 +330,35 @@ private slots:
     QCOMPARE(c.mono->currentFont().family(), initialMono);
   }
 
+  // Apply a different font, then go back to the one the list opened on and
+  // press OK: the last choice wins, in the same dialog session.
+  void goingBackToTheDefaultFontAfterApplyTakesEffect() {
+    const Controls c(dialog());
+    for(QFontComboBox *list : {c.prose, c.mono}) {
+      const QString key = list == c.prose ? QStringLiteral("fonts/prose")
+                                          : QStringLiteral("fonts/mono");
+      const int startRow = list->currentIndex();
+      const QString start = list->currentFont().family();
+      list->setCurrentIndex((startRow + 1) % list->count());
+      const QString other = list->currentFont().family();
+      if(other == start) QSKIP("this machine has only one font to choose from");
+
+      c.apply->click();
+      QCOMPARE(QSettings().value(key).toString(), other);
+
+      list->setCurrentIndex(startRow);
+      QCOMPARE(list->currentFont().family(), start);
+      c.apply->click();
+      QVERIFY2(QSettings().value(key).toString() != other,
+               "the earlier choice is still in force");
+      // Back on the default means back to following it, not a saved copy.
+      QVERIFY(!QSettings().contains(key));
+    }
+    c.ok->click();
+    QVERIFY(!QSettings().contains(QStringLiteral("fonts/prose")));
+    QVERIFY(!QSettings().contains(QStringLiteral("fonts/mono")));
+  }
+
   void aSavedFontChoiceIsShownAgain() {
     const Controls c(dialog());
     c.mono->setCurrentIndex((c.mono->currentIndex() + 1) % c.mono->count());

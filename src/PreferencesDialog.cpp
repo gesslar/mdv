@@ -295,15 +295,21 @@ void PreferencesDialog::saveThemeSelection() {
 void PreferencesDialog::saveToSettings() {
   saveThemeSelection();
   QSettings s;
-  // A font is saved once the user has picked one. If the list still shows
-  // the default it opened on (see reload), nothing was chosen — leave the
-  // setting unset so documents keep following the default.
-  const QString prose = m_proseFont->currentFont().family();
-  if(prose != m_proseDefaultShown)
-    s.setValue(QStringLiteral("fonts/prose"), prose);
+  // A font is saved once the user has picked one. With nothing saved, the
+  // lists open on the default documents are using (see reload); while a list
+  // shows that default, the setting stays UNSET so documents keep following
+  // it. "Unset" is written as a remove, not a skipped write: after Apply has
+  // saved some other family, going back to the default in the same session
+  // has to undo that, or the earlier choice would stay in force.
+  auto saveFont = [&s](const QString &key, const QFontComboBox *combo,
+                       const QString &defaultShown) {
+    const QString family = combo->currentFont().family();
+    if(!defaultShown.isEmpty() && family == defaultShown) s.remove(key);
+    else s.setValue(key, family);
+  };
+  saveFont(QStringLiteral("fonts/prose"), m_proseFont, m_proseDefaultShown);
   s.setValue(QStringLiteral("fonts/prose.size"), m_proseSize->value());
-  const QString mono = m_monoFont->currentFont().family();
-  if(mono != m_monoDefaultShown) s.setValue(QStringLiteral("fonts/mono"), mono);
+  saveFont(QStringLiteral("fonts/mono"), m_monoFont, m_monoDefaultShown);
   s.setValue(QStringLiteral("outline/showByDefault"),
              m_outlineDefault->isChecked());
 }
