@@ -61,8 +61,9 @@ private slots:
   // Every outline id must be the id on the matching <hN> tag: the outline
   // jumps by scrolling to that anchor, so a mismatch is a dead outline row.
   void outlineIdsAreTheIdsInTheHtml() {
-    const RenderResult r = renderMarkdown(QStringLiteral(
-        "# Alpha\n\n## Beta **bold**\n\n### Gamma `code`\n\n## Beta **bold**\n"));
+    const RenderResult r =
+        renderMarkdown(QStringLiteral("# Alpha\n\n## Beta **bold**\n\n### "
+                                      "Gamma `code`\n\n## Beta **bold**\n"));
     QCOMPARE(r.headings.size(), 4);
     for(const Heading &h : r.headings) {
       const QString open =
@@ -107,7 +108,8 @@ private slots:
   }
 
   void duplicateHeadingsGetNumberedSuffixes() {
-    const RenderResult r = renderMarkdown(QStringLiteral("# A\n\n# A\n\n# A\n"));
+    const RenderResult r =
+        renderMarkdown(QStringLiteral("# A\n\n# A\n\n# A\n"));
     QCOMPARE(r.headings.size(), 3);
     QCOMPARE(r.headings[0].id, QStringLiteral("a"));
     QCOMPARE(r.headings[1].id, QStringLiteral("a-1"));
@@ -174,13 +176,12 @@ private slots:
 
   // Things that look like headings but are code must not reach the outline.
   void codeIsNeverMistakenForAHeading() {
-    const RenderResult r = renderMarkdown(QStringLiteral(
-        "```\n# not a heading\n<h1>nor this</h1>\n```\n\n"
-        "    # indented code\n\n"
-        "Inline `<h2>x</h2>` too.\n\n#NoSpaceIsNotAHeading\n"));
+    const RenderResult r = renderMarkdown(
+        QStringLiteral("```\n# not a heading\n<h1>nor this</h1>\n```\n\n"
+                       "    # indented code\n\n"
+                       "Inline `<h2>x</h2>` too.\n\n#NoSpaceIsNotAHeading\n"));
     QVERIFY2(r.headings.isEmpty(),
-             qPrintable(r.headings.isEmpty() ? QString()
-                                             : r.headings[0].text));
+             qPrintable(r.headings.isEmpty() ? QString() : r.headings[0].text));
   }
 
   // --- GitHub-flavored features the README promises ----------------------
@@ -218,8 +219,8 @@ private slots:
     const RenderResult r =
         renderMarkdown(QStringLiteral("```js\nlet x = 1;\n```\n"));
     QCOMPARE(countOf(r.html, QStringLiteral("<table class=\"codeblock\"")), 1);
-    QVERIFY(r.html.contains(
-        QStringLiteral("<pre><code class=\"language-js\">")));
+    QVERIFY(
+        r.html.contains(QStringLiteral("<pre><code class=\"language-js\">")));
     QVERIFY(r.html.contains(QStringLiteral("</code></pre></td></tr></table>")));
   }
 
@@ -238,7 +239,8 @@ private slots:
   // md4c ends a block's content with a newline; left in, it would show as a
   // blank last line inside the block.
   void trailingNewlineOfABlockIsDropped() {
-    const RenderResult plain = renderMarkdown(QStringLiteral("```\nlast\n```\n"));
+    const RenderResult plain =
+        renderMarkdown(QStringLiteral("```\nlast\n```\n"));
     QVERIFY(plain.html.contains(QStringLiteral("last</code></pre>")));
     const RenderResult lang =
         renderMarkdown(QStringLiteral("```nosuchlanguage\nlast\n```\n"));
@@ -247,7 +249,8 @@ private slots:
 
   // ...but only that one: blank lines the author put at the end are content.
   void authoredBlankLinesAtTheEndAreKept() {
-    const RenderResult r = renderMarkdown(QStringLiteral("```\nlast\n\n\n```\n"));
+    const RenderResult r =
+        renderMarkdown(QStringLiteral("```\nlast\n\n\n```\n"));
     QVERIFY(r.html.contains(QStringLiteral("last\n\n</code></pre>")));
   }
 
@@ -281,8 +284,9 @@ private slots:
     const RenderResult r = renderMarkdown(
         QStringLiteral("```\nall:\n\techo hi\n\t\tdeeper\na\tb\n```\n"));
     QVERIFY(r.html.contains(QStringLiteral("a\tb")));  // mid-line tabs survive
-    QEXPECT_FAIL("", "KNOWN BUG: a tab at the start of a code line is turned "
-                     "into four spaces by the markdown parser",
+    QEXPECT_FAIL("",
+                 "KNOWN BUG: a tab at the start of a code line is turned "
+                 "into four spaces by the markdown parser",
                  Continue);
     QVERIFY2(r.html.contains(QStringLiteral("\techo hi")), qPrintable(r.html));
   }

@@ -16,10 +16,10 @@
 #include <QVBoxLayout>
 
 #include "DocumentHarness.h"
-#include "TestSupport.h"
 #include "EditorArea.h"
 #include "EditorGroup.h"
 #include "TabBar.h"
+#include "TestSupport.h"
 
 using namespace mdvtest;
 
@@ -85,9 +85,8 @@ bool dragAndDrop(QWidget *target, const QPoint &pos, QMimeData *mime) {
 
 // A point inside a group's document area, as fractions of that area.
 QPoint bodyPoint(EditorGroup *g, double fx, double fy) {
-  const int top = g->tabBar()->isVisible()
-                      ? g->tabBar()->geometry().bottom() + 1
-                      : 0;
+  const int top =
+      g->tabBar()->isVisible() ? g->tabBar()->geometry().bottom() + 1 : 0;
   return QPoint(int(g->width() * fx), top + int((g->height() - top) * fy));
 }
 
@@ -122,7 +121,9 @@ class TestEditor : public QObject {
     return m_area;
   }
 
-  QList<EditorGroup *> groups() { return area()->findChildren<EditorGroup *>(); }
+  QList<EditorGroup *> groups() {
+    return area()->findChildren<EditorGroup *>();
+  }
 
   // The splitters that arrange groups (not the outline splitter that every
   // document carries inside itself).
@@ -130,7 +131,8 @@ class TestEditor : public QObject {
     QList<QSplitter *> out;
     for(QSplitter *s : area()->findChildren<QSplitter *>()) {
       bool insideDocument = false;
-      for(QWidget *w = s->parentWidget(); w && w != area(); w = w->parentWidget())
+      for(QWidget *w = s->parentWidget(); w && w != area();
+          w = w->parentWidget())
         if(qobject_cast<DocumentView *>(w)) insideDocument = true;
       if(!insideDocument) out << s;
     }
@@ -356,7 +358,8 @@ private slots:
     area()->openFile(file(QStringLiteral("e.md")));
     a->setPinned(true);  // a | b c d e
     d->setPinned(true);  // a d | b c e
-    QCOMPARE(tabNames(g), QStringList({"a.md", "d.md", "b.md", "c.md", "e.md"}));
+    QCOMPARE(tabNames(g),
+             QStringList({"a.md", "d.md", "b.md", "c.md", "e.md"}));
 
     g->closeToRight(2);  // right of b: c, e
     settle();
@@ -463,7 +466,8 @@ private slots:
       QMenu menu;
       g->populateTabContextMenu(&menu, a);
       QVERIFY(actionNamed(menu, QStringLiteral("Pin"))->isChecked());
-      QVERIFY(!actionNamed(menu, QStringLiteral("Watch for changes"))->isChecked());
+      QVERIFY(
+          !actionNamed(menu, QStringLiteral("Watch for changes"))->isChecked());
       QVERIFY(actionNamed(menu, QStringLiteral("Show Outline"))->isChecked());
     }
   }
@@ -750,10 +754,11 @@ private slots:
     tabButton(second, 0)->click();
     settle();
     QCOMPARE(groups().size(), 2);
-    QEXPECT_FAIL("", "KNOWN BUG: when a group empties and collapses, an "
-                     "arbitrary surviving group becomes active — even if you "
-                     "were working in a different group that is still open "
-                     "(so the next file you open lands in the wrong group)",
+    QEXPECT_FAIL("",
+                 "KNOWN BUG: when a group empties and collapses, an "
+                 "arbitrary surviving group becomes active — even if you "
+                 "were working in a different group that is still open "
+                 "(so the next file you open lands in the wrong group)",
                  Abort);
     QCOMPARE(area()->activeGroup(), first);
     QCOMPARE(area()->currentDocument(), a);
@@ -874,8 +879,8 @@ private slots:
     EditorGroup *second = area()->activeGroup();
     area()->openFile(file(QStringLiteral("c.md")));
     QTest::qWait(50);
-    QVERIFY(dragAndDrop(second, bodyPoint(second, 0.5, 0.5),
-                        tabPayload(first, 0)));
+    QVERIFY(
+        dragAndDrop(second, bodyPoint(second, 0.5, 0.5), tabPayload(first, 0)));
     QVERIFY(!area()->hasClosedTabs());
   }
 
@@ -890,8 +895,8 @@ private slots:
     area()->openFile(file(QStringLiteral("c.md")));
     QTest::qWait(50);
 
-    QVERIFY(dragAndDrop(second, bodyPoint(second, 0.5, 0.5),
-                        tabPayload(first, 0)));
+    QVERIFY(
+        dragAndDrop(second, bodyPoint(second, 0.5, 0.5), tabPayload(first, 0)));
     settle();
     QVERIFY(a);  // moved, not recreated
     QCOMPARE(tabNames(first), QStringList({"b.md"}));
@@ -914,7 +919,8 @@ private slots:
     area()->openFile(file(QStringLiteral("c.md")));
     QTest::qWait(50);
 
-    QVERIFY(dragAndDrop(second->tabBar(), QPoint(20, 10), tabPayload(first, 1)));
+    QVERIFY(
+        dragAndDrop(second->tabBar(), QPoint(20, 10), tabPayload(first, 1)));
     settle();
     QCOMPARE(tabNames(first), QStringList({"a.md"}));
     QVERIFY(tabNames(second).contains(QStringLiteral("b.md")));
@@ -981,8 +987,8 @@ private slots:
                          tabPayload(first, 0)));
     QVERIFY(!dragAndDrop(second, bodyPoint(second, 0.95, 0.5),
                          tabPayload(first, 0)));
-    QVERIFY(!dragAndDrop(second->tabBar(), QPoint(20, 10),
-                         tabPayload(first, 0)));
+    QVERIFY(
+        !dragAndDrop(second->tabBar(), QPoint(20, 10), tabPayload(first, 0)));
     QCOMPARE(tabNames(first), QStringList({"a.md", "b.md"}));
     QCOMPARE(tabNames(second), QStringList({"c.md"}));
     QCOMPARE(groups().size(), 2);
@@ -996,8 +1002,8 @@ private slots:
     QPointer<DocumentView> b = area()->openFile(file(QStringLiteral("b.md")));
     QTest::qWait(50);
 
-    QVERIFY(dragAndDrop(first, bodyPoint(first, 0.5, 0.5),
-                        tabPayload(second, 0)));
+    QVERIFY(
+        dragAndDrop(first, bodyPoint(first, 0.5, 0.5), tabPayload(second, 0)));
     settle();
     QVERIFY(second.isNull());
     QVERIFY(b);
@@ -1012,8 +1018,8 @@ private slots:
   void aMovedTabsLinksAskToOpenOnce() {
     EditorGroup *first = area()->activeGroup();
     file(QStringLiteral("other.md"));
-    DocumentView *a = area()->openFile(
-        file(QStringLiteral("a.md"), "[target](other.md)\n"));
+    DocumentView *a =
+        area()->openFile(file(QStringLiteral("a.md"), "[target](other.md)\n"));
     area()->openFile(file(QStringLiteral("b.md")));
     area()->splitActive(EditorArea::Right);
     EditorGroup *second = area()->activeGroup();
@@ -1026,9 +1032,10 @@ private slots:
 
     QSignalSpy requests(area(), &EditorArea::openFileRequested);
     QVERIFY(clickText(a, QStringLiteral("target")));
-    QEXPECT_FAIL("", "KNOWN BUG: a tab dragged to another group stays wired "
-                     "to its old group too, so one link click is relayed "
-                     "once per group the tab has been in",
+    QEXPECT_FAIL("",
+                 "KNOWN BUG: a tab dragged to another group stays wired "
+                 "to its old group too, so one link click is relayed "
+                 "once per group the tab has been in",
                  Continue);
     QCOMPARE(requests.count(), 1);
   }

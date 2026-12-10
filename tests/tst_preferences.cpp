@@ -12,11 +12,11 @@
 #include <QSpinBox>
 
 #include "DocumentHarness.h"
-#include "TestSupport.h"
 #include "EditorArea.h"
 #include "EditorGroup.h"
 #include "MainWindow.h"
 #include "PreferencesDialog.h"
+#include "TestSupport.h"
 
 using namespace mdvtest;
 
@@ -26,7 +26,8 @@ QByteArray themeJson(const QByteArray &name, const QByteArray &type,
                      const QByteArray &background = "#102030") {
   return "{\"name\":\"" + name + "\",\"type\":\"" + type +
          "\",\"colors\":{\"text.foreground\":\"#808080\","
-         "\"text.background\":\"" + background + "\"}}";
+         "\"text.background\":\"" +
+         background + "\"}}";
 }
 
 // Stands in for the system file manager so nothing is really launched.
@@ -325,9 +326,10 @@ private slots:
     c.cancel->click();
     reopen();
 
-    QEXPECT_FAIL("", "KNOWN BUG: with no font saved yet, a font picked and "
-                     "then cancelled is still selected when Preferences is "
-                     "reopened — pressing OK there saves the cancelled choice",
+    QEXPECT_FAIL("",
+                 "KNOWN BUG: with no font saved yet, a font picked and "
+                 "then cancelled is still selected when Preferences is "
+                 "reopened — pressing OK there saves the cancelled choice",
                  Abort);
     QCOMPARE(c.prose->currentFont().family(), initialProse);
     QCOMPARE(c.mono->currentFont().family(), initialMono);
@@ -338,7 +340,8 @@ private slots:
     c.mono->setCurrentIndex((c.mono->currentIndex() + 1) % c.mono->count());
     const QString chosen = c.mono->currentFont().family();
     c.ok->click();
-    QCOMPARE(QSettings().value(QStringLiteral("fonts/mono")).toString(), chosen);
+    QCOMPARE(QSettings().value(QStringLiteral("fonts/mono")).toString(),
+             chosen);
     c.mono->setCurrentIndex(0);
     c.cancel->click();
     reopen();
@@ -350,11 +353,13 @@ private slots:
   void okWithoutChangesChangesNothingVisible() {
     const ContentTheme &t = ContentTheme::active();
     auto effective = [&](const char *key) {
-      return QFontInfo(QFont(t.renderedColor(QString::fromLatin1(key)))).family();
+      return QFontInfo(QFont(t.renderedColor(QString::fromLatin1(key))))
+          .family();
     };
     const QString proseBefore = effective("fonts.prose");
     const QString monoBefore = effective("fonts.mono");
-    const QString sizeBefore = t.renderedColor(QStringLiteral("fonts.prose.size"));
+    const QString sizeBefore =
+        t.renderedColor(QStringLiteral("fonts.prose.size"));
     const QString themeBefore = t.name();
 
     const Controls c(dialog());
@@ -366,11 +371,12 @@ private slots:
     const QString proseAfter = effective("fonts.prose");
     const QString monoAfter = effective("fonts.mono");
     if(proseAfter != proseBefore || monoAfter != monoBefore)
-      QEXPECT_FAIL("", "KNOWN BUG: the first OK in Preferences saves whatever "
-                       "fonts the two font lists happen to start on, which "
-                       "can differ from the system defaults documents were "
-                       "using — so text changes font although nothing was "
-                       "changed",
+      QEXPECT_FAIL("",
+                   "KNOWN BUG: the first OK in Preferences saves whatever "
+                   "fonts the two font lists happen to start on, which "
+                   "can differ from the system defaults documents were "
+                   "using — so text changes font although nothing was "
+                   "changed",
                    Continue);
     QCOMPARE(proseAfter + QStringLiteral(" / ") + monoAfter,
              proseBefore + QStringLiteral(" / ") + monoBefore);
@@ -380,7 +386,8 @@ private slots:
 
   void bundledThemesHaveNoReloadOrDeleteButtons() {
     const Controls c(dialog());
-    QToolButton *reload = toolButton(dialog(), QStringLiteral("Reload"), c.theme);
+    QToolButton *reload =
+        toolButton(dialog(), QStringLiteral("Reload"), c.theme);
     QToolButton *del = toolButton(dialog(), QStringLiteral("Delete"), c.theme);
     QVERIFY(reload && del);
     for(const QString &id : itemsOf(c.theme)) {
@@ -392,8 +399,8 @@ private slots:
 
   void importingAThemeAddsAndSelectsIt() {
     const Controls c(dialog());
-    const QString src =
-        themeFile(QStringLiteral("solar.json"), themeJson("Solar Flare", "light"));
+    const QString src = themeFile(QStringLiteral("solar.json"),
+                                  themeJson("Solar Flare", "light"));
     bool asked = false;
     answerNextFileDialog(src, &asked);
     toolButton(dialog(), QStringLiteral("Import"))->click();
@@ -409,8 +416,10 @@ private slots:
     QCOMPARE(c.light->currentData().toString(), QStringLiteral("whiteboard"));
     QCOMPARE(c.dark->currentData().toString(), QStringLiteral("blackboard"));
     // An imported theme can be reloaded and deleted.
-    QVERIFY(toolButton(dialog(), QStringLiteral("Reload"), c.theme)->isVisible());
-    QVERIFY(toolButton(dialog(), QStringLiteral("Delete"), c.theme)->isVisible());
+    QVERIFY(
+        toolButton(dialog(), QStringLiteral("Reload"), c.theme)->isVisible());
+    QVERIFY(
+        toolButton(dialog(), QStringLiteral("Delete"), c.theme)->isVisible());
     // Importing alone doesn't switch themes; OK does.
     QVERIFY(QSettings().value(QStringLiteral("theme/content")).toString() !=
             QLatin1String("solar"));
@@ -446,7 +455,8 @@ private slots:
 
   void importingOverAnExistingThemeAsksFirst() {
     const Controls c(dialog());
-    QString src = themeFile(QStringLiteral("mine.json"), themeJson("First", "dark"));
+    QString src =
+        themeFile(QStringLiteral("mine.json"), themeJson("First", "dark"));
     bool asked = false;
     answerNextFileDialog(src, &asked);
     toolButton(dialog(), QStringLiteral("Import"))->click();
@@ -489,13 +499,15 @@ private slots:
     del->click();
     QVERIFY(asked);
     QVERIFY(itemsOf(c.theme).contains(QStringLiteral("night")));
-    QVERIFY(QFile::exists(ContentTheme::userThemePath(QStringLiteral("night"))));
+    QVERIFY(
+        QFile::exists(ContentTheme::userThemePath(QStringLiteral("night"))));
 
     answerNextMessageBox(QMessageBox::Yes, &asked);
     del->click();
     QVERIFY(!itemsOf(c.theme).contains(QStringLiteral("night")));
     QVERIFY(!itemsOf(c.dark).contains(QStringLiteral("night")));
-    QVERIFY(!QFile::exists(ContentTheme::userThemePath(QStringLiteral("night"))));
+    QVERIFY(
+        !QFile::exists(ContentTheme::userThemePath(QStringLiteral("night"))));
     // The picker lands on a real theme, with no delete button.
     QVERIFY(ContentTheme::isBundled(c.theme->currentData().toString()));
     QVERIFY(!del->isVisible());
@@ -507,7 +519,8 @@ private slots:
     QVERIFY(ContentTheme::importThemeFile(
         themeFile(QStringLiteral("night.json"), themeJson("Night", "dark")),
         nullptr, nullptr));
-    QSettings().setValue(QStringLiteral("theme/content"), QStringLiteral("night"));
+    QSettings().setValue(QStringLiteral("theme/content"),
+                         QStringLiteral("night"));
     ContentTheme::active().reload();
     QCOMPARE(ContentTheme::active().name(), QStringLiteral("Night"));
     reopen();
@@ -518,10 +531,11 @@ private slots:
     toolButton(dialog(), QStringLiteral("Delete"), c.theme)->click();
     c.cancel->click();  // the delete already happened; Cancel can't undo it
 
-    QEXPECT_FAIL("", "KNOWN BUG: deleting the theme in use and then pressing "
-                     "Cancel leaves the setting pointing at the deleted "
-                     "theme (it falls back to Blackboard with a warning on "
-                     "every launch)",
+    QEXPECT_FAIL("",
+                 "KNOWN BUG: deleting the theme in use and then pressing "
+                 "Cancel leaves the setting pointing at the deleted "
+                 "theme (it falls back to Blackboard with a warning on "
+                 "every launch)",
                  Continue);
     QVERIFY2(ContentTheme::availableThemes().contains(
                  QSettings().value(QStringLiteral("theme/content")).toString()),
@@ -531,19 +545,22 @@ private slots:
   // "Reload" re-applies one theme from disk without committing anything
   // else the user has half-edited in the dialog.
   void reloadingAThemeAppliesItWithoutSavingOtherEdits() {
-    const QString src =
-        themeFile(QStringLiteral("live.json"), themeJson("Live", "dark", "#101010"));
+    const QString src = themeFile(QStringLiteral("live.json"),
+                                  themeJson("Live", "dark", "#101010"));
     QVERIFY(ContentTheme::importThemeFile(src, nullptr, nullptr));
-    QSettings().setValue(QStringLiteral("theme/content"), QStringLiteral("live"));
+    QSettings().setValue(QStringLiteral("theme/content"),
+                         QStringLiteral("live"));
     ContentTheme::active().reload();
     reopen();
     const Controls c(dialog());
     QSignalSpy applied(dialog(), &PreferencesDialog::preferencesApplied);
-    connect(dialog(), &PreferencesDialog::preferencesApplied, this,
-            [] { ContentTheme::active().reload(); });
+    connect(dialog(), &PreferencesDialog::preferencesApplied, this, [] {
+      ContentTheme::active().reload();
+    });
 
     // The theme author edits the installed file...
-    writeFile(ContentTheme::userThemesDir(), QStringLiteral("live.content.json"),
+    writeFile(ContentTheme::userThemesDir(),
+              QStringLiteral("live.content.json"),
               themeJson("Live", "dark", "#202020"));
     // ...while some other edits sit unsaved in the dialog.
     c.size->setValue(33);
@@ -579,16 +596,17 @@ private slots:
     m_window->show();
     QVERIFY(QTest::qWaitForWindowExposed(m_window));
     auto *area = m_window->findChild<EditorArea *>();
-    DocumentView *a = m_window->openFile(writeFile(m_dir, QStringLiteral("a.md"),
-                                                   "# A\n\ntext\n"));
+    DocumentView *a = m_window->openFile(
+        writeFile(m_dir, QStringLiteral("a.md"), "# A\n\ntext\n"));
     area->splitActive(EditorArea::Right);
-    DocumentView *b = m_window->openFile(writeFile(m_dir, QStringLiteral("b.md"),
-                                                   "# B\n\ntext\n"));
+    DocumentView *b = m_window->openFile(
+        writeFile(m_dir, QStringLiteral("b.md"), "# B\n\ntext\n"));
     QVERIFY(browserOf(a)->palette().color(QPalette::Base).lightness() < 128);
 
     QAction *prefs = nullptr;
     for(QAction *act : m_window->findChildren<QAction *>())
-      if(act->text().remove(QLatin1Char('&')) == QLatin1String("Preferences..."))
+      if(act->text().remove(QLatin1Char('&')) ==
+         QLatin1String("Preferences..."))
         prefs = act;
     QVERIFY2(prefs, "the window has no Preferences action");
 
@@ -607,13 +625,14 @@ private slots:
     QTest::qWait(50);
 
     for(DocumentView *doc : {a, b}) {
-      QVERIFY(browserOf(doc)->palette().color(QPalette::Base).lightness() > 128);
+      QVERIFY(browserOf(doc)->palette().color(QPalette::Base).lightness() >
+              128);
       QCOMPARE(browserOf(doc)->document()->defaultFont().pointSize(), 23);
       // "Show outline by default" is for documents opened from now on.
       QVERIFY(!doc->outlineVisible());
     }
-    DocumentView *fresh = m_window->openFile(
-        writeFile(m_dir, QStringLiteral("c.md"), "# C\n"));
+    DocumentView *fresh =
+        m_window->openFile(writeFile(m_dir, QStringLiteral("c.md"), "# C\n"));
     QVERIFY(fresh->outlineVisible());
     QCOMPARE(browserOf(fresh)->document()->defaultFont().pointSize(), 23);
   }
@@ -622,12 +641,13 @@ private slots:
     m_window = new MainWindow;
     m_window->show();
     QVERIFY(QTest::qWaitForWindowExposed(m_window));
-    DocumentView *a = m_window->openFile(writeFile(m_dir, QStringLiteral("a.md"),
-                                                   "# A\n\ntext\n"));
+    DocumentView *a = m_window->openFile(
+        writeFile(m_dir, QStringLiteral("a.md"), "# A\n\ntext\n"));
     const QColor page = browserOf(a)->palette().color(QPalette::Base);
     QAction *prefs = nullptr;
     for(QAction *act : m_window->findChildren<QAction *>())
-      if(act->text().remove(QLatin1Char('&')) == QLatin1String("Preferences..."))
+      if(act->text().remove(QLatin1Char('&')) ==
+         QLatin1String("Preferences..."))
         prefs = act;
     QVERIFY(prefs);
 
