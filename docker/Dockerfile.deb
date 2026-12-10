@@ -1,0 +1,32 @@
+# Build environment for mdv's .deb — an Ubuntu LTS userspace, so the package is
+# linked against Debian-family libraries rather than Fedora's.
+#
+# Why its own image: the .deb uses the system's Qt, and a binary only runs
+# against libraries at least as new as the ones it was built with. Built in the
+# Fedora image (docker/Dockerfile) it picked up Fedora's newer Qt and would not
+# start on the Ubuntu LTS. Built here, on the OLDEST release we support, it runs
+# there and on anything newer (later Ubuntu releases, Debian testing).
+#
+# Like docker/Dockerfile this is the TOOLCHAIN ONLY: the source is mounted at
+# /work at run time and the build calls the same `make deb` you'd run on a host.
+# docker/dist.sh picks this image for the deb format.
+#
+# The release is a build argument; raise it only when you mean to drop support
+# for the current one. It must ship Qt >= the floor in CMakeLists.txt.
+#
+# --platform=linux/amd64: same reasoning as docker/Dockerfile.
+ARG UBUNTU=26.04
+FROM --platform=linux/amd64 ubuntu:${UBUNTU}
+
+# Build deps (DEVELOPMENT.md's Debian/Ubuntu list) + extra-cmake-modules (the
+# KSyntaxHighlighting CMake config needs ECM) + make and git (the Makefile, and
+# the metainfo's release date from `git log`) + file/dpkg-dev for CPack's DEB
+# generator.
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      qt6-base-dev qt6-base-private-dev libmd4c-dev libmd4c-html0-dev \
+      libkf6syntaxhighlighting-dev extra-cmake-modules \
+      cmake ninja-build g++ make git ca-certificates file dpkg-dev \
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /work

@@ -188,6 +188,11 @@ soname packages, which are the wrong names for a `.deb`. Keep it in step with
 the link line if you add a library. RPM `Requires:` are auto-detected by
 `rpmbuild`.
 
+A `.deb` only runs on systems whose Qt is at least as new as the one it was
+built against, so *where* it is built matters: `make deb` on your own machine
+gives a package for that machine's generation of libraries. The release `.deb`
+is built on Ubuntu 26.04 LTS — see `make linux` below.
+
 ### Flatpak
 
 A single-file `.flatpak` is built with `flatpak-builder` against the KDE runtime
@@ -262,8 +267,9 @@ project) validates the AppDir against AppImageHub's rules.
 ### All formats in a container (`make linux`)
 
 `make linux` builds **every** format above — `.deb`, `.rpm`, `.AppImage`, and
-`.flatpak` — inside pinned Fedora containers (`docker/Dockerfile`), so a release
-is reproducible and CI is trivial: one Dockerfile, one command. The image is the
+`.flatpak` — inside pinned containers (Fedora from `docker/Dockerfile`, plus
+Ubuntu from `docker/Dockerfile.deb` for the `.deb`), so a release is
+reproducible and CI is trivial: one command. The image is the
 toolchain only; your checkout is mounted at run time and the build just calls the
 same `make` targets above, so it can't drift from the documented build.
 
@@ -274,8 +280,8 @@ make linux   # → dist/ : the .deb, .rpm(s), .AppImage and .flatpak, all at onc
 **Fedora releases.** The `.rpm` is built once per supported Fedora release —
 currently 44 and 45 — each in its own image, and carries the release in its
 name (`mdv-<version>-fc45-x86_64.rpm`) and metadata (`Release: 1.fc45`). The
-`.deb`, AppImage and Flatpak are built once, on the base release. Both lists
-are variables in `docker/dist.sh`:
+AppImage and Flatpak are built once, on the base release. Both lists are
+variables in `docker/dist.sh`:
 
 ```bash
 RPM_RELEASES="44 45" BASE_RELEASE=44 make linux   # the defaults, spelled out
@@ -284,6 +290,12 @@ RPM_RELEASES=45 docker/dist.sh rpm                # just the Fedora 45 .rpm
 
 To add a release, add its number to `RPM_RELEASES` in `docker/dist.sh`; the
 `Dockerfile` takes the release as a build argument, so nothing else changes.
+
+**The `.deb`** is built in its own Ubuntu image (`docker/Dockerfile.deb`,
+currently Ubuntu 26.04 LTS; `DEB_RELEASE` in `docker/dist.sh`). It links the
+system Qt, so it is built on the oldest release we support and runs there and
+on anything newer — later Ubuntu releases and Debian testing. Debian 13 is out
+of reach: its Qt is older than mdv's minimum.
 
 **Tooling**: Docker — nothing else; the image carries the full toolchain. Docker
 is the most widely available engine, and since Docker Desktop runs Linux

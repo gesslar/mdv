@@ -1,6 +1,7 @@
-# Reproducible Linux build environment for mdv — produces the .deb, .rpm,
-# AppImage, and Flatpak from a clean, pinned Fedora userspace, so a release
-# doesn't depend on a dev box's state. See work/appimage-flatpak-docker-cleanroom.md.
+# Reproducible Linux build environment for mdv — produces the .rpm, AppImage,
+# and Flatpak from a clean, pinned Fedora userspace, so a release doesn't depend
+# on a dev box's state. See work/appimage-flatpak-docker-cleanroom.md. (The .deb
+# has its own Ubuntu image, docker/Dockerfile.deb.)
 #
 # This image is the TOOLCHAIN ONLY. The source is mounted at /work at run time,
 # and the build just calls the same `make` targets you'd run on the host — so
