@@ -12,8 +12,8 @@
 
   It registers under a separate test identity ("gesslar.mdv.devtest", shown
   as "mdv (msix test)"), so a Store-installed mdv is left alone and the two sit
-  side by side. Everything else — the manifest, the files, the logos, the file
-  associations — is exactly what `make msix` packed.
+  side by side. Everything else (the manifest, the files, the logos, the file
+  associations) is exactly what `make msix` packed.
 
   Run it from a normal desktop session: Windows refuses app registration from
   an SSH session ("Access is denied").

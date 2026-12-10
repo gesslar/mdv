@@ -45,7 +45,7 @@ file(COPY "${ASSETS_DIR}/" DESTINATION "${_layout}/Assets")
 configure_file("${MANIFEST_IN}" "${_layout}/AppxManifest.xml" @ONLY)
 
 if(NOT EXISTS "${_layout}/bin/mdv.exe")
-    message(FATAL_ERROR "no bin/mdv.exe in ${STAGE_DIR} — was it installed?")
+    message(FATAL_ERROR "no bin/mdv.exe in ${STAGE_DIR}. Was it installed?")
 endif()
 
 # A packaged app loads DLLs only from its own package (never PATH), so the
@@ -67,8 +67,9 @@ endif()
 if(_missing)
     list(JOIN _missing ", " _missing)
     message(WARNING
-        "The staged files are not self-contained (missing: ${_missing}) — "
-        "typical of MSYS2's Qt. This package will NOT start once installed. "
+        "The staged files are not self-contained (missing: ${_missing}), "
+        "which is typical of MSYS2's Qt. This package will NOT start once "
+        "installed. "
         "Build it with an official Qt build (the release workflow does), or "
         "see DEVELOPMENT.md.")
 endif()

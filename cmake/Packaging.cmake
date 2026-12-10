@@ -134,7 +134,7 @@ if(WIN32)
         PATH_SUFFIXES Bin)
     if(NOT MAKENSIS_EXECUTABLE)
         message(WARNING
-            "makensis not found — `make windows` will fail. Install NSIS 3.x "
+            "makensis not found: `make windows` will fail. Install NSIS 3.x "
             "(choco install nsis) and ensure NSIS\\Bin is on PATH.")
     endif()
 
