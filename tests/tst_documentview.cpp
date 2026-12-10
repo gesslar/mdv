@@ -9,6 +9,7 @@
 #include <QSignalSpy>
 #include <QTextFragment>
 #include <QTextList>
+#include <QTimer>
 #include <QUrl>
 
 #include "DocumentHarness.h"
@@ -901,6 +902,53 @@ private slots:
     writeFile(dir(), QStringLiteral("doc.md"), "# third\n");
     QTRY_VERIFY_WITH_TIMEOUT(
         browserOf(view)->toPlainText().contains(QStringLiteral("third")), 1500);
+  }
+
+  // A file that is still there but can't be read (permissions changed, or
+  // another program has it locked) must not be re-read forever: a few quick
+  // retries, then wait for the next real change.
+  void anUnreadableFileIsNotRetriedForever() {
+#ifdef Q_OS_WIN
+    QSKIP("removing read permission from a file's owner needs ACLs on Windows");
+#else
+    DocumentView *view = open("# first\n");
+    const QString path = view->filePath();
+    auto *watcher = view->findChild<QFileSystemWatcher *>();
+    QVERIFY(watcher);
+    QTRY_VERIFY(watcher->files().contains(path));
+
+    // The reload debounce is the view's own 120 ms single-shot timer; it is
+    // "pending" whenever a reload (or a retry) is queued.
+    auto reloadPending = [&] {
+      for(const QTimer *t : view->findChildren<QTimer *>())
+        if(t->parent() == view && t->isSingleShot() && t->isActive() &&
+           t->interval() == 120)
+          return true;
+      return false;
+    };
+
+    QVERIFY(QFile::setPermissions(path, QFileDevice::Permissions()));
+    if(QFile(path).open(QIODevice::ReadOnly))
+      QSKIP("this user can read the file regardless of its permissions");
+    // Removing the permissions is itself a change, so a reload is attempted
+    // and fails. Poll the timer for long enough that an endless 120 ms retry
+    // would be caught: it has to go quiet and STAY quiet.
+    QTRY_VERIFY_WITH_TIMEOUT(reloadPending(), 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(!reloadPending(), 3000);
+    for(int i = 0; i < 10; ++i) {
+      QTest::qWait(60);
+      QVERIFY2(!reloadPending(), "still retrying an unreadable file");
+    }
+    QVERIFY(browserOf(view)->toPlainText().contains(QStringLiteral("first")));
+
+    // Readable again and changed: the document catches up.
+    QVERIFY(QFile::setPermissions(path, QFileDevice::ReadOwner |
+                                            QFileDevice::WriteOwner));
+    writeFile(dir(), QStringLiteral("doc.md"), "# readable again\n");
+    QTRY_VERIFY_WITH_TIMEOUT(browserOf(view)->toPlainText().contains(
+                                 QStringLiteral("readable again")),
+                             3000);
+#endif
   }
 
   void watchingCanBeSwitchedOffAndBackOn() {

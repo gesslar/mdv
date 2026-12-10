@@ -718,15 +718,14 @@ void DocumentView::armWatch() {
   if(!watched.isEmpty()) m_watcher->removePaths(watched);
   if(!m_watching || m_filePath.isEmpty()) return;
 
-  if(QFileInfo::exists(m_filePath)) {
-    m_watcher->addPath(m_filePath);
-    return;
-  }
-  // The file is gone right now — deleted, or between the "delete" and the
-  // "write a fresh one" of an editor that saves that way. A file that doesn't
-  // exist can't be watched, so watch its folder instead; onDirectoryChanged
-  // switches back to the file the moment it reappears. Without this the watch
-  // was simply dropped and the document never updated again.
+  if(QFileInfo::exists(m_filePath) && m_watcher->addPath(m_filePath)) return;
+
+  // The file can't be watched right now. Either it is gone — deleted, or
+  // between the "delete" and the "write a fresh one" of an editor that saves
+  // that way — or it is there but unreadable (the system refuses to watch a
+  // file we may not read). Watch its folder instead; onDirectoryChanged
+  // switches back to the file as soon as that works again. Without this the
+  // watch was simply dropped and the document never updated again.
   const QString dir = QFileInfo(m_filePath).absolutePath();
   if(QFileInfo::exists(dir)) m_watcher->addPath(dir);
 }
@@ -734,16 +733,18 @@ void DocumentView::armWatch() {
 void DocumentView::onFileChanged(const QString &) {
   if(!m_watching) return;
   // Coalesce the burst of events a save produces; reload once it settles.
+  m_reloadRetriesLeft = kReloadRetries;  // a real change: fresh retry budget
   m_reloadTimer->start(120);
 }
 
 void DocumentView::onDirectoryChanged(const QString &) {
-  // Only armed while the watched file is missing (see armWatch). Anything in
-  // the folder changing fires this; act only once OUR file is back.
+  // Only armed while the file itself can't be watched (see armWatch).
+  // Anything in the folder changing fires this; act only if OUR file exists.
   if(!m_watching || m_filePath.isEmpty()) return;
   if(!QFileInfo::exists(m_filePath)) return;
-  armWatch();                 // back to watching the file itself
-  m_reloadTimer->start(120);  // and pick up its new content
+  armWatch();                            // back to watching the file itself
+  m_reloadRetriesLeft = kReloadRetries;  // a real change: fresh retry budget
+  m_reloadTimer->start(120);             // and pick up its new content
 }
 
 void DocumentView::reloadFromDisk() {
@@ -760,10 +761,21 @@ void DocumentView::reloadFromDisk() {
     // us back either way. If the file is already there again (it reappeared
     // between the failed open and the re-arm), no further event is coming for
     // it: retry on the timer instead of waiting for one.
+    //
+    // Only a few times, though. A file that exists but stays unreadable (a
+    // permissions change, another program holding it locked) would otherwise
+    // be re-read every 120 ms for as long as the tab is open. Once the budget
+    // is spent we stop and wait: armWatch has the file (or, if it can't be
+    // watched, its folder) under watch, so the next change starts over with a
+    // fresh budget.
     armWatch();
-    if(QFileInfo::exists(m_filePath)) m_reloadTimer->start(120);
+    if(QFileInfo::exists(m_filePath) && m_reloadRetriesLeft > 0) {
+      --m_reloadRetriesLeft;
+      m_reloadTimer->start(120);
+    }
     return;
   }
+  m_reloadRetriesLeft = kReloadRetries;
   QTextStream in(&file);
   in.setEncoding(QStringConverter::Utf8);
   const mdv::RenderResult rendered = mdv::renderMarkdown(in.readAll());

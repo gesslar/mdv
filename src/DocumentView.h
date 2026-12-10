@@ -171,6 +171,11 @@ private:
   // the burst of events editors emit before we re-render in place.
   QFileSystemWatcher *m_watcher = nullptr;
   QTimer *m_reloadTimer = nullptr;
+  // Quick retries left for a reload that found the file there but unreadable.
+  // Refilled by every real change event and by a successful reload; when it
+  // runs out we stop polling and wait for the next change event instead.
+  static constexpr int kReloadRetries = 5;
+  int m_reloadRetriesLeft = kReloadRetries;
 
   // Pending scroll anchor state used by scrollToAnchor() to defer until
   // QTextDocument has laid out enough to know each block's geometry.
