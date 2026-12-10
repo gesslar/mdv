@@ -168,8 +168,12 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   m_findBar = new FindBar(m_browser);
   m_browser->installEventFilter(this);
   connect(m_findBar, &FindBar::queryChanged, this, &DocumentView::runFind);
-  connect(m_findBar, &FindBar::findNext, this, [this] { stepMatch(+1); });
-  connect(m_findBar, &FindBar::findPrevious, this, [this] { stepMatch(-1); });
+  connect(m_findBar, &FindBar::findNext, this, [this] {
+    stepMatch(+1);
+  });
+  connect(m_findBar, &FindBar::findPrevious, this, [this] {
+    stepMatch(-1);
+  });
   connect(m_findBar, &FindBar::closed, this, &DocumentView::clearFind);
 
   // Copy button for code blocks: a child of the viewport, so it sits in
@@ -219,9 +223,15 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
     connect(a, &QAction::triggered, this, handler);
     addAction(a);
   };
-  addFindShortcut(QKeySequence::Find, [this] { showFindBar(); });
-  addFindShortcut(QKeySequence::FindNext, [this] { stepMatch(+1); });
-  addFindShortcut(QKeySequence::FindPrevious, [this] { stepMatch(-1); });
+  addFindShortcut(QKeySequence::Find, [this] {
+    showFindBar();
+  });
+  addFindShortcut(QKeySequence::FindNext, [this] {
+    stepMatch(+1);
+  });
+  addFindShortcut(QKeySequence::FindPrevious, [this] {
+    stepMatch(-1);
+  });
 }
 
 bool DocumentView::loadFile(const QString &path) {
@@ -242,7 +252,8 @@ bool DocumentView::loadFile(const QString &path) {
   // feed HTML via setHtml() (not setSource), so there's no document source to
   // resolve against — without this, relative image srcs would never load.
   // Absolute paths and file:// URLs are handled by Qt directly. Set before
-  // setHtml() so the resources are findable during the layout pass it kicks off.
+  // setHtml() so the resources are findable during the layout pass it kicks
+  // off.
   const QFileInfo info(path);
   m_browser->setSearchPaths({info.absolutePath()});
 
@@ -340,8 +351,8 @@ void DocumentView::applyHeadingSizes() {
   // Descending scale, indexed by heading level 1..6. Without this, Qt's HTML
   // importer sizes headings via a FontSizeAdjustment that both overrides any
   // explicit size and renders h5 smaller than h6.
-  static constexpr std::array<qreal, 7> kScale = {0.0,  2.2,  1.7, 1.35,
-                                                  1.1,  0.95, 0.85};
+  static constexpr std::array<qreal, 7> kScale = {0.0, 2.2,  1.7, 1.35,
+                                                  1.1, 0.95, 0.85};
 
   QTextCursor cur(doc);
   cur.beginEditBlock();
@@ -877,7 +888,8 @@ void DocumentView::runFind() {
     }
   }
   applyFindHighlights();
-  m_findBar->setMatchInfo(m_currentMatch + 1, static_cast<int>(m_matches.size()));
+  m_findBar->setMatchInfo(m_currentMatch + 1,
+                          static_cast<int>(m_matches.size()));
   revealMatch(m_currentMatch);
 }
 

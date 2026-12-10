@@ -224,8 +224,8 @@ void ContentTheme::reload() {
   // scheme (Unknown counts as dark). Otherwise it's the single manual pick.
   QString name;
   if(s.value(QStringLiteral("theme/followSystem"), false).toBool()) {
-    const bool light = QGuiApplication::styleHints()->colorScheme() ==
-                       Qt::ColorScheme::Light;
+    const bool light =
+        QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Light;
     name = light ? s.value(QStringLiteral("theme/light"),
                            QStringLiteral("whiteboard"))
                        .toString()
@@ -233,9 +233,9 @@ void ContentTheme::reload() {
                            QStringLiteral("blackboard"))
                        .toString();
   } else {
-    name = s.value(QStringLiteral("theme/content"),
-                   QStringLiteral("blackboard"))
-               .toString();
+    name =
+        s.value(QStringLiteral("theme/content"), QStringLiteral("blackboard"))
+            .toString();
   }
 
   // Bundled ids resolve from the qrc; everything else is a user import on
@@ -335,11 +335,12 @@ bool ContentTheme::importThemeFile(const QString &srcPath, QString *outId,
     return fail(QCoreApplication::translate(
         "ContentTheme", "Could not derive a theme name from the file."));
   if(isBundled(id))
-    return fail(QCoreApplication::translate(
-        "ContentTheme",
-        "A bundled theme already uses the name \"%1\". Rename the file and "
-        "try again.")
-                    .arg(id));
+    return fail(
+        QCoreApplication::translate(
+            "ContentTheme",
+            "A bundled theme already uses the name \"%1\". Rename the file and "
+            "try again.")
+            .arg(id));
 
   QDir dir(userThemesDir());
   if(!dir.exists() && !dir.mkpath(QStringLiteral(".")))

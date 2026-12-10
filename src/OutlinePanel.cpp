@@ -222,7 +222,7 @@ QTreeWidget#outlineTree::item { padding: 3px 2px; border: none; }
 QTreeWidget#outlineTree::item:hover { background: %4; }
 QTreeWidget#outlineTree::item:selected { background: %5; color: %2; }
 )")
-                          .arg(bg, fg, muted, hover, sel);
+                            .arg(bg, fg, muted, hover, sel);
   // Re-applying an identical sheet re-polishes and re-emits PaletteChange,
   // which lands back in changeEvent() — skip the no-op to break that loop.
   if(sheet != styleSheet()) setStyleSheet(sheet);
@@ -265,8 +265,7 @@ bool OutlinePanel::eventFilter(QObject *obj, QEvent *e) {
       const int available = textRect.width() - 2 * textMargin;
       if(opt.fontMetrics.horizontalAdvance(text) > available)
         QToolTip::showText(help->globalPos(), text, m_tree, cell);
-      else
-        QToolTip::hideText();
+      else QToolTip::hideText();
     } else {
       QToolTip::hideText();
     }

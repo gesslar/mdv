@@ -54,9 +54,9 @@ QHBoxLayout *PreferencesDialog::makeThemeRow(QComboBox *combo,
                                              QToolButton *&refresh,
                                              QToolButton *&del) {
   QWidget *parent = combo->parentWidget();
-  refresh = makeCodiconButton(Codicon::Refresh, tr("Reload"),
-                              tr("Reload this theme from disk and re-apply it."),
-                              parent);
+  refresh = makeCodiconButton(
+      Codicon::Refresh, tr("Reload"),
+      tr("Reload this theme from disk and re-apply it."), parent);
   del = makeCodiconButton(Codicon::Trash, tr("Delete"),
                           tr("Delete this imported theme."), parent);
   // Keep the buttons' footprint even while hidden so every combo stays the
@@ -158,10 +158,12 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
   connect(m_darkRefresh, &QToolButton::clicked, this, [this] {
     refreshThemeFromCombo(m_darkCombo, QStringLiteral("theme/dark"));
   });
-  connect(m_lightDelete, &QToolButton::clicked, this,
-          [this] { deleteThemeFromCombo(m_lightCombo); });
-  connect(m_darkDelete, &QToolButton::clicked, this,
-          [this] { deleteThemeFromCombo(m_darkCombo); });
+  connect(m_lightDelete, &QToolButton::clicked, this, [this] {
+    deleteThemeFromCombo(m_lightCombo);
+  });
+  connect(m_darkDelete, &QToolButton::clicked, this, [this] {
+    deleteThemeFromCombo(m_darkCombo);
+  });
 
   // === Fonts ===
   auto *fontsGroup = new QGroupBox(tr("Fonts"), this);
@@ -415,7 +417,8 @@ void PreferencesDialog::refreshThemeFromCombo(QComboBox *combo,
 void PreferencesDialog::onOpenThemesFolder() {
   const QString dir = ContentTheme::userThemesDir();
   // Create on first use so there's a destination to land in. If that fails
-  // (AppDataLocation unwritable), warn rather than open a path that isn't there.
+  // (AppDataLocation unwritable), warn rather than open a path that isn't
+  // there.
   if(!QDir().mkpath(dir)) {
     QMessageBox::warning(this, tr("Open Themes Folder"),
                          tr("Couldn't create the themes folder:\n%1").arg(dir));

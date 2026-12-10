@@ -91,8 +91,7 @@ FindBar::FindBar(QWidget *parent) : QFrame(parent) {
                          tr("Previous Match (Shift+Enter)"), this);
   m_next = codiconButton(Codicon::ArrowDown, tr("Next"),
                          tr("Next Match (Enter)"), this);
-  m_close =
-      codiconButton(Codicon::Close, tr("X"), tr("Close (Esc)"), this);
+  m_close = codiconButton(Codicon::Close, tr("X"), tr("Close (Esc)"), this);
   row->addWidget(m_prev);
   row->addWidget(m_next);
   row->addWidget(m_close);
@@ -233,19 +232,19 @@ bool FindBar::eventFilter(QObject *watched, QEvent *event) {
   if(watched == m_input && event->type() == QEvent::KeyPress) {
     auto *ke = static_cast<QKeyEvent *>(event);
     switch(ke->key()) {
-      case Qt::Key_Escape:
-        deactivate();
-        return true;
-      case Qt::Key_Return:
-      case Qt::Key_Enter:
-        if(ke->modifiers() & Qt::ShiftModifier) {
-          emit findPrevious();
-        } else {
-          emit findNext();
-        }
-        return true;
-      default:
-        break;
+    case Qt::Key_Escape:
+      deactivate();
+      return true;
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+      if(ke->modifiers() & Qt::ShiftModifier) {
+        emit findPrevious();
+      } else {
+        emit findNext();
+      }
+      return true;
+    default:
+      break;
     }
   }
   return QFrame::eventFilter(watched, event);
