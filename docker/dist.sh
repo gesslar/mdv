@@ -50,9 +50,22 @@ case "$FORMAT" in
   all|deb|rpm|appimage|flatpak) ;;
   *) echo "unknown format: $FORMAT (expected: all | deb | rpm | appimage | flatpak)" >&2; exit 2 ;;
 esac
-for r in $RPM_RELEASES $BASE_RELEASE; do
+# Split the list ONCE, on any whitespace (spaces, tabs, newlines), and use the
+# resulting array everywhere — so however the list was written, validation,
+# the build loop and the membership check below all see the same entries.
+read -r -d '' -a RPM_RELEASE_LIST <<< "$RPM_RELEASES" || true
+for r in "${RPM_RELEASE_LIST[@]}" "$BASE_RELEASE"; do
   [[ "$r" =~ ^[0-9]+$ ]] || { echo "not a Fedora release number: $r" >&2; exit 2; }
 done
+
+# Is this Fedora release one we build an .rpm for?
+wants_rpm() {
+  local release="$1" r
+  for r in "${RPM_RELEASE_LIST[@]}"; do
+    [[ "$r" == "$release" ]] && return 0
+  done
+  return 1
+}
 
 # What to build on a given Fedora release: the non-rpm formats only on
 # BASE_RELEASE, the rpm on every release in RPM_RELEASES. Prints the formats,
@@ -65,8 +78,7 @@ formats_for() {
       deb|appimage|flatpak) out="$FORMAT" ;;
     esac
   fi
-  if [[ "$FORMAT" == all || "$FORMAT" == rpm ]] \
-     && [[ " $RPM_RELEASES " == *" $release "* ]]; then
+  if [[ "$FORMAT" == all || "$FORMAT" == rpm ]] && wants_rpm "$release"; then
     out="$out rpm"
   fi
   echo "$out"
@@ -114,7 +126,7 @@ build_on() {
 }
 
 built=0
-for release in $(printf '%s\n' $BASE_RELEASE $RPM_RELEASES | sort -un); do
+for release in $(printf '%s\n' "$BASE_RELEASE" "${RPM_RELEASE_LIST[@]}" | sort -un); do
   formats="$(formats_for "$release")"
   [[ -n "${formats// /}" ]] || continue
   build_on "$release" "$formats"
