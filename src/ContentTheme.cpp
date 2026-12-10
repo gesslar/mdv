@@ -217,42 +217,64 @@ QString ContentTheme::qss() const {
   return out;
 }
 
+QStringList ContentTheme::themeSettingKeys() {
+  return {QStringLiteral("theme/content"), QStringLiteral("theme/light"),
+          QStringLiteral("theme/dark")};
+}
+
+QString ContentTheme::defaultThemeFor(const QString &settingsKey) {
+  return settingsKey == QLatin1String("theme/light")
+             ? QStringLiteral("whiteboard")
+             : QStringLiteral("blackboard");
+}
+
+bool ContentTheme::forgetMissingThemes() {
+  QSettings s;
+  bool changed = false;
+  for(const QString &key : themeSettingKeys()) {
+    const QString id = s.value(key).toString();
+    if(id.isEmpty() || isBundled(id) || QFile::exists(userThemePath(id)))
+      continue;
+    qWarning("ContentTheme: theme '%s' no longer exists; using '%s'",
+             qPrintable(id), qPrintable(defaultThemeFor(key)));
+    s.setValue(key, defaultThemeFor(key));
+    changed = true;
+  }
+  return changed;
+}
+
 void ContentTheme::reload() {
+  // An imported theme removed behind our back (a file manager, a sync tool)
+  // is handled like one deleted in Preferences: the setting goes back to its
+  // default, once, rather than naming a missing file on every launch.
+  forgetMissingThemes();
+
   QSettings s;
 
   // When following the system, the active theme is chosen by the OS color
   // scheme (Unknown counts as dark). Otherwise it's the single manual pick.
-  QString name;
+  QString key = QStringLiteral("theme/content");
   if(s.value(QStringLiteral("theme/followSystem"), false).toBool()) {
     const bool light =
         QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Light;
-    name = light ? s.value(QStringLiteral("theme/light"),
-                           QStringLiteral("whiteboard"))
-                       .toString()
-                 : s.value(QStringLiteral("theme/dark"),
-                           QStringLiteral("blackboard"))
-                       .toString();
-  } else {
-    name =
-        s.value(QStringLiteral("theme/content"), QStringLiteral("blackboard"))
-            .toString();
+    key = light ? QStringLiteral("theme/light") : QStringLiteral("theme/dark");
   }
+  const QString fallback = defaultThemeFor(key);
+  const QString name = s.value(key, fallback).toString();
 
   // Bundled ids resolve from the qrc; everything else is a user import on
-  // disk (e.g. a theme the user deleted out from under the setting falls
-  // through to the fallback below).
+  // disk.
   const bool ok =
       isBundled(name) ? loadBundled(name) : loadFile(userThemePath(name));
   if(ok) return;
 
+  // The file is there but won't load — typically a theme being edited that
+  // has a mistake in it. Keep the setting (the next Reload may well succeed)
+  // and render with this slot's default meanwhile, so the document is never
+  // left with an empty stylesheet (which would emit invalid CSS like
+  // `color: ;` for every @{...} placeholder).
   qWarning("ContentTheme: failed to load theme '%s'", qPrintable(name));
-
-  // Fall back to the canonical default so the document still renders
-  // with a sensible theme rather than an empty stylesheet (which would
-  // emit invalid CSS like `color: ;` for every @{...} placeholder).
-  if(name != QStringLiteral("blackboard")) {
-    loadBundled(QStringLiteral("blackboard"));
-  }
+  if(name != fallback) loadBundled(fallback);
 }
 
 // A theme's id is its file name without the ".content.json" ending — the

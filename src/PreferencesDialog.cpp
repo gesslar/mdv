@@ -432,36 +432,26 @@ void PreferencesDialog::deleteThemeFromCombo(QComboBox *combo) {
   }
   // The file is gone and Cancel can't bring it back, so anything that still
   // names it is fixed up now rather than left for OK. Each of the three theme
-  // settings falls back to its own default: the manual theme and the dark
-  // slot to Blackboard, the light slot to Whiteboard — so with "follow
-  // system" on, a deleted light theme is replaced by a light one. Only a
+  // settings falls back to its own default (ContentTheme::defaultThemeFor) —
+  // so with "follow system" on, a deleted light theme is replaced by a light
+  // one. Only a
   // setting that really stored the deleted theme is rewritten; nothing else
   // in the dialog is committed.
-  struct Slot {
-    QString key;
-    QString fallback;
-    QComboBox *combo;
-  };
-  const Slot themeSlots[] = {
-      {QStringLiteral("theme/content"), QStringLiteral("blackboard"),
-       m_themeCombo},
-      {QStringLiteral("theme/light"), QStringLiteral("whiteboard"),
-       m_lightCombo},
-      {QStringLiteral("theme/dark"), QStringLiteral("blackboard"), m_darkCombo},
-  };
+  QComboBox *const pickers[] = {m_themeCombo, m_lightCombo, m_darkCombo};
+  const QStringList keys = ContentTheme::themeSettingKeys();
   QSettings s;
   bool storedChoiceChanged = false;
   QString selection[3];
   for(int i = 0; i < 3; ++i) {
-    const Slot &slot = themeSlots[i];
-    if(s.value(slot.key).toString() == id) {
-      s.setValue(slot.key, slot.fallback);
+    const QString fallback = ContentTheme::defaultThemeFor(keys[i]);
+    if(s.value(keys[i]).toString() == id) {
+      s.setValue(keys[i], fallback);
       storedChoiceChanged = true;
     }
     // A picker that was showing the deleted theme shows that slot's default;
     // the others keep whatever they had selected.
-    const QString current = slot.combo->currentData().toString();
-    selection[i] = current == id ? slot.fallback : current;
+    const QString current = pickers[i]->currentData().toString();
+    selection[i] = current == id ? fallback : current;
   }
 
   populateThemeCombo(selection[0]);
