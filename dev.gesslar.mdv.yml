@@ -78,6 +78,8 @@ modules:
     buildsystem: cmake-ninja
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
+      # flatpak-builder has its own --ccache switch; keep CMake out of it.
+      - -DMDV_USE_CCACHE=OFF
       # QWindowKit (frameless-window scaffolding) is FetchContent'd by our
       # CMakeLists at configure time. flatpak-builder runs the build in a
       # network-isolated sandbox, so that clone fails with "Could not resolve
