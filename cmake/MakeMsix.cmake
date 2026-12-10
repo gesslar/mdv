@@ -59,6 +59,12 @@ function(_run)
 endfunction()
 
 _run("${MAKEPRI}" createconfig /cf "${WORK_DIR}/priconfig.xml" /dq en-US /o)
+# By default makepri splits the index into one resources.scale-NNN.pri per
+# display scale, which is for app bundles with separate resource packages.
+# This is a single package, so drop that section and keep one resources.pri.
+file(READ "${WORK_DIR}/priconfig.xml" _priconfig)
+string(REGEX REPLACE "<packaging>.*</packaging>" "" _priconfig "${_priconfig}")
+file(WRITE "${WORK_DIR}/priconfig.xml" "${_priconfig}")
 _run("${MAKEPRI}" new /pr "${_layout}" /cf "${WORK_DIR}/priconfig.xml"
      /mn "${_layout}/AppxManifest.xml" /of "${_layout}/resources.pri" /o)
 
