@@ -61,21 +61,27 @@ cleanup:
 # WSL2's kernel does not restrict RTM_NEWADDR the same way, which is why
 # `make linux` succeeds locally against the same pinned Fedora image.
 #
-# Cost of skipping: the bundle still ships the metainfo XML at
-# /share/metainfo/ as usual (software centers and `flatpak info` read it),
-# just without a pre-compiled AppStream index baked into the bundle. End
-# users see no functional difference — their host's appstreamcli composes
-# from the same XML at install time. Flathub does its own compose on
-# submission, so this setting is irrelevant there: flip to `true` (or
-# delete this block) before a Flathub submission.
+# Cost of skipping: compose also writes the AppStream catalog
+# (/share/app-info/xmls/<id>.xml.gz), which is where Flatpak reads the app's
+# version, summary and licence from at install time. Without it, `flatpak
+# info` and app managers show no version or description. The mdv module
+# below writes that catalog itself (scripts/flatpak-catalog.sh), naming the
+# icon by its theme name so nothing has to be rendered. Flathub does its own
+# compose on submission: before a Flathub submission flip this to `true` (or
+# delete this block) and drop that post-install step.
 appstream-compose: false
 
 modules:
-  # mdv itself, from this repo. Our install() rules already lay down the binary,
-  # the .desktop, the AppStream metainfo, and the icon under /app/share — so
-  # there's nothing extra to hand-install here.
+  # mdv itself, from this repo. Our install() rules lay down the binary, the
+  # .desktop, the AppStream metainfo, and the icon under /app/share.
   - name: mdv
     buildsystem: cmake-ninja
+    # With appstream-compose off (see above), nothing writes the AppStream
+    # catalog that Flatpak reads the app's version, summary and licence from at
+    # install time; without it app managers show "No version information".
+    # Write it ourselves from the installed metainfo.
+    post-install:
+      - sh scripts/flatpak-catalog.sh /app
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
       # QWindowKit (frameless-window scaffolding) is FetchContent'd by our

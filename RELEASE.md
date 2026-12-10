@@ -161,12 +161,18 @@ loader `appstreamcli compose` uses to thumbnail the app icon):
 WSL2's kernel does not restrict that operation the same way, which is why
 `make linux` succeeded there against the same image.
 
-**Cost of skipping compose:** none for users. The bundle still ships the
-metainfo XML at `/share/metainfo/dev.gesslar.mdv.metainfo.xml`, which software
-centres and `flatpak info` read. **Flathub runs its own compose on
-submission**, so before a Flathub submission set this back to `true` (or
-delete the line), and pin the screenshot URLs in the metainfo to a release tag
-instead of `main`.
+**Cost of skipping compose:** compose also writes the AppStream catalog
+(`/share/app-info/xmls/dev.gesslar.mdv.xml.gz`), which is where Flatpak reads an
+installed app's version, summary and licence. Without it, `flatpak info` and
+app managers such as Warehouse show "No version information found". The
+manifest therefore runs `scripts/flatpak-catalog.sh` after installing mdv,
+which writes the catalog from the installed metainfo and names the icon by its
+theme name, so no image has to be rendered.
+
+**Flathub runs its own compose on submission**, so before a Flathub submission
+set `appstream-compose` back to `true` (or delete the line), drop the
+`post-install` step, and pin the screenshot URLs in the metainfo to a release
+tag instead of `main`.
 
 ### Building the Linux packages on a Windows machine needs WSL2
 
