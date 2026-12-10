@@ -325,7 +325,7 @@ sure it's on `PATH`:
 - Fedora: `sudo dnf install clang-tools-extra`
 - Debian/Ubuntu: `sudo apt install clangd`
 - Arch: `sudo pacman -S clang`
-- macOS: `brew install llvm`, then add `/opt/homebrew/opt/llvm/bin` to `PATH`
+- macOS: `brew install llvm`, then add `$(brew --prefix llvm)/bin` to `PATH`
 - Windows: `winget install LLVM.LLVM`
 
 clangd reads the `build/compile_commands.json` that `make build` emits, so run
