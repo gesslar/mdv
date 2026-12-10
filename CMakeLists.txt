@@ -6,6 +6,23 @@ project(mdv
     LANGUAGES C CXX
 )
 
+# Compile through ccache when it is installed. Ninja only skips work inside one
+# build directory; ccache also reuses results across build/ and build-release/,
+# after `make clean` or `make distclean`, across branch switches, and for the
+# fetched dependencies (KSyntaxHighlighting, QWindowKit, md4c), which are
+# rebuilt from scratch whenever their build directory is. Set before any
+# FetchContent call so those targets pick it up too. Off with
+# -DMDV_USE_CCACHE=OFF; a launcher passed on the command line wins.
+option(MDV_USE_CCACHE "Compile through ccache when it is installed" ON)
+if(MDV_USE_CCACHE AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
+    find_program(CCACHE_PROGRAM ccache)
+    if(CCACHE_PROGRAM)
+        set(CMAKE_C_COMPILER_LAUNCHER "${CCACHE_PROGRAM}")
+        set(CMAKE_CXX_COMPILER_LAUNCHER "${CCACHE_PROGRAM}")
+        message(STATUS "Compiling through ccache: ${CCACHE_PROGRAM}")
+    endif()
+endif()
+
 # Single source of the app's identity. project() above owns the version and the
 # name (PROJECT_VERSION / PROJECT_NAME); MDV_ORG is the one extra string. These
 # feed the binary (compile defs), CPack (cmake/Packaging.cmake), and the
