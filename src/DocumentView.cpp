@@ -470,11 +470,10 @@ void DocumentView::onAnchorClicked(const QUrl &url) {
     return;
   }
 
-  // In-document anchor (#heading). Heading ids aren't generated yet (that
-  // lands with the TOC work), so this currently finds nothing and no-ops —
-  // wired here so it lights up once the ids exist.
+  // In-document anchor (#heading). Only jump if the target exists: asked for
+  // a name it can't find, QTextBrowser::scrollToAnchor scrolls to the top.
   if(url.path().isEmpty() && url.hasFragment()) {
-    m_browser->scrollToAnchor(url.fragment());
+    if(hasAnchor(url.fragment())) m_browser->scrollToAnchor(url.fragment());
     return;
   }
 
@@ -492,8 +491,23 @@ void DocumentView::onAnchorClicked(const QUrl &url) {
   emit openFileRequested(resolved);
 }
 
+bool DocumentView::hasAnchor(const QString &name) const {
+  if(name.isEmpty()) return false;
+  const QTextDocument *doc = m_browser->document();
+  for(QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
+    for(auto it = b.begin(); !it.atEnd(); ++it) {
+      const QTextCharFormat f = it.fragment().charFormat();
+      if(f.isAnchor() && f.anchorNames().contains(name)) return true;
+    }
+  }
+  return false;
+}
+
 void DocumentView::scrollToHeading(const QString &anchorId) {
-  if(anchorId.isEmpty()) return;
+  // A name that isn't in the document (a stale [link](#old-name), an outline
+  // entry from before a reload) leaves the reader where they are — without
+  // the check, QTextBrowser::scrollToAnchor throws them back to the top.
+  if(!hasAnchor(anchorId)) return;
   // Same path an in-document #anchor click takes; QTextBrowser brings the
   // named anchor to the top of the viewport.
   m_browser->scrollToAnchor(anchorId);

@@ -249,6 +249,7 @@ void EditorArea::onTabClosed(const QString &filePath) {
   m_closedStack.removeAll(filePath);  // dedupe; most-recent wins
   m_closedStack.prepend(filePath);
   while(m_closedStack.size() > kClosedStackLimit) m_closedStack.removeLast();
+  emit closedTabsChanged();
 }
 
 void EditorArea::reopenLastClosed() {
@@ -256,10 +257,12 @@ void EditorArea::reopenLastClosed() {
   while(!m_closedStack.isEmpty()) {
     const QString path = m_closedStack.takeFirst();
     if(QFile::exists(path)) {
+      emit closedTabsChanged();
       openFile(path);
       return;
     }
   }
+  emit closedTabsChanged();  // every entry was stale; the stack is empty now
 }
 
 void EditorArea::closeAllInActive() {
