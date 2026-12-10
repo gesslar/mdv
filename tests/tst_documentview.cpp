@@ -727,12 +727,6 @@ private slots:
     wheel(view, 120, Qt::ControlModifier);
     wheel(view, 120, Qt::ControlModifier);
     const qreal zoomed = doc->defaultFont().pointSizeF();
-    QEXPECT_FAIL("",
-                 "KNOWN BUG: Ctrl+wheel zooms from the widget's UI font, "
-                 "not the prose font — the first notch snaps the text to "
-                 "roughly the UI size instead of stepping from the size "
-                 "set in Preferences",
-                 Abort);
     QCOMPARE(zoomed, base + 2);
     QVERIFY(qAbs(headingPointSize(doc, 1) / zoomed - ratio) < 0.01);
 
@@ -769,10 +763,6 @@ private slots:
     QTextDocument *doc = browserOf(view)->document();
     QCOMPARE(doc->defaultFont().family(), QStringLiteral("DejaVu Serif"));
     wheel(view, 120, Qt::ControlModifier);
-    QEXPECT_FAIL("",
-                 "KNOWN BUG: Ctrl+wheel replaces the prose font with the "
-                 "UI font (same cause as the zoom-size bug)",
-                 Continue);
     QCOMPARE(doc->defaultFont().family(), QStringLiteral("DejaVu Serif"));
   }
 
@@ -901,14 +891,16 @@ private slots:
     QTest::qWait(400);  // well past the 120 ms reload debounce
     writeFile(dir(), QStringLiteral("doc.md"), "# second\n");
 
-    QEXPECT_FAIL("",
-                 "KNOWN BUG: if the file is missing at the moment the reload "
-                 "runs, the watch is dropped and never re-armed — the "
-                 "document stops updating until it is reopened",
-                 Continue);
     QTRY_VERIFY_WITH_TIMEOUT(
         browserOf(view)->toPlainText().contains(QStringLiteral("second")),
         1500);
+
+    // ...and the watch is back on the file itself, so later saves still land.
+    QTRY_VERIFY(watcher->files().contains(path));
+    QTest::qWait(150);
+    writeFile(dir(), QStringLiteral("doc.md"), "# third\n");
+    QTRY_VERIFY_WITH_TIMEOUT(
+        browserOf(view)->toPlainText().contains(QStringLiteral("third")), 1500);
   }
 
   void watchingCanBeSwitchedOffAndBackOn() {
@@ -1068,11 +1060,6 @@ private slots:
     findButtonOf(view, QStringLiteral("Use Regular"))->setChecked(true);
     findButtonOf(view, QStringLiteral("Match Case"))->setChecked(true);
     findInputOf(view)->setText(QStringLiteral("APP.E"));
-    QEXPECT_FAIL("",
-                 "KNOWN BUG: Match Case is ignored when Use Regular "
-                 "Expression is on — regex searches are always "
-                 "case-insensitive",
-                 Continue);
     QCOMPARE(findReadoutOf(view), QStringLiteral("1 of 1"));
   }
 

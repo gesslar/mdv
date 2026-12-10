@@ -157,6 +157,8 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   m_watcher = new QFileSystemWatcher(this);
   connect(m_watcher, &QFileSystemWatcher::fileChanged, this,
           &DocumentView::onFileChanged);
+  connect(m_watcher, &QFileSystemWatcher::directoryChanged, this,
+          &DocumentView::onDirectoryChanged);
   m_reloadTimer = new QTimer(this);
   m_reloadTimer->setSingleShot(true);
   connect(m_reloadTimer, &QTimer::timeout, this, &DocumentView::reloadFromDisk);
@@ -438,11 +440,20 @@ bool DocumentView::eventFilter(QObject *watched, QEvent *event) {
       const int steps = m_zoomAccum / 120;
       if(steps != 0) {
         m_zoomAccum -= steps * 120;
-        if(steps > 0) m_browser->zoomIn(steps);
-        else m_browser->zoomOut(-steps);
-        // Zoom changes the document's default font; heading fragments carry
-        // absolute sizes that don't follow it, so re-derive them.
-        applyHeadingSizes();
+        // Step the DOCUMENT's font, one point per notch. QTextEdit::zoomIn /
+        // zoomOut would step the widget's font instead and push that onto the
+        // document — replacing the prose family and size from Preferences
+        // with the UI font on the first notch.
+        QTextDocument *doc = m_browser->document();
+        QFont f = doc->defaultFont();
+        const qreal size = f.pointSizeF() + steps;
+        if(size >= 1) {
+          f.setPointSizeF(size);
+          doc->setDefaultFont(f);
+          // Heading fragments carry absolute sizes that don't follow the
+          // default font, so re-derive them.
+          applyHeadingSizes();
+        }
       }
       return true;  // consume — we own Ctrl+wheel zoom
     }
@@ -703,16 +714,36 @@ void DocumentView::armWatch() {
   // Clear the current path, then re-add if we should be watching. (removePaths
   // on an empty list is a no-op; an atomic save drops the path, so re-arming
   // after each reload re-points us at the new inode.)
-  const QStringList watched = m_watcher->files();
+  const QStringList watched = m_watcher->files() + m_watcher->directories();
   if(!watched.isEmpty()) m_watcher->removePaths(watched);
-  if(m_watching && !m_filePath.isEmpty() && QFileInfo::exists(m_filePath))
+  if(!m_watching || m_filePath.isEmpty()) return;
+
+  if(QFileInfo::exists(m_filePath)) {
     m_watcher->addPath(m_filePath);
+    return;
+  }
+  // The file is gone right now — deleted, or between the "delete" and the
+  // "write a fresh one" of an editor that saves that way. A file that doesn't
+  // exist can't be watched, so watch its folder instead; onDirectoryChanged
+  // switches back to the file the moment it reappears. Without this the watch
+  // was simply dropped and the document never updated again.
+  const QString dir = QFileInfo(m_filePath).absolutePath();
+  if(QFileInfo::exists(dir)) m_watcher->addPath(dir);
 }
 
 void DocumentView::onFileChanged(const QString &) {
   if(!m_watching) return;
   // Coalesce the burst of events a save produces; reload once it settles.
   m_reloadTimer->start(120);
+}
+
+void DocumentView::onDirectoryChanged(const QString &) {
+  // Only armed while the watched file is missing (see armWatch). Anything in
+  // the folder changing fires this; act only once OUR file is back.
+  if(!m_watching || m_filePath.isEmpty()) return;
+  if(!QFileInfo::exists(m_filePath)) return;
+  armWatch();                 // back to watching the file itself
+  m_reloadTimer->start(120);  // and pick up its new content
 }
 
 void DocumentView::reloadFromDisk() {
@@ -723,9 +754,14 @@ void DocumentView::reloadFromDisk() {
 
   QFile file(m_filePath);
   if(!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-    // Mid-save the file can be briefly unreadable (atomic rename in flight) —
-    // bail quietly and re-arm; another change event will bring us back.
+    // Mid-save the file can be briefly unreadable (atomic rename in flight)
+    // or missing altogether — bail quietly and re-arm. armWatch watches the
+    // file if it exists and its folder if it doesn't, so a later change brings
+    // us back either way. If the file is already there again (it reappeared
+    // between the failed open and the re-arm), no further event is coming for
+    // it: retry on the timer instead of waiting for one.
     armWatch();
+    if(QFileInfo::exists(m_filePath)) m_reloadTimer->start(120);
     return;
   }
   QTextStream in(&file);
@@ -834,8 +870,12 @@ void DocumentView::runFind() {
   const bool useRe = m_findBar->useRegex();
 
   // Plain-text path uses QTextDocument's find flags; regex path drives a
-  // QRegularExpression (case + whole-word folded into pattern/options).
+  // QRegularExpression (whole-word folded into the pattern). Case is a find
+  // FLAG on both paths: QTextDocument::find(QRegularExpression) takes case
+  // sensitivity from the flags and overrides the pattern's own option, so
+  // setting it only on the pattern left every regex search case-insensitive.
   QTextDocument::FindFlags flags;
+  if(cs) flags |= QTextDocument::FindCaseSensitively;
   QRegularExpression re;
   if(useRe) {
     QString pattern = ww ? QStringLiteral("\\b(?:%1)\\b").arg(text) : text;
@@ -848,7 +888,6 @@ void DocumentView::runFind() {
       return;
     }
   } else {
-    if(cs) flags |= QTextDocument::FindCaseSensitively;
     if(ww) flags |= QTextDocument::FindWholeWords;
   }
 

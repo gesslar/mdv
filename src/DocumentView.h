@@ -135,6 +135,7 @@ private slots:
   void onAnchorClicked(const QUrl &url);
   // The watched file changed on disk — debounced before reloadFromDisk().
   void onFileChanged(const QString &path);
+  void onDirectoryChanged(const QString &path);
   // Vertical scroll moved — recompute the current section and emit
   // currentHeadingChanged() only when it actually changes.
   void onScrolled();
