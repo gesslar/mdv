@@ -138,7 +138,7 @@ TitleBar QToolButton#sysClose:hover { background: #c42b1c; color: white; }
 TitleBar QToolButton#sysClose:pressed { background: #b4271a; color: white; }
 TitleBar QToolButton::menu-indicator { image: none; }
 )")
-                          .arg(bg, fg, hover, press);
+                            .arg(bg, fg, hover, press);
   // Re-applying an identical sheet re-polishes and re-emits PaletteChange,
   // which lands back in changeEvent() — skip the no-op to break that loop.
   if(sheet != styleSheet()) setStyleSheet(sheet);
