@@ -173,6 +173,11 @@ void EditorArea::onGroupEmpty() {
     return;
   }
 
+  // Only a collapse of the ACTIVE group needs a new active group. If the
+  // user is working in a different group that is still open, that one stays
+  // active — closing some other group's last tab must not move it.
+  const bool wasActive = (group == m_active);
+
   group->setParent(nullptr);
   group->deleteLater();
 
@@ -184,11 +189,14 @@ void EditorArea::onGroupEmpty() {
     parentSplit->deleteLater();
   }
 
-  // Promote some surviving group to active so File→Open has a target.
-  const auto remaining = allGroups();
-  if(!remaining.isEmpty()) {
-    setActive(remaining.first());
-    remaining.first()->setFocus();
+  // The active group is gone: promote a surviving group so File→Open has a
+  // target (and m_active never dangles).
+  if(wasActive) {
+    const auto remaining = allGroups();
+    if(!remaining.isEmpty()) {
+      setActive(remaining.first());
+      remaining.first()->setFocus();
+    }
   }
 }
 

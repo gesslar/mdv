@@ -754,12 +754,6 @@ private slots:
     tabButton(second, 0)->click();
     settle();
     QCOMPARE(groups().size(), 2);
-    QEXPECT_FAIL("",
-                 "KNOWN BUG: when a group empties and collapses, an "
-                 "arbitrary surviving group becomes active — even if you "
-                 "were working in a different group that is still open "
-                 "(so the next file you open lands in the wrong group)",
-                 Abort);
     QCOMPARE(area()->activeGroup(), first);
     QCOMPARE(area()->currentDocument(), a);
   }
@@ -1032,11 +1026,6 @@ private slots:
 
     QSignalSpy requests(area(), &EditorArea::openFileRequested);
     QVERIFY(clickText(a, QStringLiteral("target")));
-    QEXPECT_FAIL("",
-                 "KNOWN BUG: a tab dragged to another group stays wired "
-                 "to its old group too, so one link click is relayed "
-                 "once per group the tab has been in",
-                 Continue);
     QCOMPARE(requests.count(), 1);
   }
 
