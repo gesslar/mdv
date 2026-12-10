@@ -134,16 +134,11 @@ jobs:
       - name: Build NSIS installer
         run: make windows
 
-      # The files just staged for the installer must run on their own: on a
-      # user's machine there is no Qt or MinGW on PATH to fall back on, and a
-      # Store package never looks at PATH at all. Start the staged app with
-      # PATH cut down to Windows itself, so a DLL that was linked but not
-      # staged fails the release here instead of on someone's desktop.
-      - name: Check the staged app starts on its own
-        shell: cmd
-        run: |
-          set "PATH=%SystemRoot%\System32;%SystemRoot%"
-          build-release\_nsi_stage\bin\mdv.exe --version
+      # The files just staged for the installer (the Store package uses the
+      # same ones) must run on their own: a DLL that is linked but not staged
+      # builds and packages cleanly, then fails on launch. See the script.
+      - name: Check the staged app is self-contained
+        run: scripts/check-windows-stage.sh build-release/_nsi_stage
 
       - name: Upload Windows installer
         uses: actions/upload-artifact@v7
