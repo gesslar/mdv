@@ -8,6 +8,7 @@
 
 #include <QRegularExpression>
 #include <QSet>
+#include <QTextDocument>
 
 #include "Markdown.h"
 #include "TestSupport.h"
@@ -298,8 +299,14 @@ private slots:
   void apostrophesInHighlightedCodeAreNotLeftEscaped() {
     const RenderResult r =
         renderMarkdown(QStringLiteral("```sh\necho 'it works'\n```\n"));
+    // What the reader sees: the HTML laid out the way the document view does
+    // it, read back as text. The code has to be there, apostrophes and all —
+    // not merely free of escape sequences, which an empty render also is.
+    QTextDocument shown;
+    shown.setHtml(r.html);
+    QVERIFY2(shown.toPlainText().contains(QStringLiteral("echo 'it works'")),
+             qPrintable(r.html));
     QVERIFY2(!r.html.contains(QStringLiteral("&amp;#")), qPrintable(r.html));
-    QVERIFY2(!r.html.contains(QStringLiteral("x27")), qPrintable(r.html));
   }
 
   // Tabs are content: a Makefile recipe pasted with spaces doesn't run.
