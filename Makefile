@@ -9,12 +9,11 @@
 # A build dir can't switch generators in place; if you ever see a CMake
 # "generator mismatch" error, run `make distclean` once and rebuild.
 #
-# Off the system-package path (Windows/macOS), the Qt installer doesn't carry
-# KSyntaxHighlighting — install it via KDE Craft / MacPorts and tell the build
-# where it lives by passing the prefix:
+# KSyntaxHighlighting comes from the system package manager on Linux and is
+# fetched and built by CMake on Windows. If yours lives somewhere else, tell
+# the build where by passing its prefix:
 #
-#     make PREFIX_PATH=C:/CraftRoot build      # Windows (Craft)
-#     make PREFIX_PATH=/opt/local build        # macOS (MacPorts)
+#     make PREFIX_PATH=/opt/kf6 build
 #
 # See DEVELOPMENT.md for the per-platform install steps.
 
@@ -23,9 +22,10 @@ RELEASE_DIR := build-release
 DIST_DIR    := dist
 PREFIX      ?= $(HOME)/.local
 
-# Optional dependency prefix (Craft/MacPorts root). When set, it's handed to
-# CMake as CMAKE_PREFIX_PATH so find_package() can locate KSyntaxHighlighting.
-# Empty on Linux, where the system package manager already put it on the path.
+# Optional dependency prefix. When set, it's handed to CMake as
+# CMAKE_PREFIX_PATH so find_package() can locate KSyntaxHighlighting. Empty by
+# default: the system package manager (Linux) or CMake itself (Windows)
+# already provides it.
 PREFIX_PATH ?=
 PREFIX_FLAG := $(if $(PREFIX_PATH),-DCMAKE_PREFIX_PATH=$(PREFIX_PATH),)
 
@@ -36,9 +36,6 @@ PREFIX_FLAG := $(if $(PREFIX_PATH),-DCMAKE_PREFIX_PATH=$(PREFIX_PATH),)
 ifeq ($(OS),Windows_NT)
 EXE := .exe
 DIST_INCLUDE := Makefile.dist.windows
-else ifeq ($(shell uname -s),Darwin)
-EXE :=
-DIST_INCLUDE := Makefile.dist.macos
 else
 EXE :=
 DIST_INCLUDE := Makefile.dist.linux
@@ -84,7 +81,7 @@ RELEASE_CMAKE_EXTRA ?=
 #
 # The gate uses Make's built-in $(wildcard …) — evaluated at Makefile parse
 # time, no shell involved — so it works identically whether make's shell is sh
-# (Linux/macOS, or PowerShell+sh-on-PATH on Windows) or cmd.exe (Windows
+# (Linux, or PowerShell+sh-on-PATH on Windows) or cmd.exe (Windows
 # default). An earlier `test -f … ||` version silently failed open on cmd,
 # since cmd has no `test` builtin and treated its absence as "false" — running
 # the configure every time, which was the whole problem we set out to fix.
@@ -124,7 +121,7 @@ test: build
 #      Exec=mdv is fine.)
 #   2. Refresh the desktop/menu caches so the entry appears and launches without
 #      a relog. Guarded with `-`/command -v so they no-op off-KDE or where the
-#      tools are missing (and on macOS, where no .desktop is installed at all).
+#      tools are missing.
 install: release
 	cmake --install $(RELEASE_DIR) --prefix $(PREFIX)
 	-test -f "$(PREFIX)/share/applications/dev.gesslar.mdv.desktop" && sed -i 's|^Exec=mdv |Exec=$(PREFIX)/bin/mdv |' "$(PREFIX)/share/applications/dev.gesslar.mdv.desktop"
@@ -180,7 +177,7 @@ clazy: build
 
 lint: format-check tidy clazy
 
-# Packaging targets (deb/rpm/dist, etc.) live in a per-OS include. The leading
-# dash means a missing file is silently skipped, so the not-yet-written
-# Makefile.dist.windows / .macos don't break `make` on those platforms.
+# Packaging targets (deb/rpm/dist, etc.) live in a per-OS include:
+# Makefile.dist.linux or Makefile.dist.windows. The leading dash means a
+# missing file is silently skipped rather than breaking `make`.
 -include $(DIST_INCLUDE)

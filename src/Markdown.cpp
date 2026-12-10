@@ -205,6 +205,19 @@ QString injectHeadingIds(const QString &html, QList<Heading> &headings) {
 // a done item looked exactly like a pending one. Qt does have checkable list
 // markers, spelled <li class="checked"> / <li class="unchecked">: rewrite to
 // that and the box is drawn where the bullet would be.
+// md4c writes strikethrough (~~text~~) as <del>. Qt's rich-text importer only
+// learned that tag in 6.11; on 6.10 (the Windows and Flatpak builds, Ubuntu
+// 26.04) it is dropped and the text shows unstruck. <s> means the same and
+// every Qt 6 understands it. Code is HTML-escaped by this point, so a literal
+// "<del>" inside a code block is "&lt;del&gt;" and is left alone.
+QString strikeDeletedText(const QString &html) {
+  static const QRegularExpression open(QStringLiteral("<del(\\s[^>]*)?>"));
+  QString out = html;
+  out.replace(open, QStringLiteral("<s\\1>"));  // keep any attributes
+  out.replace(QLatin1String("</del>"), QLatin1String("</s>"));
+  return out;
+}
+
 QString markTaskListItems(const QString &html) {
   static const QRegularExpression re(QStringLiteral(
       "<li class=\"task-list-item\">\\s*<input type=\"checkbox\"[^>]*>"));
@@ -262,8 +275,8 @@ RenderResult renderMarkdown(const QString &markdown) {
   RenderResult result;
   const QString withIds =
       injectHeadingIds(QString::fromUtf8(html), result.headings);
-  result.html =
-      highlightCodeBlocks(wrapBlockquotes(markTaskListItems(withIds)));
+  result.html = highlightCodeBlocks(
+      wrapBlockquotes(markTaskListItems(strikeDeletedText(withIds))));
   return result;
 }
 

@@ -24,7 +24,7 @@
 # (older) lib lacks and the app aborts.
 #
 # --platform=linux/amd64 pins the image to x86_64 regardless of build host: a
-# no-op on x86_64, and on an arm64 host (Docker Desktop on Apple Silicon) it
+# no-op on x86_64, and on an arm64 host it
 # forces x86_64 so the pinned-x86_64 toolchain (appimagetool, artifact names)
 # can't mismatch the host. The build deterministically targets x86_64.
 ARG FEDORA=44

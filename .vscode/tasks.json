@@ -32,7 +32,7 @@
       "command": "make format",
       "options": { "cwd": "${workspaceFolder}" },
       "problemMatcher": [],
-      "detail": "clang-format -i over src/ (the formatting source of truth)"
+      "detail": "clang-format -i over src/ and tests/ (the formatting source of truth)"
     },
     {
       "label": "lint",

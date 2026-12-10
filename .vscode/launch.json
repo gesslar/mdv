@@ -2,34 +2,17 @@
   "version": "0.2.0",
   "configurations": [
     {
+      // Needs the CodeLLDB extension (vadimcn.vscode-lldb), which is published
+      // for both VS Code and VSCodium.
       "name": "Debug mdv",
-      "type": "cppdbg",
+      "type": "lldb",
       "request": "launch",
       "program": "${workspaceFolder}/build/mdv",
       "args": [],
-      "stopAtEntry": false,
       "cwd": "${workspaceFolder}",
-      "environment": [],
-      "externalConsole": false,
-      "MIMode": "gdb",
       "preLaunchTask": "build (debug)",
-      "setupCommands": [
-        {
-          "description": "Enable pretty-printing for gdb",
-          "text": "-enable-pretty-printing",
-          "ignoreFailures": true
-        }
-      ],
-      "linux": {
-        "miDebuggerPath": "/usr/bin/gdb"
-      },
-      "osx": {
-        "MIMode": "lldb",
-        "miDebuggerPath": "/usr/bin/lldb"
-      },
       "windows": {
-        "program": "${workspaceFolder}/build/mdv.exe",
-        "miDebuggerPath": "gdb.exe"
+        "program": "${workspaceFolder}/build/mdv.exe"
       }
     }
   ]

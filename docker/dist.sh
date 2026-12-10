@@ -29,7 +29,7 @@
 # container.
 #
 # Docker-flavoured on purpose: Docker is the most widely available engine, and
-# Docker Desktop runs Linux containers on Windows + macOS — so a dev on ANY OS
+# Docker Desktop runs Linux containers on Windows too, so a dev on either OS
 # can produce the Linux artifacts. A Windows dev builds the native installer
 # (`make windows`) AND all four Linux formats (`make linux`) from one box. CD
 # uses whatever engine the runner provides.

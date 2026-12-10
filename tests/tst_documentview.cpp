@@ -238,11 +238,15 @@ private slots:
   }
 
   void strikethroughIsStruckThrough() {
-    DocumentView *view = open("keep ~~gone~~ keep\n");
+    DocumentView *view =
+        open("keep ~~gone~~ keep\n\n```\n<del>code</del>\n```\n");
     QTextCursor c(browserOf(view)->document());
     c.setPosition(positionOf(view, QStringLiteral("gone")) + 2);
     QVERIFY2(c.charFormat().fontStrikeOut(),
              "~~text~~ should render with a line through it");
+    // A literal <del> in a code block is code: shown as typed, not struck.
+    QVERIFY(browserOf(view)->toPlainText().contains(
+        QStringLiteral("<del>code</del>")));
     c.setPosition(positionOf(view, QStringLiteral("keep")) + 2);
     QVERIFY(!c.charFormat().fontStrikeOut());
   }

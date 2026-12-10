@@ -1,7 +1,6 @@
 # CPack configuration — builds the OS-native installer from the very same
 # install() rules `make install` uses (binary + runtime deps + desktop bits).
 # Linux today produces .deb / .rpm; Windows produces an NSIS .exe installer.
-# macOS will follow its own (non-CPack) path (macdeployqt + zip) when it lands.
 #
 # Driven from the per-host Makefile.dist.* include:
 #     Linux:   make deb / make rpm / make dist
@@ -21,7 +20,7 @@ set(CPACK_PACKAGE_DESCRIPTION
 highlighted code blocks and themeable rendering.")
 set(CPACK_PACKAGE_VENDOR ${MDV_ORG})
 set(CPACK_PACKAGE_CONTACT "Brian M. Workman <bmw@gesslar.dev>")
-set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/gesslar/mdv.qt")
+set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/gesslar/mdv")
 set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_SOURCE_DIR}/LICENSE.txt")
 
 if(UNIX AND NOT APPLE)

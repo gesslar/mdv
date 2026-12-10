@@ -197,7 +197,16 @@ private slots:
 
   void gfmStrikethroughRenders() {
     const RenderResult r = renderMarkdown(QStringLiteral("~~gone~~"));
-    QVERIFY(r.html.contains(QStringLiteral("<del>gone</del>")));
+    QVERIFY(r.html.contains(QStringLiteral("<s>gone</s>")));
+  }
+
+  // Raw <del> written in the document keeps its attributes when the tag is
+  // renamed for Qt 6.10.
+  void rawDelKeepsItsAttributes() {
+    const RenderResult r = renderMarkdown(
+        QStringLiteral("a <del style=\"color: red\">old</del> b\n"));
+    QVERIFY2(r.html.contains(QStringLiteral("<s style=\"color: red\">old</s>")),
+             qPrintable(r.html));
   }
 
   void gfmTaskListRenders() {

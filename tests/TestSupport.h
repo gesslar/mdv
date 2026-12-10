@@ -48,6 +48,17 @@ inline void quietPlatformChatter(QtMsgType type, const QMessageLogContext &ctx,
 inline void prepareEnvironment(const char *appName) {
   if(qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
     qputenv("QT_QPA_PLATFORM", "offscreen");
+#ifdef Q_OS_WIN
+  // The official Qt builds' offscreen platform reads fonts from files and
+  // looks only in Qt's own lib/fonts, which is empty ("Qt no longer ships
+  // fonts"). With no fonts text has no width, so anything that measures or
+  // clicks on text fails. Point it at the fonts Windows installs.
+  if(qEnvironmentVariableIsEmpty("QT_QPA_FONTDIR")) {
+    QByteArray root = qgetenv("SystemRoot");
+    if(root.isEmpty()) root = "C:\\Windows";
+    qputenv("QT_QPA_FONTDIR", root + "\\Fonts");
+  }
+#endif
 
   const QString root = sandbox().path();
   qputenv("XDG_CONFIG_HOME", (root + QStringLiteral("/config")).toUtf8());

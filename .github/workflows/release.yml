@@ -28,7 +28,7 @@
 #                                the .rpm once per supported Fedora release;
 #                                the .deb on Ubuntu from docker/Dockerfile.deb)
 
-name: release
+name: Release
 
 on:
   workflow_dispatch:

@@ -1,7 +1,7 @@
 {
-  // IntelliSense resolves Qt + KSyntaxHighlighting headers from the compile DB
-  // that `make build` writes (CMAKE_EXPORT_COMPILE_COMMANDS=ON).
-  "C_Cpp.default.compileCommands": "${workspaceFolder}/build/compile_commands.json",
+  // clangd resolves Qt + KSyntaxHighlighting headers from the compile DB that
+  // `make build` writes (CMAKE_EXPORT_COMPILE_COMMANDS=ON).
+  "clangd.arguments": ["--compile-commands-dir=${workspaceFolder}/build"],
 
   // The Makefile owns build/ (CMake + Ninja). Don't let CMake Tools auto-
   // configure and race it — build / run / format / lint all go through the make
