@@ -4,6 +4,7 @@
 
 #include <QClipboard>
 #include <QDesktopServices>
+#include <QFileSystemWatcher>
 #include <QImage>
 #include <QSignalSpy>
 #include <QTextFragment>
@@ -887,22 +888,27 @@ private slots:
   void aDeleteThenRecreateIsPickedUp() {
     DocumentView *view = open("# first\n");
     const QString path = view->filePath();
-    QTest::qWait(100);
+    auto *watcher = view->findChild<QFileSystemWatcher *>();
+    QVERIFY(watcher);
+    QTRY_VERIFY(watcher->files().contains(path));
+
+    // Wait for the deletion to be *noticed* (the watch on the old file is
+    // gone), then for the debounced reload to have run against the missing
+    // file. Only then is the fresh file written, so the order of events is
+    // the same on every run.
     QVERIFY(QFile::remove(path));
-    QTest::qWait(600);  // longer than the 120 ms reload debounce
+    QTRY_VERIFY_WITH_TIMEOUT(watcher->files().isEmpty(), 3000);
+    QTest::qWait(400);  // well past the 120 ms reload debounce
     writeFile(dir(), QStringLiteral("doc.md"), "# second\n");
-    QTest::qWait(1500);
-    const bool caughtUp =
-        browserOf(view)->toPlainText().contains(QStringLiteral("second"));
-    // Whether this bites depends on when the system reports the deletion, so
-    // the expectation is only declared when the bug actually shows.
-    if(!caughtUp)
-      QEXPECT_FAIL("",
-                   "KNOWN BUG: if the file is missing at the moment the "
-                   "reload runs, the watch is dropped and never re-armed "
-                   "— the document stops updating until it is reopened",
-                   Continue);
-    QVERIFY(caughtUp);
+
+    QEXPECT_FAIL("",
+                 "KNOWN BUG: if the file is missing at the moment the reload "
+                 "runs, the watch is dropped and never re-armed — the "
+                 "document stops updating until it is reopened",
+                 Continue);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        browserOf(view)->toPlainText().contains(QStringLiteral("second")),
+        1500);
   }
 
   void watchingCanBeSwitchedOffAndBackOn() {

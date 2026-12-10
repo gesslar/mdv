@@ -363,6 +363,15 @@ private slots:
     const QString themeBefore = t.name();
 
     const Controls c(dialog());
+    // The bug below saves the font the monospace list starts on, which is the
+    // first one in it. It can only show on a machine where that font is not
+    // already the default — a fact about the installed fonts, not about the
+    // result, so the expectation further down is declared unconditionally.
+    const QString firstListedMono =
+        QFontInfo(QFont(c.mono->itemText(0))).family();
+    if(firstListedMono == monoBefore)
+      QSKIP("the first monospace font installed here is also the default, "
+            "so an unchanged OK cannot be told apart from a changed one");
     c.ok->click();
     ContentTheme::active().reload();
 
@@ -370,14 +379,13 @@ private slots:
     QCOMPARE(t.renderedColor(QStringLiteral("fonts.prose.size")), sizeBefore);
     const QString proseAfter = effective("fonts.prose");
     const QString monoAfter = effective("fonts.mono");
-    if(proseAfter != proseBefore || monoAfter != monoBefore)
-      QEXPECT_FAIL("",
-                   "KNOWN BUG: the first OK in Preferences saves whatever "
-                   "fonts the two font lists happen to start on, which "
-                   "can differ from the system defaults documents were "
-                   "using — so text changes font although nothing was "
-                   "changed",
-                   Continue);
+    QEXPECT_FAIL("",
+                 "KNOWN BUG: the first OK in Preferences saves whatever "
+                 "fonts the two font lists happen to start on, which "
+                 "can differ from the system defaults documents were "
+                 "using — so text changes font although nothing was "
+                 "changed",
+                 Continue);
     QCOMPARE(proseAfter + QStringLiteral(" / ") + monoAfter,
              proseBefore + QStringLiteral(" / ") + monoBefore);
   }

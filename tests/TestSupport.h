@@ -53,7 +53,9 @@ inline void prepareEnvironment(const char *appName) {
   qputenv("XDG_CACHE_HOME", (root + QStringLiteral("/cache")).toUtf8());
 #if !defined(Q_OS_LINUX)
   // No XDG off Linux; Qt's test mode moves the standard paths to a "qttest"
-  // location instead.
+  // location instead. That location is fixed per user, not per run — the
+  // per-process organization name below is what keeps runs apart there, and
+  // removeLeftovers() is what cleans it up.
   QStandardPaths::setTestModeEnabled(true);
 #endif
 
@@ -63,8 +65,27 @@ inline void prepareEnvironment(const char *appName) {
   QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
                      root + QStringLiteral("/settings"));
 
-  QCoreApplication::setOrganizationName(QStringLiteral("mdv-tests"));
+  // Unique per process, so two runs at once (or a run that died) can never
+  // see or delete each other's themes, whatever the platform does with paths.
+  QCoreApplication::setOrganizationName(
+      QStringLiteral("mdv-tests-%1").arg(QCoreApplication::applicationPid()));
   QCoreApplication::setApplicationName(QString::fromLatin1(appName));
+}
+
+// Off Linux the per-user locations live outside the sandbox directory, so
+// they are not removed with it. Delete this run's own folders; on Linux there
+// is nothing to do. Only ever removes a folder named after this process.
+inline void removeLeftovers() {
+#if !defined(Q_OS_LINUX)
+  const QString org = QCoreApplication::organizationName();
+  if(!org.startsWith(QStringLiteral("mdv-tests-"))) return;
+  for(const auto where :
+      {QStandardPaths::AppDataLocation, QStandardPaths::AppLocalDataLocation,
+       QStandardPaths::AppConfigLocation, QStandardPaths::CacheLocation}) {
+    QDir dir(QStandardPaths::writableLocation(where));  // .../<org>/<app>
+    if(dir.cdUp() && dir.dirName() == org) dir.removeRecursively();
+  }
+#endif
 }
 
 // Wipe persisted state between test cases: all settings, all imported themes,
@@ -191,5 +212,7 @@ inline void showSized(QWidget *w, int width = 900, int height = 600) {
     mdvtest::prepareEnvironment(#TestClass);                                   \
     QApplication app(argc, argv);                                              \
     TestClass tc;                                                              \
-    return QTest::qExec(&tc, argc, argv);                                      \
+    const int result = QTest::qExec(&tc, argc, argv);                          \
+    mdvtest::removeLeftovers();                                                \
+    return result;                                                             \
   }
