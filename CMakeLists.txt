@@ -319,11 +319,16 @@ if(WIN32)
     # start with "libKF6SyntaxHighlighting.dll was not found".
     #
     # This used to be static by accident: md4c's own project, added just
-    # before, declared BUILD_SHARED_LIBS=OFF and KSH inherited it. When md4c
+    # before, created the BUILD_SHARED_LIBS cache entry as OFF. When md4c
     # stopped being added as a subproject, KSH silently went back to shared.
-    # Say it here, where it is needed, as a plain variable so it also wins
-    # over a stale ON left in an existing build directory's cache.
-    set(BUILD_SHARED_LIBS OFF)
+    #
+    # It has to be a cache entry, and FORCEd. KDE's KDECMakeSettings does
+    # set(BUILD_SHARED_LIBS TRUE CACHE ...), which leaves an existing cache
+    # entry alone but, when there is none, creates it as TRUE and discards a
+    # plain variable of the same name. FORCE also corrects a TRUE already
+    # sitting in an existing build directory.
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL
+        "Build libraries static: nothing deploys their DLLs" FORCE)
     FetchContent_MakeAvailable(KSyntaxHighlighting)
     # KSH only adds the KF6:: namespaced alias on *install* (the exported
     # config does add_library(KF6::SyntaxHighlighting IMPORTED)). In-tree
