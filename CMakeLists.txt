@@ -283,6 +283,15 @@ if(WIN32)
     )
     # install() is still gated OFF here (set at the top of this if(WIN32)
     # branch), so KSH's install rules — like md4c's above — become no-ops.
+    # KSH 6.26's data/CMakeLists.txt still calls write_file(), which CMake 4.4+
+    # reports as deprecated ("superseded by file(WRITE)") on every configure.
+    # That is advice for KSH's maintainers — nothing here can act on it — so
+    # deprecation diagnostics are switched off for exactly that project: CMake
+    # runs the file below inside KSH's own scope, right after its project()
+    # call. A deprecation in OUR CMake still warns. See the file for why this
+    # can't simply be wrapped around the FetchContent call.
+    set(CMAKE_PROJECT_KSyntaxHighlighting_INCLUDE
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/QuietThirdPartyDeprecations.cmake")
     FetchContent_MakeAvailable(KSyntaxHighlighting)
     # KSH only adds the KF6:: namespaced alias on *install* (the exported
     # config does add_library(KF6::SyntaxHighlighting IMPORTED)). In-tree
