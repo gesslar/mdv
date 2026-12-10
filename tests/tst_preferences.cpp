@@ -547,16 +547,30 @@ private slots:
     const Controls c(dialog());
     QCOMPARE(c.theme->currentData().toString(), QStringLiteral("night"));
 
+    // Stand in for the window: it re-reads the theme and re-renders open
+    // documents whenever the dialog says something was applied — and only
+    // then. So what is checked straight after the delete is what the reader
+    // sees at that moment, before Cancel, OK or anything else.
+    QSignalSpy applied(dialog(), &PreferencesDialog::preferencesApplied);
+    const auto asTheWindowDoes =
+        connect(dialog(), &PreferencesDialog::preferencesApplied, this, [] {
+          ContentTheme::active().reload();
+        });
+
     answerNextMessageBox(QMessageBox::Yes);
     toolButton(dialog(), QStringLiteral("Delete"), c.theme)->click();
-    c.cancel->click();  // the delete already happened; Cancel can't undo it
 
-    QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
-             QStringLiteral("blackboard"));
-    ContentTheme::active().reload();
     ContentTheme blackboard;
     QVERIFY(blackboard.loadBundled(QStringLiteral("blackboard")));
+    QCOMPARE(applied.count(), 1);
     QCOMPARE(ContentTheme::active().name(), blackboard.name());
+    QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
+             QStringLiteral("blackboard"));
+
+    c.cancel->click();  // the delete already happened; Cancel can't undo it
+    disconnect(asTheWindowDoes);
+    QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
+             QStringLiteral("blackboard"));
   }
 
   // With "follow system" on, each slot falls back to a theme of its own kind:
@@ -613,8 +627,10 @@ private slots:
         QSettings().value(QStringLiteral("theme/content")).toString();
     c.theme->setCurrentIndex(c.theme->findData(QStringLiteral("night")));
 
+    QSignalSpy applied(dialog(), &PreferencesDialog::preferencesApplied);
     answerNextMessageBox(QMessageBox::Yes);
     toolButton(dialog(), QStringLiteral("Delete"), c.theme)->click();
+    QCOMPARE(applied.count(), 0);  // documents weren't using it: no re-render
     c.cancel->click();
     QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
              saved);
