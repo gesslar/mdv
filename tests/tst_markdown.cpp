@@ -197,7 +197,7 @@ private slots:
 
   void gfmStrikethroughRenders() {
     const RenderResult r = renderMarkdown(QStringLiteral("~~gone~~"));
-    QVERIFY(r.html.contains(QStringLiteral("<del>gone</del>")));
+    QVERIFY(r.html.contains(QStringLiteral("<s>gone</s>")));
   }
 
   void gfmTaskListRenders() {

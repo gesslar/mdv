@@ -1,19 +1,28 @@
 # Quality checks for mdv. Runs on every pull request and on pushes to main.
 #
-# One job today:
+# Two kinds of job, all running at the same time:
 #   format — `make format-check`: reports any file under the Makefile's
 #            LINT_SRCS that has drifted from .clang-format. It never rewrites
 #            anything; fix drift locally with `make format`.
+#   test   — `make test` on each system mdv is built for: Fedora 44, Fedora 45,
+#            Ubuntu 26.04 and Windows. They differ in Qt version (6.10 to
+#            6.11+) and in fonts and platform behaviour, and the suite has
+#            caught bugs that show on only one of them.
 #
-# clang-format's output changes between major versions, so the job runs in a
-# Fedora container whose clang-format matches the one used for development
-# (23.x on Fedora 45). When the dev machine moves to a newer Fedora, bump the
-# container tag here and re-run `make format` in the same change.
+# clang-format's output changes between major versions, so the format job runs
+# in a Fedora container whose clang-format matches the one used for
+# development (23.x on Fedora 45). When the dev machine moves to a newer
+# Fedora, bump the container tag here and re-run `make format` in the same
+# change.
 #
-# Like release.yml, this leans on the same `make` target that works locally,
-# so the check can't drift from what a developer runs.
+# The test systems mirror the release builds: keep the Linux list in step with
+# RPM_RELEASES / DEB_RELEASE in docker/dist.sh, and the Windows Qt version in
+# step with release.yml.
+#
+# Like release.yml, this leans on the same `make` targets that work locally,
+# so the checks can't drift from what a developer runs.
 
-name: quality
+name: Quality
 
 on:
   pull_request:
@@ -40,3 +49,81 @@ jobs:
 
       - name: Check formatting
         run: make format-check
+
+  # The suite is headless (Qt's offscreen platform) and sandboxes its own
+  # settings, so it needs no display. It does need real fonts: a bare container
+  # has none, and the Preferences tests pick fonts from the system's list.
+  test-linux:
+    name: Tests (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      # One system failing should not hide the result on the others.
+      fail-fast: false
+      matrix:
+        include:
+          - name: Fedora 44
+            image: fedora:44
+            family: fedora
+          - name: Fedora 45
+            image: fedora:45
+            family: fedora
+          - name: Ubuntu 26.04
+            image: ubuntu:26.04
+            family: ubuntu
+    steps:
+      # git first, so checkout clones (CMake's FetchContent needs git anyway).
+      - name: Install build dependencies (Fedora)
+        if: matrix.family == 'fedora'
+        run: >
+          dnf install -y --setopt=install_weak_deps=False
+          qt6-qtbase-devel qt6-qtbase-private-devel
+          kf6-syntax-highlighting-devel cmake ninja-build gcc-c++ make git
+          dejavu-sans-fonts dejavu-sans-mono-fonts
+
+      - name: Install build dependencies (Ubuntu)
+        if: matrix.family == 'ubuntu'
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            qt6-base-dev qt6-base-private-dev libkf6syntaxhighlighting-dev \
+            cmake ninja-build g++ make git ca-certificates fonts-dejavu-core
+
+      - uses: actions/checkout@v6
+
+      - name: Run the tests
+        run: make test
+
+  # Same Qt + MinGW setup as release.yml's windows job, so the tests run
+  # against the Qt the Windows release is built with.
+  test-windows:
+    name: Tests (Windows)
+    runs-on: windows-latest
+    # Git Bash for every step, as in release.yml: the Makefile's recipes and
+    # the PATH line below are written for sh.
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install Qt 6 + MinGW
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.10.0'
+          host: windows
+          target: desktop
+          arch: win64_mingw
+          tools: 'tools_mingw1310'
+          cache: true
+
+      - name: Add MinGW to PATH
+        run: echo "$IQTA_TOOLS/mingw1310_64/bin" >> "$GITHUB_PATH"
+
+      - name: Install make
+        run: choco install -y --no-progress make
+
+      - name: Run the tests
+        run: make test

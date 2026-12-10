@@ -11,9 +11,11 @@ The release workflow is **started by hand and gated on the version**: it only
 does anything when `VERSION` in `CMakeLists.txt` is ahead of the latest
 `v*.*.*` tag.
 
-1. On `main`, run `make test`. The release workflow does not run the tests.
+1. Check the **Quality** workflow is green on `main`. It runs `make test` on
+   Fedora 44, Fedora 45, Ubuntu 26.04 and Windows; the release workflow itself
+   does not run the tests.
 2. Bump `VERSION` in `CMakeLists.txt` and merge that to `main`.
-3. Start the workflow: Actions tab → **release** → **Run workflow** → leave
+3. Start the workflow: Actions tab → **Release** → **Run workflow** → leave
    the **"Build + diagnose only"** box **unticked** → **Run workflow**.
 4. When it finishes, check the new entry on the Releases page.
 5. Publish to the Microsoft Store (see
