@@ -111,7 +111,7 @@ run: build
 # never touches your real settings or themes. Prints one line per test file,
 # plus the details of anything that failed. `make test V=1` lists every case.
 test: build
-	ctest --test-dir $(DEV_DIR) --output-on-failure $(if $(V),--verbose,)
+	ctest --test-dir $(DEV_DIR) --output-on-failure --no-tests=error $(if $(V),--verbose,)
 
 # Install the release build to PREFIX (default ~/.local) via the install()
 # rules in CMakeLists.txt — the binary, the .desktop file, and the icon.
