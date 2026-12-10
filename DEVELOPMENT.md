@@ -68,6 +68,29 @@ Two extra prereqs that the Qt installer doesn't provide:
 - **Git for Windows** — `git` is needed at *configure* time (CMake clones extra-cmake-modules from invent.kde.org) and Git for Windows also ships a Perl at `C:\Program Files\Git\usr\bin\perl.exe`, which is what KSyntaxHighlighting needs to generate its data tables. CMakeLists auto-detects this Perl when one isn't already on `PATH`. If you'd rather use Strawberry Perl: `choco install strawberryperl`.
 - **NSIS 3.x** (`makensis.exe`) — only needed for `make windows` (building the installer). `choco install nsis`, or download from <https://nsis.sourceforge.io/> and add `NSIS\Bin` to `PATH`.
 
+#### Alternative: MSYS2
+
+If you'd rather not use the Qt installer, everything can come from
+[MSYS2](https://www.msys2.org/) instead — one compiler, one package manager:
+
+```
+pacman -S make perl git \
+  mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja \
+  mingw-w64-x86_64-qt6-base mingw-w64-x86_64-qt6-tools \
+  mingw-w64-x86_64-qt6-declarative mingw-w64-x86_64-nsis
+```
+
+- `qt6-tools` provides `lrelease`; `nsis` is only needed for `make windows`.
+- `qt6-declarative` (Qt's QML module) isn't used by mdv, but without it
+  KSyntaxHighlighting's CMake prints two "Qt6 not found" warnings on every
+  configure.
+- Build from the **MINGW64** shell, or put the two MSYS2 folders on your
+  Windows `PATH`: `C:\msys64\mingw64\bin` **first**, `C:\msys64\usr\bin`
+  last. `mingw64\bin` has to come before any `PATH` entry that is a junction
+  (nvm's `nodejs` link is a common one) — otherwise `g++` fails with an
+  "untrusted mount point" error. `usr\bin` goes last because it carries Unix
+  tools (`find`, `sort`, `link`) that would shadow the Windows ones.
+
 Neither **md4c** nor **KSyntaxHighlighting** has a Windows package, so CMake fetches and builds both in-tree on Windows (along with extra-cmake-modules, which KSH needs). Nothing extra to install for them — `cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release` and `cmake --build build-release` is enough on a clean machine that has Qt + a compiler + Git.
 
 The first configure also clones and locally installs **extra-cmake-modules** into `build-release/_ecm-prefix/` (a build-tree-only install — nothing leaks into the system). That step is cached, so reconfigures don't re-clone.
