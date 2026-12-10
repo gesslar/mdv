@@ -1,177 +1,199 @@
 # Releasing
 
-How releases get cut for mdv, plus a handful of non-obvious quirks the CD
-pipeline papers over. If you find yourself wondering "why is *that* there",
-the answer is probably in **[Lessons & quirks](#lessons--quirks)** at the
-bottom — read those before you "clean things up".
+How a release of mdv is cut, what it publishes, and the non-obvious parts of
+the pipeline. If you find yourself wondering "why is *that* there", the answer
+is probably in **[Lessons & quirks](#lessons--quirks)**. Read those before
+"cleaning things up".
 
 ## Cutting a release
 
-The release pipeline is **manually triggered but version-gated** — it only
-does anything when `CMakeLists.txt`'s `VERSION` has moved past the latest
-`v*.*.*` tag. The flow is two steps:
+The release workflow is **started by hand and gated on the version**: it only
+does anything when `VERSION` in `CMakeLists.txt` is ahead of the latest
+`v*.*.*` tag.
 
-1. Bump `VERSION` in `CMakeLists.txt` and merge to `main`.
-2. Run the `release` workflow: Actions tab → **release** → "Run workflow"
-   → leave the **"Build + diagnose only"** checkbox **unticked** → green
-   button.
+1. On `main`, run `make test`. The release workflow does not run the tests.
+2. Bump `VERSION` in `CMakeLists.txt` and merge that to `main`.
+3. Start the workflow: Actions tab → **release** → **Run workflow** → leave
+   the **"Build + diagnose only"** box **unticked** → **Run workflow**.
+4. When it finishes, check the new entry on the Releases page.
+5. Publish to the Microsoft Store (see
+   [Microsoft Store](#microsoft-store-msix) below).
 
-That's it. The workflow:
+If the version has not moved, the workflow ends green with a "nothing to
+release" notice and builds nothing.
 
-- Verifies the version bump (extracts `VERSION` from `CMakeLists.txt`,
-  compares against existing `v*.*.*` tags — if nothing's changed, the
-  workflow ends green with a notice and creates nothing).
-- Builds the Windows NSIS installer in parallel with the Linux
-  artifacts (`.deb`, one `.rpm` per supported Fedora release, `.AppImage`,
-  `.flatpak`).
-- After **all** builds succeed, creates and pushes a `v<version>` tag
-  against the exact commit it built (pinned via `github.sha`, so a push
-  to `main` mid-run can't move the tag).
-- Creates a GitHub Release attached to that tag, with all of those artifacts
-  uploaded and auto-generated release notes pulled from merged PRs since
-  the previous tag.
+## What a release publishes
 
-Tag creation only happens **after** the builds pass, so a failing build
-won't leave an orphan tag pointing at code that never shipped.
+| File | Where it ends up | Built on |
+| --- | --- | --- |
+| `mdv-<v>-win64.exe` (NSIS installer) | GitHub Release | Windows runner, official Qt + MinGW |
+| `mdv-<v>-x86_64.deb` | GitHub Release | Ubuntu container |
+| `mdv-<v>-fc44-x86_64.rpm`, `mdv-<v>-fc45-x86_64.rpm` | GitHub Release | one Fedora container per release |
+| `mdv-<v>-x86_64.AppImage` | GitHub Release | Fedora container |
+| `mdv-<v>-x86_64.flatpak` | GitHub Release | flatpak-builder, KDE runtime |
+| `mdv-<v>-x64.msix` (Store package) | the workflow run's artifacts only | Windows runner |
 
-### Dry-run
+The workflow also creates and pushes the `v<version>` tag, and writes the
+release notes from the pull requests merged since the previous tag.
 
-Tick the **"Build + diagnose only"** checkbox to skip the tag + release
-jobs. The build matrix still runs to completion (artifacts uploaded as
-workflow artifacts, downloadable from the run page), but nothing touches
-git or the Releases page. Useful for validating the pipeline after a
-workflow change without committing to a release.
+The tag is created only **after** every build passes, so a failed build never
+leaves a tag pointing at code that did not ship. It is pinned to the commit the
+run built (`github.sha`), so a push to `main` during the run can't move it.
 
-### Windows: Microsoft Store / MSIX
+## Dry run
 
-The NSIS installer published in each GitHub Release is **unsigned**. The
-signed Windows build is the **Microsoft Store** one: the Store signs the
-package on submission, so Store users don't see a SmartScreen warning. The
-GitHub Release copy is for direct downloaders who don't want the Store, and is
-intended to stay unsigned.
+Tick **"Build + diagnose only"** to run every build and skip the tag and
+release jobs. The built files are attached to the run as artifacts; nothing
+touches git or the Releases page. Use it after changing the workflow or the
+packaging.
 
-The `windows` job builds the Store package too (`make msix`) and uploads it as
-a run artifact named **`store-msix`**. It is deliberately not attached to the
-GitHub Release, because an unsigned `.msix` can't be installed from there.
+A dry run is still gated on the version: if `VERSION` matches the latest tag,
+it builds nothing. To exercise the builds without releasing:
 
-To publish to the Store after a release:
+1. On a branch, push a temporary commit that bumps `VERSION`.
+2. Run the workflow **on that branch** with the box ticked.
+3. Remove the temporary commit before the branch is merged.
+
+A dry run does not exercise the `tag` and `release` jobs.
+
+## Microsoft Store (MSIX)
+
+The installer on the GitHub Release is **unsigned**, and is meant to stay that
+way: it is for people who don't want the Store. The signed Windows build is
+the **Store** one. The Store signs the package on submission, so Store users
+see no SmartScreen warning.
+
+The `windows` job builds the Store package (`make msix`) and attaches it to
+the workflow run as an artifact named **`store-msix`**. It is deliberately not
+added to the GitHub Release: an unsigned `.msix` can't be installed, so it
+would only be a broken download there.
+
+After a release:
 
 1. Open the workflow run and download the `store-msix` artifact.
 2. In Partner Center, start a new submission for mdv and upload the `.msix`.
 3. Submit.
 
-Nothing needs editing by hand: the package is packed directly from the built
-files, not captured from the installer, so it has no shortcut section to
-remove. See `DEVELOPMENT.md` for how it is built and how to try one locally.
+Nothing needs editing by hand. The package is packed directly from the built
+files (not captured from the installer), with a manifest kept in
+`scripts/msix/`. See `DEVELOPMENT.md` for how it is built and how to try one
+locally.
 
-Do **not** add `signtool` / EV-cert steps to either Windows pipeline.
+Do **not** add `signtool` or certificate steps to either Windows build.
 
-## Architecture
+## How the workflow is put together
 
 `.github/workflows/release.yml` has five jobs:
 
 | Job | What it does |
 | --- | --- |
-| `determine-version` | Extracts `VERSION` from `CMakeLists.txt`, compares against existing `v*.*.*` tags via `gesslar/new-version-questionmark`. Outputs the bare version on a bump or a 🙅🏻‍♂️ sentinel when nothing's changed; downstream jobs gate on the sentinel. |
-| `windows` | Installs Qt 6 + MinGW via `jurplel/install-qt-action`, NSIS + GNU make via Chocolatey, runs `make windows` and `make msix`, uploads the installer and the Store package as separate artifacts. |
-| `linux` (matrix: deb / rpm / appimage / flatpak) | Each entry runs `docker/dist.sh <format>` inside the pinned Fedora container (`docker/Dockerfile`), uploads its single artifact. Runners are independent, so the four run in parallel — wall-clock time is bounded by the slowest (flatpak). |
-| `tag` | Creates and pushes `v<version>`. Gated on every build succeeding AND `inputs.dry_run` being false. |
-| `release` | Downloads all artifacts and creates the GitHub Release with auto-generated notes, attaching everything except the Store `.msix`. |
+| `determine-version` | Reads `VERSION` from `CMakeLists.txt` and compares it with the existing `v*.*.*` tags (`gesslar/new-version-questionmark`). Outputs the version on a bump, or a 🙅🏻‍♂️ sentinel when nothing changed; every later job checks for the sentinel. |
+| `windows` | Installs Qt + MinGW (`jurplel/install-qt-action`) and NSIS + GNU make (Chocolatey). Runs `make windows`, checks the staged files are self-contained (`scripts/check-windows-stage.sh`), then runs `make msix`. Uploads the installer and the Store package as separate artifacts. |
+| `linux` (matrix: deb / rpm / appimage / flatpak) | Each entry runs `docker/dist.sh <format>` in a pinned container and uploads what it built. The `rpm` entry builds one package per Fedora release, one after the other. |
+| `tag` | Creates and pushes `v<version>`. Runs only if every build passed and it is not a dry run. |
+| `release` | Downloads the artifacts and creates the GitHub Release with generated notes, attaching everything except the Store `.msix`. |
 
-The matrix uses `fail-fast: false` so a flatpak failure doesn't murder
-the in-flight deb/rpm/AppImage builds — we want all four results in one
-dispatch.
+The four `linux` entries and the `windows` job run in parallel, so a run takes
+as long as its slowest job: about 6 minutes with a warm cache. The matrix uses
+`fail-fast: false`, so one failing format does not cancel the others and a
+single run reports every result.
 
-### Why dispatch-triggered, not tag-pushed
+### Why it is started by hand, not by pushing a tag
 
-The workflow itself creates the tag, so triggering on `push: tags` would
-either re-fire (loop) or fire under a ref that's no longer in sync with
-the build commit. Manual dispatch + a version-bump check inside the run
-is the cleanest split: you decide *when*, the `CMakeLists.txt` bump
-decides *whether*.
+The workflow creates the tag itself, so triggering on a tag push would either
+loop or run against a ref that no longer matches the commit that was built.
+Starting it by hand and checking the version inside the run splits the decision
+cleanly: you decide *when*, the `VERSION` bump decides *whether*.
+
+## Things that need updating over time
+
+| When | Change |
+| --- | --- |
+| A new Fedora release ships, or an old one reaches end of life | `RPM_RELEASES` in `docker/dist.sh` (the releases that get an `.rpm`), and the file names in the table above. `BASE_RELEASE` in the same file is the Fedora that builds the AppImage. |
+| A new Ubuntu LTS should build the `.deb` | `DEB_RELEASE` in `docker/dist.sh`. The `.deb` runs on any Debian-family system whose Qt is at least as new as that release's. |
+| md4c tags a release containing the tab fix | Replace the pinned commit with the tag, in both `CMakeLists.txt` and `dev.gesslar.mdv.yml`. |
+| QWindowKit or KSyntaxHighlighting is updated | Their pins in `CMakeLists.txt`. QWindowKit is also pinned in `dev.gesslar.mdv.yml`, because the Flatpak build has no network and takes its sources from the manifest. |
+| The Qt version changes | `version` in the `windows` job, and `runtime-version` in `dev.gesslar.mdv.yml`. The Windows build stays on the Qt version the KDE Flatpak runtime offers, so all packages are built against comparable Qt. |
 
 ## Lessons & quirks
 
-These exist because we hit them and have no good fix from inside the repo.
-None of them are leftover cruft — don't remove them without reading the
+These exist because we hit the problem and have no good fix from inside the
+repo. None of them is leftover cruft; don't remove one without reading the
 "why".
+
+### Windows: everything the app links must be in the package
+
+On a user's machine there is no Qt or MinGW on `PATH`, and a Store package
+never searches `PATH` at all. A library that is linked as a DLL but not staged
+builds and packages cleanly, then fails on launch with "X.dll was not found".
+Nothing in the build or the tests notices, because in the build folder the DLL
+sits next to the app.
+
+Two things guard against it:
+
+- `CMakeLists.txt` forces `BUILD_SHARED_LIBS` off in the cache before
+  KSyntaxHighlighting is added, so that library is linked into `mdv.exe`.
+  KDE's build settings would otherwise turn it on.
+- The `windows` job runs `scripts/check-windows-stage.sh`, which reads the
+  import tables of the staged files and fails if a DLL is neither staged nor
+  part of Windows.
 
 ### Flatpak's `appstream-compose: false` is deliberate
 
-`dev.gesslar.mdv.yml` sets `appstream-compose: false`. This **looks** like
-a TODO that someone forgot to remove, but it's a deliberate workaround for
-an upstream bug in **glycin** (the image-loader library `appstreamcli
-compose` uses to thumbnail the app icon). The chain:
+`dev.gesslar.mdv.yml` sets `appstream-compose: false`. It looks like a
+forgotten TODO, but it works around an upstream bug in **glycin** (the image
+loader `appstreamcli compose` uses to thumbnail the app icon):
 
-1. Glycin sandboxes its loader process via `bwrap --unshare-all`. That
-   creates a fresh network namespace and brings up the loopback interface
-   inside it.
-2. On GitHub-hosted runners, the kernel refuses the `RTM_NEWADDR` netlink
-   op (`bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted`),
-   even from inside a `--privileged` container.
-3. Glycin runs a bwrap-availability probe ahead of the real spawn that
-   *would* route this to a no-sandbox fallback (which works on this
-   runner — verified in an earlier diagnostic pass). But the probe only
-   matches one specific stderr string (`"No permissions to creating new
-   namespace"`) and ignores exit codes, so it doesn't recognize the
-   RTM_NEWADDR error and falsely concludes bwrap works.
-4. The loader exits with status 1, appstreamcli surfaces it as
-   `E: file-read-error` against the icon, and the bundle build fails.
+1. Glycin sandboxes its loader with `bwrap --unshare-all`, which creates a new
+   network namespace and brings up loopback inside it.
+2. On GitHub-hosted runners the kernel refuses that
+   (`bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted`), even
+   inside a `--privileged` container.
+3. Glycin probes for a working bwrap first and *would* fall back to running
+   unsandboxed, which works on the runner. But the probe matches one specific
+   error string and ignores exit codes, so it misses this error and concludes
+   bwrap works.
+4. The loader exits with status 1, appstreamcli reports `E: file-read-error`
+   against the icon, and the bundle build fails.
 
-WSL2's kernel doesn't restrict `RTM_NEWADDR` the same way, which is why
-`make linux` succeeds locally against the same pinned Fedora image.
+WSL2's kernel does not restrict that operation the same way, which is why
+`make linux` succeeded there against the same image.
 
-**Cost of skipping compose:** the bundle still ships the metainfo XML at
-`/share/metainfo/dev.gesslar.mdv.metainfo.xml`. Software centers and
-`flatpak info` read that, and end users' appstreamcli composes from it
-client-side at install time. **Flathub does its own compose on
-submission**, so this setting is irrelevant there — flip it back to `true`
-(or delete the block) before a Flathub submission.
+**Cost of skipping compose:** none for users. The bundle still ships the
+metainfo XML at `/share/metainfo/dev.gesslar.mdv.metainfo.xml`, which software
+centres and `flatpak info` read. **Flathub runs its own compose on
+submission**, so before a Flathub submission set this back to `true` (or
+delete the line), and pin the screenshot URLs in the metainfo to a release tag
+instead of `main`.
 
-### Local Linux build needs WSL2 + an ext4 path on Windows
+### Building the Linux packages on a Windows machine needs WSL2
 
-`make linux` works directly on a Linux host. On Windows, it
-needs **WSL2**, not Git Bash:
+`make linux` works directly on a Linux host. On Windows it needs **WSL2**, not
+Git Bash:
 
-- Git Bash's MSYS path translation mangles the `docker run -v` flags
-  (`-v /etc/passwd:/etc/passwd:ro` becomes
-  `-v "C:\Program Files\Git\etc\passwd;C:\Program Files\Git\etc\passwd;ro"`),
-  and `docker/dist.sh` blows up at startup with "Access is denied".
-- Inside WSL2, build from the **ext4 home directory**, not from
-  `/mnt/c/...`. flatpak-builder's `eu-strip` step fails on the 9p mount
-  with "No such file or directory" while creating split-debug files.
-
-The working recipe on a Windows dev box:
+- Git Bash rewrites the paths in `docker run -v` flags
+  (`-v /etc/passwd:/etc/passwd:ro` becomes a `C:\Program Files\Git\...` path),
+  and `docker/dist.sh` fails at startup with "Access is denied".
+- Inside WSL2, build from the **Linux home directory**, not from `/mnt/c/...`.
+  flatpak-builder's `eu-strip` step fails on the Windows mount with "No such
+  file or directory" while creating split-debug files.
 
 ```bash
-# Open a WSL2 shell (Start menu → "Ubuntu", or `wsl` from PowerShell)
+# In a WSL2 shell
 cd ~
 git clone https://github.com/gesslar/mdv.git
 cd mdv
 make linux
 ```
 
-### Action versions are pinned to majors, not patches
+### Actions are pinned to major versions
 
-Every external action in the workflow is pinned to a major tag
-(`actions/checkout@v6`, `actions/upload-artifact@v7`, etc.), not full
-SHAs. Authors keep the major tags on the latest patch within the major,
-so we get Node-runtime bumps and bug fixes for free — but breaking
-changes still require a deliberate `@v6 → @v7` edit, not a silent
-auto-upgrade.
+The external actions in the workflow are pinned to a major tag
+(`actions/checkout@v6`, `actions/upload-artifact@v7`, and so on), not to a
+commit. Their authors move the major tag to each new patch, so runtime
+updates and bug fixes arrive without edits, while a breaking change still
+needs a deliberate `@v6` → `@v7` edit. The one exception is
+`gesslar/new-version-questionmark`, pinned to an exact version.
 
-If supply-chain pinning ever becomes a hard requirement, swap the major
-tags for full commit SHAs. That's a different concern from "we don't
-support Node 20 anymore" deprecation warnings, which the major-tag pin
-already handles.
-
-## Future improvements
-
-- **Build-once-package-many for the Linux matrix.** The `deb`, `rpm`,
-  and `appimage` matrix entries all run `make release` from scratch
-  (same cmake build against Fedora's Qt + KSyntaxHighlighting). Splitting
-  out a shared "build" job + three trivial "package" jobs that download
-  the build artifact would collapse ~3× redundant cmake builds into one.
-  `flatpak` stays separate because it builds its own binary inside
-  flatpak-builder's sandbox against the **KDE runtime's** Qt — different
-  `.so` linkage, can't share with the cpack path.
+If supply-chain pinning becomes a requirement, replace the major tags with
+full commit SHAs.
