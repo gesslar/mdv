@@ -293,16 +293,39 @@ private slots:
         qPrintable(r.html));
   }
 
+  // An apostrophe in highlighted code comes out as an apostrophe, however
+  // the parser chose to escape it on the way.
+  void apostrophesInHighlightedCodeAreNotLeftEscaped() {
+    const RenderResult r =
+        renderMarkdown(QStringLiteral("```sh\necho 'it works'\n```\n"));
+    QVERIFY2(!r.html.contains(QStringLiteral("&amp;#")), qPrintable(r.html));
+    QVERIFY2(!r.html.contains(QStringLiteral("x27")), qPrintable(r.html));
+  }
+
   // Tabs are content: a Makefile recipe pasted with spaces doesn't run.
   void tabsInCodeArePreserved() {
     const RenderResult r = renderMarkdown(
         QStringLiteral("```\nall:\n\techo hi\n\t\tdeeper\na\tb\n```\n"));
     QVERIFY(r.html.contains(QStringLiteral("a\tb")));  // mid-line tabs survive
-    QEXPECT_FAIL("",
-                 "KNOWN BUG: a tab at the start of a code line is turned "
-                 "into four spaces by the markdown parser",
-                 Continue);
     QVERIFY2(r.html.contains(QStringLiteral("\techo hi")), qPrintable(r.html));
+    QVERIFY2(r.html.contains(QStringLiteral("\t\tdeeper")), qPrintable(r.html));
+  }
+
+  // The same holds wherever the block sits: the tabs that are part of the
+  // code survive, the indentation that only places the block does not.
+  void tabsSurviveInNestedAndIndentedCode() {
+    const RenderResult inList = renderMarkdown(
+        QStringLiteral("- item\n\n  ```make\n  all:\n  \techo hi\n  ```\n"));
+    QVERIFY2(inList.html.contains(QStringLiteral("all:\n\techo hi")),
+             qPrintable(inList.html));
+    const RenderResult inQuote = renderMarkdown(
+        QStringLiteral("> ```make\n> all:\n> \techo hi\n> ```\n"));
+    QVERIFY2(inQuote.html.contains(QStringLiteral("all:\n\techo hi")),
+             qPrintable(inQuote.html));
+    const RenderResult indented =
+        renderMarkdown(QStringLiteral("para\n\n\tall:\n\t\techo hi\n"));
+    QVERIFY2(indented.html.contains(QStringLiteral("all:\n\techo hi")),
+             qPrintable(indented.html));
   }
 
   // --- Blockquotes -----------------------------------------------------

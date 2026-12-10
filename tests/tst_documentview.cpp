@@ -1365,12 +1365,30 @@ private slots:
     QFETCH(QString, code);
     DocumentView *view = open(
         ("before\n\n" + fence + "\n" + code + "\n```\n\nafter\n").toUtf8());
-    if(QByteArray(QTest::currentDataTag()).endsWith("leading tab"))
-      QEXPECT_FAIL("",
-                   "KNOWN BUG: a tab at the start of a code line is "
-                   "copied as four spaces (the markdown parser expands it)",
-                   Continue);
     QCOMPARE(copyCodeBlock(view), code);
+  }
+
+  // A tab in code is drawn four columns wide — where the next character
+  // lands, not just a setting — and stays that way through a refresh and zoom.
+  void aTabInCodeIsFourColumnsWide() {
+    DocumentView *view = open("```\n\tX\n1234X\n```\n");
+    QTextBrowser *browser = browserOf(view);
+    auto xOf = [&](int occurrence) {
+      QTextCursor c(browser->document());
+      for(int i = 0; i <= occurrence; ++i)
+        c = browser->document()->find(QStringLiteral("X"), c);
+      c.setPosition(c.selectionStart());
+      return browser->cursorRect(c).x();
+    };
+    QVERIFY2(qAbs(xOf(0) - xOf(1)) <= 1,
+             qPrintable(QStringLiteral("%1 vs %2").arg(xOf(0)).arg(xOf(1))));
+
+    view->refresh();
+    QVERIFY(qAbs(xOf(0) - xOf(1)) <= 1);
+
+    wheel(view, 360, Qt::ControlModifier);
+    QVERIFY2(qAbs(xOf(0) - xOf(1)) <= 1,
+             qPrintable(QStringLiteral("%1 vs %2").arg(xOf(0)).arg(xOf(1))));
   }
 
   void eachBlockCopiesItsOwnCode() {

@@ -215,6 +215,9 @@ private:
   // since absolute sizes don't track the default font the way the adjustment
   // did.
   void applyHeadingSizes();
+  // Draw a tab as four columns of the code font. Follows the document font,
+  // so it is re-applied whenever that changes (Preferences, theme, zoom).
+  void applyTabWidth();
 
   // Map a character offset from the old rendered plain text to the new one
   // using a common prefix/suffix diff: unchanged if the edit was below it,

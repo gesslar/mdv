@@ -24,7 +24,7 @@ FROM --platform=linux/amd64 ubuntu:${UBUNTU}
 # generator.
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      qt6-base-dev qt6-base-private-dev libmd4c-dev libmd4c-html0-dev \
+      qt6-base-dev qt6-base-private-dev \
       libkf6syntaxhighlighting-dev extra-cmake-modules \
       cmake ninja-build g++ make git ca-certificates file dpkg-dev \
  && rm -rf /var/lib/apt/lists/*
