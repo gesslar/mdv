@@ -313,6 +313,17 @@ if(WIN32)
     # can't simply be wrapped around the FetchContent call.
     set(CMAKE_PROJECT_KSyntaxHighlighting_INCLUDE
         "${CMAKE_CURRENT_SOURCE_DIR}/cmake/QuietThirdPartyDeprecations.cmake")
+    # Link KSH statically. KDE's build settings default to shared libraries,
+    # and nothing deploys libKF6SyntaxHighlighting.dll next to mdv.exe, so a
+    # shared build gives an installer (and Store package) whose app fails to
+    # start with "libKF6SyntaxHighlighting.dll was not found".
+    #
+    # This used to be static by accident: md4c's own project, added just
+    # before, declared BUILD_SHARED_LIBS=OFF and KSH inherited it. When md4c
+    # stopped being added as a subproject, KSH silently went back to shared.
+    # Say it here, where it is needed, as a plain variable so it also wins
+    # over a stale ON left in an existing build directory's cache.
+    set(BUILD_SHARED_LIBS OFF)
     FetchContent_MakeAvailable(KSyntaxHighlighting)
     # KSH only adds the KF6:: namespaced alias on *install* (the exported
     # config does add_library(KF6::SyntaxHighlighting IMPORTED)). In-tree
