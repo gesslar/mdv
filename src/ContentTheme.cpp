@@ -255,12 +255,23 @@ void ContentTheme::reload() {
   }
 }
 
+// A theme's id is its file name without the ".content.json" ending — the
+// exact inverse of userThemePath() / the bundled resource path, so every id
+// that is listed can be loaded. (QFileInfo::baseName() stops at the FIRST dot,
+// which listed a hand-placed "solar.dark.content.json" as "solar", an id that
+// then pointed at a file that doesn't exist.)
+static QString themeIdOf(const QFileInfo &file) {
+  static const QLatin1String ending(".content.json");
+  const QString name = file.fileName();
+  return name.endsWith(ending) ? name.chopped(ending.size()) : file.baseName();
+}
+
 QStringList ContentTheme::availableThemes() {
   QStringList bundledNames;
   QDir bundled(QStringLiteral(":/themes"));
   const auto bundledFiles =
       bundled.entryInfoList({QStringLiteral("*.content.json")}, QDir::Files);
-  for(const QFileInfo &fi : bundledFiles) bundledNames << fi.baseName();
+  for(const QFileInfo &fi : bundledFiles) bundledNames << themeIdOf(fi);
   bundledNames.sort();
 
   const QSet<QString> bundledSet(bundledNames.begin(), bundledNames.end());
@@ -274,7 +285,8 @@ QStringList ContentTheme::availableThemes() {
       // A user file whose stem shadows a bundled id is hidden — the bundled
       // theme is authoritative (importThemeFile rejects such collisions, so
       // this only fires for files dropped in by hand).
-      if(!bundledSet.contains(fi.baseName())) userNames << fi.baseName();
+      const QString id = themeIdOf(fi);
+      if(!bundledSet.contains(id)) userNames << id;
     }
   }
   userNames.sort();

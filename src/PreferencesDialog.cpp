@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QFont>
 #include <QFontComboBox>
+#include <QFontInfo>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -237,14 +238,31 @@ void PreferencesDialog::reload() {
           .toString());
   updateThemeMode();
 
-  const QString proseFamily = s.value(QStringLiteral("fonts/prose")).toString();
-  if(!proseFamily.isEmpty()) m_proseFont->setCurrentFont(QFont(proseFamily));
+  // With nothing saved, show the font documents are actually using (the
+  // theme's default, resolved to a real family) rather than leaving the list
+  // wherever it happens to be. That is what makes a cancelled pick go away on
+  // the next opening, and what keeps an untouched OK from changing the font.
+  auto showFont = [](QFontComboBox *combo, const QString &saved,
+                     const char *themeKey, QString &defaultShown) {
+    if(!saved.isEmpty()) {
+      combo->setCurrentFont(QFont(saved));
+      defaultShown.clear();
+      return;
+    }
+    const QString fallback =
+        ContentTheme::active().renderedColor(QString::fromLatin1(themeKey));
+    combo->setCurrentFont(QFont(QFontInfo(QFont(fallback)).family()));
+    defaultShown = combo->currentFont().family();
+  };
+
+  showFont(m_proseFont, s.value(QStringLiteral("fonts/prose")).toString(),
+           "fonts.prose", m_proseDefaultShown);
 
   m_proseSize->setValue(
       s.value(QStringLiteral("fonts/prose.size"), 14).toInt());
 
-  const QString monoFamily = s.value(QStringLiteral("fonts/mono")).toString();
-  if(!monoFamily.isEmpty()) m_monoFont->setCurrentFont(QFont(monoFamily));
+  showFont(m_monoFont, s.value(QStringLiteral("fonts/mono")).toString(),
+           "fonts.mono", m_monoDefaultShown);
 
   m_outlineDefault->setChecked(
       s.value(QStringLiteral("outline/showByDefault"), false).toBool());
@@ -264,10 +282,15 @@ void PreferencesDialog::saveThemeSelection() {
 void PreferencesDialog::saveToSettings() {
   saveThemeSelection();
   QSettings s;
-  s.setValue(QStringLiteral("fonts/prose"),
-             m_proseFont->currentFont().family());
+  // A font is saved once the user has picked one. If the list still shows
+  // the default it opened on (see reload), nothing was chosen — leave the
+  // setting unset so documents keep following the default.
+  const QString prose = m_proseFont->currentFont().family();
+  if(prose != m_proseDefaultShown)
+    s.setValue(QStringLiteral("fonts/prose"), prose);
   s.setValue(QStringLiteral("fonts/prose.size"), m_proseSize->value());
-  s.setValue(QStringLiteral("fonts/mono"), m_monoFont->currentFont().family());
+  const QString mono = m_monoFont->currentFont().family();
+  if(mono != m_monoDefaultShown) s.setValue(QStringLiteral("fonts/mono"), mono);
   s.setValue(QStringLiteral("outline/showByDefault"),
              m_outlineDefault->isChecked());
 }

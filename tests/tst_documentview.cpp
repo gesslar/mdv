@@ -436,11 +436,6 @@ private slots:
     DocumentView *view = open(longDocument(10, 8));
     QCOMPARE(view->currentHeadingId(), QStringLiteral("section-1"));
     QTreeWidget *tree = outlineTreeOf(view);
-    QEXPECT_FAIL("",
-                 "KNOWN BUG: no outline row is highlighted when a "
-                 "document opens; the highlight only appears after the "
-                 "first scroll that crosses into another section",
-                 Abort);
     QVERIFY2(tree->currentItem(), "no outline row is highlighted");
     QCOMPARE(tree->currentItem()->text(0), QStringLiteral("Section 1"));
   }
@@ -637,12 +632,6 @@ private slots:
     QSignalSpy files(view, &DocumentView::openFileRequested);
     QVERIFY(clickText(view, QStringLiteral("plain")));
     QVERIFY(clickText(view, QStringLiteral("url")));
-#ifdef Q_OS_WIN
-    // KNOWN BUG (Windows): "C:/dir/abs.md" parses as a URL with scheme "c",
-    // so a plain drive-letter link is handed to the system as an external URL
-    // instead of opening as a tab.
-    QEXPECT_FAIL("", "drive-letter links are treated as external URLs", Abort);
-#endif
     QCOMPARE(files.count(), 2);
     QCOMPARE(files[0][0].toString(), target);
     QCOMPARE(files[1][0].toString(), target);
