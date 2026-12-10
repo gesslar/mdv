@@ -28,6 +28,8 @@ QString unescapeHtml(QString s) {
   s.replace(QLatin1String("&gt;"), QLatin1String(">"));
   s.replace(QLatin1String("&quot;"), QLatin1String("\""));
   s.replace(QLatin1String("&#39;"), QLatin1String("'"));
+  // md4c after 0.6.0 escapes the apostrophe too, in this spelling.
+  s.replace(QLatin1String("&#x27;"), QLatin1String("'"));
   s.replace(QLatin1String("&amp;"), QLatin1String("&"));
   return s;
 }

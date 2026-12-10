@@ -15,6 +15,7 @@
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QFont>
+#include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QKeySequence>
 #include <QMenu>
@@ -33,6 +34,7 @@
 #include <QTextEdit>
 #include <QTextFragment>
 #include <QTextFrame>
+#include <QTextOption>
 #include <QTextStream>
 #include <QTextTable>
 #include <QTimer>
@@ -334,6 +336,26 @@ void DocumentView::applyDocumentFont() {
   f.setPointSize(size);
 
   m_browser->document()->setDefaultFont(f);
+  applyTabWidth();
+}
+
+void DocumentView::applyTabWidth() {
+  // Tabs in code are kept as tabs (so copied code stays runnable), which
+  // makes their width ours to choose. Qt's default tab stop is a fixed 80 px
+  // whatever the font; four columns of the code font is what the same code
+  // looked like when the parser still expanded tabs to four spaces. Code is
+  // laid out at the document's own point size: the `font-size: 0.92em` on
+  // `pre` in content.qss.template has no effect in Qt's rich text (measured:
+  // one column of code is one space of the mono font at the default size).
+  QTextDocument *doc = m_browser->document();
+  QFont mono(
+      ContentTheme::active().renderedColor(QStringLiteral("fonts.mono")));
+  mono.setStyleHint(QFont::Monospace);
+  mono.setPointSizeF(doc->defaultFont().pointSizeF());
+  QTextOption option = doc->defaultTextOption();
+  option.setTabStopDistance(
+      4 * QFontMetricsF(mono).horizontalAdvance(QLatin1Char(' ')));
+  doc->setDefaultTextOption(option);
 }
 
 void DocumentView::applyDocumentPalette() {
@@ -458,6 +480,7 @@ bool DocumentView::eventFilter(QObject *watched, QEvent *event) {
         if(size >= 1) {
           f.setPointSizeF(size);
           doc->setDefaultFont(f);
+          applyTabWidth();
           // Heading fragments carry absolute sizes that don't follow the
           // default font, so re-derive them.
           applyHeadingSizes();

@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.21)
 project(mdv
     VERSION 2.4.1
     DESCRIPTION "An offline Markdown viewer for everybody! For free! Huzzah!"
-    LANGUAGES CXX
+    LANGUAGES C CXX
 )
 
 # Single source of the app's identity. project() above owns the version and the
@@ -68,7 +68,8 @@ find_package(Qt6 6.10 REQUIRED
 #
 # Acquisition rule for build-time deps: take them from the system package
 # manager wherever it has them (Linux/macOS), and only build in-tree where the
-# platform has no package (Windows md4c). Distribution linkage — which .so the
+# platform has no package, or where we need a fix no release has yet (md4c,
+# below). Distribution linkage — which .so the
 # .deb pulls, which .dll the installer bundles — is a packaging concern handled
 # downstream, NOT here. DEVELOPMENT.md has the per-platform install steps.
 
@@ -77,13 +78,48 @@ find_package(Qt6 6.10 REQUIRED
 # character formats into the document that override CSS supplied via
 # setDefaultStyleSheet.
 #
-# The system package exports the namespaced imported target md4c::md4c-html;
-# FetchContent exports the plain target md4c-html. The ${MD4C} indirection
-# papers over that difference so the link line stays uniform.
+# md4c is the one dependency we build into mdv on EVERY platform instead of
+# taking the system package. Releases up to 0.6.0 turn a tab at the start of a
+# code line into four spaces, so a Makefile recipe copied out of mdv doesn't
+# run; that is fixed upstream (mity/md4c#448) but not yet in a release, and
+# distros ship anything from 0.5.1 to 0.5.3. Pinning the fixed commit gives
+# every package the same parser. Once a release with the fix has reached the
+# distros we target, this can go back to find_package(md4c).
+#
+# It is three C files, so we compile them into our own static library rather
+# than add_subdirectory() its project: no install rules to keep out of the
+# packages, no md2html tool, no flags of theirs to inherit. SOURCE_SUBDIR
+# names a directory that doesn't exist, which is the documented way to have
+# FetchContent download a project without adding it to the build.
+#
+# Offline builds (the Flatpak sandbox) pass -DFETCHCONTENT_SOURCE_DIR_MD4C=...
+# pointing at a checkout of the same commit; see dev.gesslar.mdv.yml.
+include(FetchContent)
+FetchContent_Declare(
+    md4c
+    GIT_REPOSITORY https://github.com/mity/md4c.git
+    # master as of 2026-10-19; contains "Preserve tabs in verbatim block
+    # indentation" (2671f25). A commit id can't be fetched shallow.
+    GIT_TAG f9e5eb232b95b737373ae706648cb75bd259ed1a
+    SOURCE_SUBDIR not-built-as-a-subproject
+)
+FetchContent_MakeAvailable(md4c)
+add_library(mdv_md4c STATIC
+    ${md4c_SOURCE_DIR}/src/md4c.c
+    ${md4c_SOURCE_DIR}/src/md4c-html.c
+    ${md4c_SOURCE_DIR}/src/entity.c)
+target_include_directories(mdv_md4c SYSTEM PUBLIC ${md4c_SOURCE_DIR}/src)
+target_compile_definitions(mdv_md4c PRIVATE MD4C_USE_UTF8)
+# Third-party code: its warnings aren't ours to act on.
+target_compile_options(mdv_md4c PRIVATE
+    $<$<C_COMPILER_ID:GNU,Clang,AppleClang>:-w>
+    $<$<C_COMPILER_ID:MSVC>:/w>)
+set(MD4C mdv_md4c)
+
 if(WIN32)
-    # FetchContent'd subprojects (md4c, KSH, ECM) all call install() at
+    # FetchContent'd subprojects (KSH, ECM) all call install() at
     # configure time. Those rules bake into cmake_install.cmake and CPack
-    # would otherwise ship md4c headers, KSH .cmake configs, etc. as part of
+    # would otherwise ship KSH headers and .cmake configs, etc. as part of
     # the mdv installer. The clean way to silence them is to override the
     # built-in install() command with a gated forwarder: by default it's a
     # no-op, and we flip the gate ON only for our own install rules below.
@@ -98,27 +134,12 @@ if(WIN32)
             _install(${ARGV})
         endif()
     endfunction()
-
-    # No dnf/brew/vcpkg-by-default for md4c here — fetch & build it just to dev.
-    include(FetchContent)
-    set(BUILD_MD2HTML_EXECUTABLE OFF CACHE BOOL "" FORCE)
-    FetchContent_Declare(
-        md4c
-        GIT_REPOSITORY https://github.com/mity/md4c.git
-        GIT_TAG release-0.5.3
-        GIT_SHALLOW TRUE
-    )
-    FetchContent_MakeAvailable(md4c)
-    set(MD4C md4c-html)
-else()
-    find_package(md4c REQUIRED)
-    set(MD4C md4c::md4c-html)
 endif()
 
 # KSyntaxHighlighting — code-block tokenizer; we map its default styles onto
 # the active content theme's syntax.* colors.
 #
-# Same acquisition rule as md4c: system package on Linux/macOS, FetchContent on
+# System package on Linux/macOS, FetchContent on
 # Windows where there's no package. KSH is a KDE Framework, so the Windows
 # branch also has to FetchContent extra-cmake-modules (ECM) first — KSH does
 # find_package(ECM) at configure time. The KSH build also runs the
@@ -127,7 +148,7 @@ endif()
 # host tools (they get built for the Windows target and can't run on the Linux
 # host that's doing the build).
 #
-# As with md4c, the imported target names differ between paths:
+# The imported target names differ between paths:
 # find_package gives `KF6::SyntaxHighlighting`; the in-build FetchContent gives
 # the same namespaced alias (KDE Frameworks add it via add_library(ALIAS)).
 # The ${KSH} indirection keeps the link line uniform regardless.
@@ -282,7 +303,7 @@ if(WIN32)
         GIT_SHALLOW TRUE
     )
     # install() is still gated OFF here (set at the top of this if(WIN32)
-    # branch), so KSH's install rules — like md4c's above — become no-ops.
+    # branch), so KSH's install rules become no-ops.
     # KSH 6.26's data/CMakeLists.txt still calls write_file(), which CMake 4.4+
     # reports as deprecated ("superseded by file(WRITE)") on every configure.
     # That is advice for KSH's maintainers — nothing here can act on it — so
@@ -483,7 +504,7 @@ endif()
 # staging step picks it up. CPack's NSIS template auto-points the Start Menu
 # / desktop shortcut at $INSTDIR\bin\mdv.exe to match.
 if(WIN32)
-    # Flip the install() gate ON — until now it's been a no-op so md4c/KSH/ECM
+    # Flip the install() gate ON — until now it's been a no-op so KSH/ECM
     # didn't bake their install rules into our package. Our own install rules
     # need the real install() built-in (reachable as _install thanks to the
     # function override above).

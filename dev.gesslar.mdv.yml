@@ -4,9 +4,9 @@
 # Self-contained: the `mdv` module builds straight from THIS repo's working tree
 # (type: dir, path: .) — no presumed pushed tag or sibling directory. The KDE
 # runtime already ships Qt 6 and KSyntaxHighlighting (KF6), so the external
-# sources we supply alongside mdv are md4c (its own module below) and QWindowKit
-# (pre-fetched on the mdv module — see the note there), since the in-sandbox
-# build has no network to fetch them itself.
+# sources we supply alongside mdv are md4c and QWindowKit — both pre-fetched on
+# the mdv module (see the notes there), since the in-sandbox build has no
+# network for CMake's FetchContent to fetch them itself.
 #
 # For a Flathub submission, swap the mdv source to a pinned remote
 # (type: git with url + tag + commit) — Flathub builds from a published ref,
@@ -71,21 +71,6 @@ cleanup:
 appstream-compose: false
 
 modules:
-  # Third-party Markdown parser — the one external source, pinned upstream.
-  - name: md4c
-    buildsystem: cmake-ninja
-    config-opts:
-      - -DCMAKE_BUILD_TYPE=Release
-      - -DBUILD_SHARED_LIBS=ON
-    sources:
-      - type: git
-        url: https://github.com/mity/md4c.git
-        tag: release-0.5.3
-        # Pin the commit too — a tag is mutable; this locks the source to a SHA.
-        commit: 472c417005c2c71b8617de4f7b8d6b30411d78f4
-    cleanup:
-      - /bin   # the md2html demo CLI; we only link libmd4c-html
-
   # mdv itself, from this repo. Our install() rules already lay down the binary,
   # the .desktop, the AppStream metainfo, and the icon under /app/share — so
   # there's nothing extra to hand-install here.
@@ -103,6 +88,10 @@ modules:
       # fixed in-sandbox build dir, so this absolute path is stable; its final
       # component must match the source's `dest` below.
       - -DFETCHCONTENT_SOURCE_DIR_QWINDOWKIT=/run/build/mdv/qwindowkit
+      # md4c is FetchContent'd the same way (our CMakeLists compiles a pinned
+      # commit into mdv), so it gets the same treatment: pre-fetched as a
+      # source below, and FetchContent pointed at that checkout.
+      - -DFETCHCONTENT_SOURCE_DIR_MD4C=/run/build/mdv/md4c
       # QWindowKit configure-time-builds its qmsetup dependency into a private
       # tree, then find_package()s it back from <prefix>/${CMAKE_INSTALL_LIBDIR}.
       # flatpak-builder forces CMAKE_INSTALL_LIBDIR=lib on this module, but that
@@ -127,11 +116,16 @@ modules:
       # QWindowKit, pre-fetched for the offline in-sandbox build (see the
       # FETCHCONTENT_SOURCE_DIR_QWINDOWKIT config-opt above). flatpak-builder
       # clones this — and its qmsetup submodule, whose relative URL resolves
-      # against this repo — while it still has network. Pinned by tag + commit
-      # like md4c. `dest` lands it at /run/build/mdv/qwindowkit, matching the
+      # against this repo — while it still has network. Pinned by tag + commit. `dest` lands it at /run/build/mdv/qwindowkit, matching the
       # config-opt path.
       - type: git
         url: https://github.com/stdware/qwindowkit.git
         tag: 1.5.0
         commit: 35e88f3655720ed0537c7dd1dde243bf4a70c94c
         dest: qwindowkit
+      # md4c, pre-fetched for the same reason. Keep this commit in step with
+      # GIT_TAG in CMakeLists.txt's FetchContent_Declare(md4c ...).
+      - type: git
+        url: https://github.com/mity/md4c.git
+        commit: f9e5eb232b95b737373ae706648cb75bd259ed1a
+        dest: md4c

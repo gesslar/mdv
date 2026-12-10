@@ -3,26 +3,30 @@
 ## Prerequisites
 
 - **Qt 6.10 or newer** (Widgets module)
-- **md4c** — CommonMark + GFM markdown parser
 - **KSyntaxHighlighting** (KDE Frameworks 6) — code-block syntax highlighting
 - **CMake 3.21 or newer**
 - **Ninja** (the build generator used here)
 - A C++20 compiler — GCC 11+, Clang 14+, MSVC 2022
 
-> The rule for the two non-Qt deps: take them from the system package manager
-> wherever it has them. On Linux that's both (install with the commands below).
-> On Windows neither is packaged, so CMake fetches and builds them in-tree
-> (md4c, plus KSyntaxHighlighting + extra-cmake-modules) — nothing to install
-> beyond Qt + a C++ toolchain. On macOS, KSyntaxHighlighting isn't carried by
-> Homebrew; install it via MacPorts (or KDE Craft) and point CMake at it with
+> **KSyntaxHighlighting** comes from the system package manager wherever it
+> has it. On Linux that's the commands below. On Windows it isn't packaged, so
+> CMake fetches and builds it in-tree (plus extra-cmake-modules) — nothing to
+> install beyond Qt + a C++ toolchain. On macOS it isn't carried by Homebrew;
+> install it via MacPorts (or KDE Craft) and point CMake at it with
 > `-DCMAKE_PREFIX_PATH`. The per-platform steps are below.
+>
+> **md4c** (the CommonMark + GFM markdown parser) and **QWindowKit** are not
+> installed at all: CMake downloads a pinned commit of each at configure time
+> and compiles it into mdv, on every platform. md4c is pinned because the fix
+> that keeps tabs in code blocks isn't in a release yet (see the comment in
+> `CMakeLists.txt`). The first configure therefore needs `git` and network.
 
 ## Installing dependencies
 
 ### Fedora
 
 ```bash
-sudo dnf install qt6-qtbase-devel qt6-qtbase-private-devel md4c-devel kf6-syntax-highlighting-devel cmake ninja-build gcc-c++
+sudo dnf install qt6-qtbase-devel qt6-qtbase-private-devel kf6-syntax-highlighting-devel cmake ninja-build gcc-c++
 ```
 
 Add `qt-creator gdb clang-tools-extra` if you want the IDE and debugger.
@@ -30,7 +34,7 @@ Add `qt-creator gdb clang-tools-extra` if you want the IDE and debugger.
 ### Debian / Ubuntu
 
 ```bash
-sudo apt install qt6-base-dev qt6-base-private-dev libmd4c-dev libkf6syntaxhighlighting-dev cmake ninja-build g++
+sudo apt install qt6-base-dev qt6-base-private-dev libkf6syntaxhighlighting-dev cmake ninja-build g++
 # Optional IDE:
 sudo apt install qtcreator
 ```
@@ -38,7 +42,7 @@ sudo apt install qtcreator
 ### Arch
 
 ```bash
-sudo pacman -S qt6-base md4c syntax-highlighting cmake ninja gcc qtcreator
+sudo pacman -S qt6-base syntax-highlighting cmake ninja gcc qtcreator
 ```
 
 ### macOS
@@ -46,13 +50,13 @@ sudo pacman -S qt6-base md4c syntax-highlighting cmake ninja gcc qtcreator
 The official **[Qt online installer](https://www.qt.io/download-qt-installer)** is the easiest path. Pick Qt 6.10+ with the Widgets module. Then:
 
 ```bash
-brew install md4c cmake ninja
+brew install cmake ninja
 ```
 
 Or via Homebrew end-to-end:
 
 ```bash
-brew install qt md4c cmake ninja
+brew install qt cmake ninja
 ```
 
 (Homebrew's `qt` is sometimes a release behind upstream — fine for this project, but verify with `qmake6 --version`.)
@@ -91,7 +95,7 @@ pacman -S make perl git \
   "untrusted mount point" error. `usr\bin` goes last because it carries Unix
   tools (`find`, `sort`, `link`) that would shadow the Windows ones.
 
-Neither **md4c** nor **KSyntaxHighlighting** has a Windows package, so CMake fetches and builds both in-tree on Windows (along with extra-cmake-modules, which KSH needs). Nothing extra to install for them — `cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release` and `cmake --build build-release` is enough on a clean machine that has Qt + a compiler + Git.
+**KSyntaxHighlighting** has no Windows package, so CMake fetches and builds it in-tree on Windows (along with extra-cmake-modules, which KSH needs). Nothing extra to install for it — `cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release` and `cmake --build build-release` is enough on a clean machine that has Qt + a compiler + Git.
 
 The first configure also clones and locally installs **extra-cmake-modules** into `build-release/_ecm-prefix/` (a build-tree-only install — nothing leaks into the system). That step is cached, so reconfigures don't re-clone.
 
@@ -220,7 +224,7 @@ is built on Ubuntu 26.04 LTS — see `make linux` below.
 
 A single-file `.flatpak` is built with `flatpak-builder` against the KDE runtime
 (`org.kde.Platform` 6.10), which already ships Qt 6 and KSyntaxHighlighting — so
-the only externals built alongside mdv are md4c and QWindowKit. The manifest
+the only externals are md4c and QWindowKit, both compiled into mdv. The manifest
 `dev.gesslar.mdv.yml` builds straight from this checkout (no pushed tag required).
 
 ```bash

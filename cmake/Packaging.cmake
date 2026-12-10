@@ -40,11 +40,10 @@ if(UNIX AND NOT APPLE)
     #
     # The Qt minimum is the floor in CMakeLists.txt's find_package(Qt6 ...): the
     # release .deb is built on the oldest release we support (docker/Dockerfile.deb),
-    # whose Qt is that floor, so the binary needs nothing newer. Debian splits
-    # md4c in two — libmd4c0 (the parser) and libmd4c-html0 (the HTML renderer
-    # we link) — and both are needed at run time.
+    # whose Qt is that floor, so the binary needs nothing newer. md4c is not
+    # listed: it is compiled into mdv (see CMakeLists.txt).
     set(CPACK_DEBIAN_PACKAGE_DEPENDS
-        "libqt6widgets6 (>= 6.10), libmd4c0, libmd4c-html0, libkf6syntaxhighlighting6")
+        "libqt6widgets6 (>= 6.10), libkf6syntaxhighlighting6")
     set(CPACK_DEBIAN_PACKAGE_SECTION text)
     set(CPACK_DEBIAN_PACKAGE_PRIORITY optional)
     # Overridden from DEB-DEFAULT (mdv_<v>_amd64.deb) so every artifact reads
