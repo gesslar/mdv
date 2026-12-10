@@ -286,19 +286,13 @@ if(WIN32)
     # KSH 6.26's data/CMakeLists.txt still calls write_file(), which CMake 4.4+
     # reports as deprecated ("superseded by file(WRITE)") on every configure.
     # That is advice for KSH's maintainers — nothing here can act on it — so
-    # deprecation diagnostics are switched off for exactly this subproject.
-    # PUSH/POP keeps it scoped: a deprecation in OUR CMake still warns.
-    # cmake_diagnostic() is the CMake 4.4+ way to do this (the older
-    # CMAKE_WARN_DEPRECATED variable is ignored there, policy CMP0218); CMake
-    # older than 4.4 doesn't emit this warning at all, so it needs nothing.
-    if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.4)
-        cmake_diagnostic(PUSH)
-        cmake_diagnostic(SET CMD_DEPRECATED IGNORE)
-    endif()
+    # deprecation diagnostics are switched off for exactly that project: CMake
+    # runs the file below inside KSH's own scope, right after its project()
+    # call. A deprecation in OUR CMake still warns. See the file for why this
+    # can't simply be wrapped around the FetchContent call.
+    set(CMAKE_PROJECT_KSyntaxHighlighting_INCLUDE
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/QuietThirdPartyDeprecations.cmake")
     FetchContent_MakeAvailable(KSyntaxHighlighting)
-    if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.4)
-        cmake_diagnostic(POP)
-    endif()
     # KSH only adds the KF6:: namespaced alias on *install* (the exported
     # config does add_library(KF6::SyntaxHighlighting IMPORTED)). In-tree
     # the target is just `KF6SyntaxHighlighting`. Add the alias ourselves so
