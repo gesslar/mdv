@@ -128,11 +128,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
   fileMenu->addSeparator();
 
-  // Preferences action isn't in the menu — the title bar's settings cog is
-  // the entry point. The Ctrl+, shortcut still works because it's bound on
-  // the action below (added directly to the window) without needing a menu
-  // entry. (Pure-shortcut actions are how tab navigation is wired too — see
-  // bindShortcut() further down.)
+  // Preferences sits in its own group just above Quit, for anyone who looks
+  // for it in a menu; the title bar's settings cog and Ctrl+, open it too.
+  // The action is also added to the window itself so the shortcut works
+  // whether or not the menu has ever been shown.
   auto *prefsAction = new QAction(tr("&Preferences..."), this);
   // QKeySequence::Preferences only carries a key on macOS (Cmd+,). Everywhere
   // else the platform defines none, so name Ctrl+, ourselves — Qt maps "Ctrl"
@@ -140,6 +139,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   prefsAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Comma));
   connect(prefsAction, &QAction::triggered, this, &MainWindow::onPreferences);
   addAction(prefsAction);
+  fileMenu->addAction(prefsAction);
+
+  fileMenu->addSeparator();
 
   auto *quitAction = fileMenu->addAction(tr("&Quit"));
   quitAction->setShortcut(QKeySequence::Quit);
