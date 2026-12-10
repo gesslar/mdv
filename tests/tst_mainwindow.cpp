@@ -464,6 +464,19 @@ private slots:
             right->mapTo(area(), QPoint(0, 0)).y());
   }
 
+  // File ends: ... | Preferences... | Quit — Preferences in a group of its
+  // own, directly above Quit.
+  void preferencesIsInTheFileMenuAboveQuit() {
+    QStringList tail;
+    const QList<QAction *> actions = menu(QStringLiteral("File"))->actions();
+    for(const QAction *a : actions.mid(qMax(0, actions.size() - 4)))
+      tail << (a->isSeparator() ? QStringLiteral("|") : plain(a->text()));
+    QCOMPARE(tail,
+             (QStringList{QStringLiteral("|"), QStringLiteral("Preferences..."),
+                          QStringLiteral("|"), QStringLiteral("Quit")}));
+    QVERIFY(fileAction(QStringLiteral("Preferences..."))->isEnabled());
+  }
+
   void preferencesCanBeOpenedFromTheKeyboard() {
     QAction *prefs = nullptr;
     for(QAction *a : window()->findChildren<QAction *>())
