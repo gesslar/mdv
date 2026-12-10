@@ -213,7 +213,7 @@ QString injectHeadingIds(const QString &html, QList<Heading> &headings) {
 QString strikeDeletedText(const QString &html) {
   static const QRegularExpression open(QStringLiteral("<del(\\s[^>]*)?>"));
   QString out = html;
-  out.replace(open, QStringLiteral("<s>"));
+  out.replace(open, QStringLiteral("<s\\1>"));  // keep any attributes
   out.replace(QLatin1String("</del>"), QLatin1String("</s>"));
   return out;
 }
