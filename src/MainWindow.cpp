@@ -134,7 +134,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   // entry. (Pure-shortcut actions are how tab navigation is wired too — see
   // bindShortcut() further down.)
   auto *prefsAction = new QAction(tr("&Preferences..."), this);
-  prefsAction->setShortcut(QKeySequence::Preferences);
+  // QKeySequence::Preferences only carries a key on macOS (Cmd+,). Everywhere
+  // else the platform defines none, so name Ctrl+, ourselves — Qt maps "Ctrl"
+  // to Cmd on macOS, so this one sequence is right on all three.
+  prefsAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Comma));
   connect(prefsAction, &QAction::triggered, this, &MainWindow::onPreferences);
   addAction(prefsAction);
 
