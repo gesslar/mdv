@@ -12,14 +12,18 @@ project(mdv
 # fetched dependencies (KSyntaxHighlighting, QWindowKit, md4c), which are
 # rebuilt from scratch whenever their build directory is. Set before any
 # FetchContent call so those targets pick it up too. Off with
-# -DMDV_USE_CCACHE=OFF; a launcher passed on the command line wins.
+# -DMDV_USE_CCACHE=OFF; a launcher passed on the command line (or by a
+# toolchain file) for either language wins for that language.
 option(MDV_USE_CCACHE "Compile through ccache when it is installed" ON)
-if(MDV_USE_CCACHE AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
+if(MDV_USE_CCACHE)
     find_program(CCACHE_PROGRAM ccache)
     if(CCACHE_PROGRAM)
-        set(CMAKE_C_COMPILER_LAUNCHER "${CCACHE_PROGRAM}")
-        set(CMAKE_CXX_COMPILER_LAUNCHER "${CCACHE_PROGRAM}")
-        message(STATUS "Compiling through ccache: ${CCACHE_PROGRAM}")
+        foreach(_lang C CXX)
+            if(NOT CMAKE_${_lang}_COMPILER_LAUNCHER)
+                set(CMAKE_${_lang}_COMPILER_LAUNCHER "${CCACHE_PROGRAM}")
+                message(STATUS "Compiling ${_lang} through ccache: ${CCACHE_PROGRAM}")
+            endif()
+        endforeach()
     endif()
 endif()
 
