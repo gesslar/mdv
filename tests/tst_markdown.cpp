@@ -202,8 +202,22 @@ private slots:
   void gfmTaskListRenders() {
     const RenderResult r =
         renderMarkdown(QStringLiteral("- [x] done\n- [ ] todo\n"));
-    QCOMPARE(countOf(r.html, QStringLiteral("type=\"checkbox\"")), 2);
-    QCOMPARE(countOf(r.html, QStringLiteral("checked")), 1);
+    // Qt's rich text has no <input>; a task item is a list item whose marker
+    // is a checked or unchecked box instead of a bullet.
+    QCOMPARE(countOf(r.html, QStringLiteral("<li class=\"checked\">")), 1);
+    QCOMPARE(countOf(r.html, QStringLiteral("<li class=\"unchecked\">")), 1);
+    QCOMPARE(countOf(r.html, QStringLiteral("<input")), 0);
+    QVERIFY(r.html.contains(QStringLiteral("<li class=\"checked\">done")));
+  }
+
+  // An ordinary list item is left alone, including one that merely talks
+  // about checkboxes.
+  void plainListItemsAreNotTaskItems() {
+    const RenderResult r = renderMarkdown(
+        QStringLiteral("- plain\n- has `[x]` in code\n- [x] real\n"));
+    QCOMPARE(countOf(r.html, QStringLiteral("<li>")), 2);
+    QCOMPARE(countOf(r.html, QStringLiteral("<li class=\"checked\">")), 1);
+    QCOMPARE(countOf(r.html, QStringLiteral("<li class=\"unchecked\">")), 0);
   }
 
   void gfmAutolinkRenders() {
