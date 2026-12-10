@@ -264,10 +264,6 @@ private slots:
         return 0;
       return -1;  // no visible indication either way
     };
-    QEXPECT_FAIL("",
-                 "KNOWN BUG: task-list checkboxes are dropped — a checked "
-                 "and an unchecked item render identically",
-                 Abort);
     QCOMPARE(stateOf(QStringLiteral("finished")), 1);
     QCOMPARE(stateOf(QStringLiteral("pending")), 0);
   }

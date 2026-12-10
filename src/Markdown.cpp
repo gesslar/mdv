@@ -197,6 +197,32 @@ QString injectHeadingIds(const QString &html, QList<Heading> &headings) {
   return out;
 }
 
+// Task lists. md4c renders `- [x] item` as
+//   <li class="task-list-item"><input type="checkbox" ... disabled checked>item
+// but Qt's rich text has no <input>, so the checkbox was silently dropped and
+// a done item looked exactly like a pending one. Qt does have checkable list
+// markers, spelled <li class="checked"> / <li class="unchecked">: rewrite to
+// that and the box is drawn where the bullet would be.
+QString markTaskListItems(const QString &html) {
+  static const QRegularExpression re(QStringLiteral(
+      "<li class=\"task-list-item\">\\s*<input type=\"checkbox\"[^>]*>"));
+  QString out;
+  out.reserve(html.size());
+  qsizetype last = 0;
+  QRegularExpressionMatchIterator it = re.globalMatch(html);
+  while(it.hasNext()) {
+    const QRegularExpressionMatch m = it.next();
+    out.append(QStringView(html).sliced(last, m.capturedStart() - last));
+    last = m.capturedEnd();
+    // `checked` only ever appears as the bare attribute at the end of the tag.
+    const bool checked = m.capturedView().endsWith(QLatin1String(" checked>"));
+    out.append(checked ? QStringLiteral("<li class=\"checked\">")
+                       : QStringLiteral("<li class=\"unchecked\">"));
+  }
+  out.append(QStringView(html).sliced(last));
+  return out;
+}
+
 }  // namespace
 
 RenderResult renderMarkdown(const QString &markdown) {
@@ -234,7 +260,8 @@ RenderResult renderMarkdown(const QString &markdown) {
   RenderResult result;
   const QString withIds =
       injectHeadingIds(QString::fromUtf8(html), result.headings);
-  result.html = highlightCodeBlocks(wrapBlockquotes(withIds));
+  result.html =
+      highlightCodeBlocks(wrapBlockquotes(markTaskListItems(withIds)));
   return result;
 }
 
