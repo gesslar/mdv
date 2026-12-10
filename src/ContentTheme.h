@@ -26,10 +26,26 @@ public:
   // Load a theme from an arbitrary path on disk.
   bool loadFile(const QString &path);
 
-  // Re-read the currently-selected theme name from QSettings
-  // ("theme/content", default "blackboard") and reload the JSON. Used
-  // by the Preferences dialog to react to changes.
+  // Re-read the currently-selected theme name from QSettings and reload the
+  // JSON. Runs at startup and whenever Preferences or the system colour
+  // scheme changes. A setting that names an imported theme whose file is gone
+  // (deleted outside mdv) is first reset to its default, exactly as deleting
+  // it in Preferences would have done.
   void reload();
+
+  // The three settings that name a theme, and the bundled theme each one
+  // means when it is unset or its theme has gone: "theme/content" (the manual
+  // choice) and "theme/dark" → blackboard, "theme/light" → whiteboard. Bundled
+  // themes can't be deleted, so these always exist — and a light slot never
+  // falls back to a dark theme.
+  static QStringList themeSettingKeys();
+  static QString defaultThemeFor(const QString &settingsKey);
+
+  // Point any theme setting whose imported theme file no longer exists back at
+  // its default (see defaultThemeFor). Returns true if anything was rewritten.
+  // A file that exists but won't parse is left alone: that is a theme being
+  // edited, not one that was removed.
+  static bool forgetMissingThemes();
 
   // All selectable theme ids. Bundled ids first (walks :/themes/), then any
   // user-imported ids whose stem doesn't shadow a bundled one (walks

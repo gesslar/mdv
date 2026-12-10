@@ -333,11 +333,56 @@ private slots:
   void missingThemeFallsBackToTheDefault() {
     QSettings().setValue(QStringLiteral("theme/content"),
                          QStringLiteral("deleted-long-ago"));
+    QTest::ignoreMessage(
+        QtWarningMsg, QRegularExpression(QStringLiteral("no longer exists")));
+    ContentTheme::active().reload();
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Blackboard"));
+    QVERIFY(!ContentTheme::active().qss().contains(QStringLiteral("@{")));
+    // ...and the setting stops naming it, so this happens once, not on every
+    // launch.
+    QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
+             QStringLiteral("blackboard"));
+    ContentTheme::active().reload();  // no warning this time
+  }
+
+  // Each slot goes back to a theme of its own kind — the light slot to a
+  // light one — whichever colour scheme is active right now, and the other
+  // settings are left alone.
+  void aMissingThemeInAnySlotGoesBackToThatSlotsDefault() {
+    QSettings s;
+    s.setValue(QStringLiteral("theme/followSystem"), true);
+    s.setValue(QStringLiteral("theme/light"), QStringLiteral("gone-light"));
+    s.setValue(QStringLiteral("theme/dark"), QStringLiteral("gone-dark"));
+    s.setValue(QStringLiteral("theme/content"), QStringLiteral("whiteboard"));
+    QTest::ignoreMessage(QtWarningMsg,
+                         QRegularExpression(QStringLiteral("gone-light")));
+    QTest::ignoreMessage(QtWarningMsg,
+                         QRegularExpression(QStringLiteral("gone-dark")));
+    ContentTheme::active().reload();
+    QCOMPARE(s.value(QStringLiteral("theme/light")).toString(),
+             QStringLiteral("whiteboard"));
+    QCOMPARE(s.value(QStringLiteral("theme/dark")).toString(),
+             QStringLiteral("blackboard"));
+    QCOMPARE(s.value(QStringLiteral("theme/content")).toString(),
+             QStringLiteral("whiteboard"));
+    QVERIFY(s.value(QStringLiteral("theme/followSystem")).toBool());
+    QCOMPARE(ContentTheme::typeFor(QStringLiteral("whiteboard")),
+             QStringLiteral("light"));
+  }
+
+  // A theme file that is there but broken — one being edited — keeps its
+  // place in the settings; documents use the default until it loads again.
+  void aBrokenThemeFileKeepsItsSetting() {
+    mdvtest::writeFile(ContentTheme::userThemesDir(),
+                       QStringLiteral("wip.content.json"), "{ not json");
+    QSettings().setValue(QStringLiteral("theme/content"),
+                         QStringLiteral("wip"));
     QTest::ignoreMessage(QtWarningMsg,
                          QRegularExpression(QStringLiteral("failed to load")));
     ContentTheme::active().reload();
     QCOMPARE(ContentTheme::active().name(), QStringLiteral("Blackboard"));
-    QVERIFY(!ContentTheme::active().qss().contains(QStringLiteral("@{")));
+    QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
+             QStringLiteral("wip"));
   }
 
   // "Follow system": the OS colour scheme picks between the preferred light
@@ -501,10 +546,12 @@ private slots:
     QCOMPARE(ContentTheme::active().name(), QStringLiteral("Gone"));
 
     QVERIFY(ContentTheme::removeUserTheme(QStringLiteral("gone")));
-    QTest::ignoreMessage(QtWarningMsg,
-                         QRegularExpression(QStringLiteral("failed to load")));
+    QTest::ignoreMessage(
+        QtWarningMsg, QRegularExpression(QStringLiteral("no longer exists")));
     ContentTheme::active().reload();
     QCOMPARE(ContentTheme::active().name(), QStringLiteral("Blackboard"));
+    QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
+             QStringLiteral("blackboard"));
   }
 
   // A file dropped into the themes folder by hand under a bundled name must
