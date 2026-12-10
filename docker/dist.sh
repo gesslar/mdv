@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
-# dist.sh — build Linux artifact(s) (deb, rpm, AppImage, Flatpak) inside the
-# pinned Fedora container (docker/Dockerfile). Wrapped by `make linux`.
+# dist.sh — build Linux artifact(s) (deb, rpm, AppImage, Flatpak) inside pinned
+# containers: Fedora (docker/Dockerfile) for the rpm, AppImage and Flatpak, and
+# Ubuntu (docker/Dockerfile.deb) for the deb. Wrapped by `make linux`.
 #
 # Usage:
 #   dist.sh             # all four formats (default; what `make linux` runs)
@@ -16,6 +17,12 @@
 # e.g. `RPM_RELEASES=45 docker/dist.sh rpm` builds just the Fedora 45 .rpm.
 # An .rpm carries its release in the name (mdv-<v>-fc45-x86_64.rpm) and in its
 # metadata (Release: 1.fc45). The .deb, AppImage and Flatpak are built once.
+#
+# Ubuntu release:
+#   DEB_RELEASE    Ubuntu release the .deb is built on  (default: 26.04)
+# The .deb links the system Qt, so it is built on the OLDEST release we support
+# and runs there and on anything newer (later Ubuntu, Debian testing). See
+# docker/Dockerfile.deb.
 #
 # The per-format invocation is what the CI workflow uses so it can matrix the
 # four builds over their own runners in parallel rather than chain them in one
@@ -44,7 +51,8 @@ DOCKER="${DOCKER:-docker}"            # override to point at a specific docker C
 FLATPAK_CACHE="${FLATPAK_CACHE:-$HOME/.cache/mdv-flatpak}"
 FORMAT="${1:-all}"
 RPM_RELEASES="${RPM_RELEASES:-44 45}"   # Fedora releases that get an .rpm
-BASE_RELEASE="${BASE_RELEASE:-44}"      # Fedora release for deb/AppImage/Flatpak
+BASE_RELEASE="${BASE_RELEASE:-44}"      # Fedora release for AppImage/Flatpak
+DEB_RELEASE="${DEB_RELEASE:-26.04}"     # Ubuntu release the .deb is built on
 
 case "$FORMAT" in
   all|deb|rpm|appimage|flatpak) ;;
@@ -57,6 +65,8 @@ read -r -d '' -a RPM_RELEASE_LIST <<< "$RPM_RELEASES" || true
 for r in "${RPM_RELEASE_LIST[@]}" "$BASE_RELEASE"; do
   [[ "$r" =~ ^[0-9]+$ ]] || { echo "not a Fedora release number: $r" >&2; exit 2; }
 done
+[[ "$DEB_RELEASE" =~ ^[0-9]+\.[0-9]+$ ]] \
+  || { echo "not an Ubuntu release number: $DEB_RELEASE" >&2; exit 2; }
 
 # Is this Fedora release one we build an .rpm for?
 wants_rpm() {
@@ -67,15 +77,16 @@ wants_rpm() {
   return 1
 }
 
-# What to build on a given Fedora release: the non-rpm formats only on
+# What to build on a given Fedora release: the AppImage and Flatpak only on
 # BASE_RELEASE, the rpm on every release in RPM_RELEASES. Prints the formats,
-# or nothing when that release has no work for the requested FORMAT.
+# or nothing when that release has no work for the requested FORMAT. (The deb
+# is not built on Fedora at all — see the Ubuntu step at the bottom.)
 formats_for() {
   local release="$1" out=""
   if [[ "$release" == "$BASE_RELEASE" ]]; then
     case "$FORMAT" in
-      all) out="deb appimage flatpak" ;;
-      deb|appimage|flatpak) out="$FORMAT" ;;
+      all) out="appimage flatpak" ;;
+      appimage|flatpak) out="$FORMAT" ;;
     esac
   fi
   if [[ "$FORMAT" == all || "$FORMAT" == rpm ]] && wants_rpm "$release"; then
@@ -84,16 +95,16 @@ formats_for() {
   echo "$out"
 }
 
-# Build the image for one Fedora release and run the given formats in it.
-build_on() {
-  local release="$1" formats="$2"
-  local image="mdv-build:f$release"
+# Build one image and run the given formats in it.
+#   build_in <image tag> <Dockerfile> <build arg> <label> <formats>
+build_in() {
+  local image="$1" dockerfile="$2" build_arg="$3" label="$4" formats="$5"
 
   echo "==> build image: $image"
-  "$DOCKER" build --build-arg "FEDORA=$release" -t "$image" docker/
+  "$DOCKER" build -f "$dockerfile" --build-arg "$build_arg" -t "$image" docker/
 
   mkdir -p "$FLATPAK_CACHE"
-  echo "==> build [$formats ] on Fedora $release in $image (as uid $(id -u))"
+  echo "==> build [ ${formats# } ] on $label in $image (as uid $(id -u))"
   # --platform=linux/amd64: run as x86_64 regardless of host (no-op on x86_64,
   # emulated on arm64) — matches the pinned-x86_64 image + toolchain above.
   "$DOCKER" run --rm --platform=linux/amd64 \
@@ -129,9 +140,15 @@ built=0
 for release in $(printf '%s\n' "$BASE_RELEASE" "${RPM_RELEASE_LIST[@]}" | sort -un); do
   formats="$(formats_for "$release")"
   [[ -n "${formats// /}" ]] || continue
-  build_on "$release" "$formats"
+  build_in "mdv-build:f$release" docker/Dockerfile "FEDORA=$release" \
+           "Fedora $release" "$formats"
   built=1
 done
+if [[ "$FORMAT" == all || "$FORMAT" == deb ]]; then
+  build_in "mdv-build:ubuntu$DEB_RELEASE" docker/Dockerfile.deb \
+           "UBUNTU=$DEB_RELEASE" "Ubuntu $DEB_RELEASE" "deb"
+  built=1
+fi
 [[ "$built" == 1 ]] || { echo "nothing to build for: $FORMAT" >&2; exit 2; }
 
 echo "==> artifacts in dist/:"

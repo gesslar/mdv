@@ -9,10 +9,11 @@
 #     make flatpak  → dist/mdv-<version>-<arch>.flatpak  (KDE runtime; pulls the SDK once)
 #     make appimage → dist/mdv-<version>-<arch>.AppImage (patchelf-free; needs appimagetool)
 #
-#     make linux → all of the above, built in pinned Fedora containers
+#     make linux → all of the above, built in pinned containers
 #                  (reproducible, CI-ready, artifacts owned by you). The .rpm
 #                  is built once per supported Fedora release (44 and 45);
-#                  the other formats once. See docker/dist.sh.
+#                  the .deb on Ubuntu 26.04; the other formats once on
+#                  Fedora. See docker/dist.sh.
 #
 # A .deb needs dpkg-deb on PATH; a .rpm needs rpmbuild; a .flatpak needs flatpak
 # + flatpak-builder; an .AppImage needs appimagetool. See DEVELOPMENT.md for how
@@ -86,9 +87,10 @@ flatpak:
 appimage: release
 	scripts/appimage.sh
 
-# linux: build EVERY format (deb, rpm, AppImage, Flatpak) in pinned Fedora
-# containers (docker/Dockerfile) — reproducible, CI-trivial, artifacts owned by
-# you. The whole Linux packaging surface in one command: an .rpm for each
-# supported Fedora release, the rest once. See docker/dist.sh.
+# linux: build EVERY format (deb, rpm, AppImage, Flatpak) in pinned containers
+# (docker/Dockerfile for Fedora, docker/Dockerfile.deb for Ubuntu) —
+# reproducible, CI-trivial, artifacts owned by you. The whole Linux packaging
+# surface in one command: an .rpm for each supported Fedora release, the .deb
+# on Ubuntu, the rest once. See docker/dist.sh.
 linux:
 	docker/dist.sh
