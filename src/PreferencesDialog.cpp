@@ -430,15 +430,46 @@ void PreferencesDialog::deleteThemeFromCombo(QComboBox *combo) {
                          tr("Could not delete the theme file."));
     return;
   }
-  // Repopulate every picker, preserving each one's current selection. Wherever
-  // the deleted id was selected, findData == -1 falls back to the first entry
-  // (a bundled theme) — and if it was the persisted choice, ContentTheme::
-  // reload() resolves the missing file to the default on next load anyway.
-  populateThemeCombo(m_themeCombo->currentData().toString());
-  populateTypedCombo(m_lightCombo, QStringLiteral("light"),
-                     m_lightCombo->currentData().toString());
-  populateTypedCombo(m_darkCombo, QStringLiteral("dark"),
-                     m_darkCombo->currentData().toString());
+  // The file is gone and Cancel can't bring it back, so anything that still
+  // names it is fixed up now rather than left for OK. Each of the three theme
+  // settings falls back to its own default: the manual theme and the dark
+  // slot to Blackboard, the light slot to Whiteboard — so with "follow
+  // system" on, a deleted light theme is replaced by a light one. Only a
+  // setting that really stored the deleted theme is rewritten; nothing else
+  // in the dialog is committed.
+  struct Slot {
+    QString key;
+    QString fallback;
+    QComboBox *combo;
+  };
+  const Slot themeSlots[] = {
+      {QStringLiteral("theme/content"), QStringLiteral("blackboard"),
+       m_themeCombo},
+      {QStringLiteral("theme/light"), QStringLiteral("whiteboard"),
+       m_lightCombo},
+      {QStringLiteral("theme/dark"), QStringLiteral("blackboard"), m_darkCombo},
+  };
+  QSettings s;
+  bool storedChoiceChanged = false;
+  QString selection[3];
+  for(int i = 0; i < 3; ++i) {
+    const Slot &slot = themeSlots[i];
+    if(s.value(slot.key).toString() == id) {
+      s.setValue(slot.key, slot.fallback);
+      storedChoiceChanged = true;
+    }
+    // A picker that was showing the deleted theme shows that slot's default;
+    // the others keep whatever they had selected.
+    const QString current = slot.combo->currentData().toString();
+    selection[i] = current == id ? slot.fallback : current;
+  }
+
+  populateThemeCombo(selection[0]);
+  populateTypedCombo(m_lightCombo, QStringLiteral("light"), selection[1]);
+  populateTypedCombo(m_darkCombo, QStringLiteral("dark"), selection[2]);
+
+  // If documents were using it, re-render them with the replacement now.
+  if(storedChoiceChanged) emit preferencesApplied();
 }
 
 void PreferencesDialog::refreshThemeFromCombo(QComboBox *combo,

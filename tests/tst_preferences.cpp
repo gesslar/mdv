@@ -551,15 +551,73 @@ private slots:
     toolButton(dialog(), QStringLiteral("Delete"), c.theme)->click();
     c.cancel->click();  // the delete already happened; Cancel can't undo it
 
-    QEXPECT_FAIL("",
-                 "KNOWN BUG: deleting the theme in use and then pressing "
-                 "Cancel leaves the setting pointing at the deleted "
-                 "theme (it falls back to Blackboard with a warning on "
-                 "every launch)",
-                 Continue);
-    QVERIFY2(ContentTheme::availableThemes().contains(
-                 QSettings().value(QStringLiteral("theme/content")).toString()),
-             "the stored theme no longer exists");
+    QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
+             QStringLiteral("blackboard"));
+    ContentTheme::active().reload();
+    ContentTheme blackboard;
+    QVERIFY(blackboard.loadBundled(QStringLiteral("blackboard")));
+    QCOMPARE(ContentTheme::active().name(), blackboard.name());
+  }
+
+  // With "follow system" on, each slot falls back to a theme of its own kind:
+  // a deleted light theme to Whiteboard, a deleted dark theme to Blackboard.
+  // The other slot, and the manual choice, are left as they were.
+  void deletingAFollowedThemeFallsBackToItsOwnKind_data() {
+    QTest::addColumn<QString>("type");
+    QTest::addColumn<QString>("key");
+    QTest::addColumn<QString>("fallback");
+    QTest::newRow("light slot") << "light" << "theme/light" << "whiteboard";
+    QTest::newRow("dark slot") << "dark" << "theme/dark" << "blackboard";
+  }
+
+  void deletingAFollowedThemeFallsBackToItsOwnKind() {
+    QFETCH(QString, type);
+    QFETCH(QString, key);
+    QFETCH(QString, fallback);
+    QVERIFY(ContentTheme::importThemeFile(
+        themeFile(QStringLiteral("mine.json"),
+                  themeJson("Mine", type.toLatin1().constData())),
+        nullptr, nullptr));
+    QVERIFY(ContentTheme::importThemeFile(
+        themeFile(QStringLiteral("other.json"), themeJson("Other", "dark")),
+        nullptr, nullptr));
+    QSettings s;
+    s.setValue(QStringLiteral("theme/followSystem"), true);
+    s.setValue(key, QStringLiteral("mine"));
+    s.setValue(QStringLiteral("theme/content"), QStringLiteral("other"));
+    reopen();
+    const Controls c(dialog());
+    QComboBox *picker = type == QLatin1String("light") ? c.light : c.dark;
+    QCOMPARE(picker->currentData().toString(), QStringLiteral("mine"));
+
+    answerNextMessageBox(QMessageBox::Yes);
+    toolButton(dialog(), QStringLiteral("Delete"), picker)->click();
+    QCOMPARE(picker->currentData().toString(), fallback);
+    c.cancel->click();
+
+    QCOMPARE(QSettings().value(key).toString(), fallback);
+    QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
+             QStringLiteral("other"));
+    QVERIFY(QSettings().value(QStringLiteral("theme/followSystem")).toBool());
+  }
+
+  // Deleting a theme that is merely selected in the dialog, not the saved
+  // choice, commits nothing: Cancel still leaves the settings as they were.
+  void deletingAnUnsavedSelectionChangesNoSetting() {
+    QVERIFY(ContentTheme::importThemeFile(
+        themeFile(QStringLiteral("night.json"), themeJson("Night", "dark")),
+        nullptr, nullptr));
+    reopen();
+    const Controls c(dialog());
+    const QString saved =
+        QSettings().value(QStringLiteral("theme/content")).toString();
+    c.theme->setCurrentIndex(c.theme->findData(QStringLiteral("night")));
+
+    answerNextMessageBox(QMessageBox::Yes);
+    toolButton(dialog(), QStringLiteral("Delete"), c.theme)->click();
+    c.cancel->click();
+    QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
+             saved);
   }
 
   // "Reload" re-applies one theme from disk without committing anything
