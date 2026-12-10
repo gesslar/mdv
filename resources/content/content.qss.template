@@ -1,4 +1,4 @@
-/* mdv.qt — Document content structural stylesheet.
+/* mdv — Document content structural stylesheet.
  *
  * Placeholders @{key.path} are resolved at load time against:
  *   - the active content theme JSON  (colors.*, spacing.*)

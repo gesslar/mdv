@@ -67,7 +67,7 @@ find_package(Qt6 6.10 REQUIRED
 # --- Non-Qt dependencies ------------------------------------------------------
 #
 # Acquisition rule for build-time deps: take them from the system package
-# manager wherever it has them (Linux/macOS), and only build in-tree where the
+# manager wherever it has them (Linux), and only build in-tree where the
 # platform has no package, or where we need a fix no release has yet (md4c,
 # below). Distribution linkage — which .so the
 # .deb pulls, which .dll the installer bundles — is a packaging concern handled
@@ -139,7 +139,7 @@ endif()
 # KSyntaxHighlighting — code-block tokenizer; we map its default styles onto
 # the active content theme's syntax.* colors.
 #
-# System package on Linux/macOS, FetchContent on
+# System package on Linux, FetchContent on
 # Windows where there's no package. KSH is a KDE Framework, so the Windows
 # branch also has to FetchContent extra-cmake-modules (ECM) first — KSH does
 # find_package(ECM) at configure time. The KSH build also runs the
@@ -153,7 +153,7 @@ endif()
 # the same namespaced alias (KDE Frameworks add it via add_library(ALIAS)).
 # The ${KSH} indirection keeps the link line uniform regardless.
 if(WIN32)
-    # KSH pulls Qt6::Network transitively. On Linux/macOS the system
+    # KSH pulls Qt6::Network transitively. On Linux the system
     # find_package(KF6SyntaxHighlighting) drags it in via the exported config's
     # find_dependency(); on the FetchContent path the consumer (this project)
     # has to declare it. Add it once here so the warning goes away and the
@@ -292,7 +292,7 @@ if(WIN32)
 
     # --- KSyntaxHighlighting ----------------------------------------------
     #
-    # Pinned to v6.26.0 so the API matches the Linux/macOS find_package side
+    # Pinned to v6.26.0 so the API matches the Linux find_package side
     # (system KF6 is 6.26.0 on the dev box). With ECM resolvable from the
     # prefix above, KSH builds + installs its data resources into the lib,
     # so the deployed DLL travels with all syntax/theme defs baked in.
@@ -339,8 +339,8 @@ if(WIN32)
     endif()
     set(KSH KF6::SyntaxHighlighting)
 else()
-    # The Qt installer doesn't bundle KF6, so off Linux/macOS-with-MacPorts the
-    # user supplies it via -DCMAKE_PREFIX_PATH=<prefix>. See DEVELOPMENT.md.
+    # From the system package manager; if it lives elsewhere, the user
+    # supplies it via -DCMAKE_PREFIX_PATH=<prefix>. See DEVELOPMENT.md.
     find_package(KF6SyntaxHighlighting REQUIRED)
     set(KSH KF6::SyntaxHighlighting)
 endif()
@@ -492,7 +492,7 @@ endif()
 # themed icon so the Wayland/X11 compositor can match the running window
 # (app_id "dev.gesslar.mdv") to its icon, and software centers can list the app.
 # On Wayland the dock icon comes ONLY from this .desktop match, never from
-# QApplication::setWindowIcon(). No-op for Windows/macOS packaging.
+# QApplication::setWindowIcon(). No-op for Windows packaging.
 if(UNIX AND NOT APPLE)
     include(GNUInstallDirs)
 

@@ -12,3 +12,9 @@
 # clang-format the tree to .clang-format (+ introduced the lint tooling)
 91d458dc47bf8d5fad35ffd2353deff3d0980eab
 eabd2852a3d55e5a545a58763ae2dff1231086fd
+
+# clang-format src/ so `make format-check` passes
+0ef8d082e431d1e2a9bcd3568e623b80a634b91f
+
+# clang-format tests/
+b6e2600eeab66466b60f7b807f7ca7fbc6912eac

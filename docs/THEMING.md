@@ -23,7 +23,6 @@ What a theme does **not** control, by design:
 - **Imported** themes live in a per-user folder, created on first import (open
   it from **File → Preferences → Open themes folder**):
   - Linux: `~/.local/share/gesslar/mdv/themes/`
-  - macOS: `~/Library/Application Support/gesslar/mdv/themes/`
   - Windows: `%LOCALAPPDATA%\gesslar\mdv\themes\`
 - The **id** is the filename minus `.content.json` (e.g. `blackboard`); the
   **display name** in Preferences is the JSON `name` field. A bundled id wins

@@ -31,7 +31,7 @@ A fast, minimal desktop Markdown viewer built with Qt 6 and C++.
 ## Building
 
 See **[DEVELOPMENT.md](DEVELOPMENT.md)** for prerequisites (Qt 6, CMake,
-Ninja; KSyntaxHighlighting on Linux/macOS — fetched in-tree on Windows).
+Ninja; KSyntaxHighlighting on Linux — fetched in-tree on Windows).
 Then:
 
 ```bash

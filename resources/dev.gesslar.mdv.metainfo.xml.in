@@ -24,8 +24,8 @@
 
   <launchable type="desktop-id">dev.gesslar.mdv.desktop</launchable>
 
-  <url type="homepage">https://github.com/gesslar/mdv.qt</url>
-  <url type="bugtracker">https://github.com/gesslar/mdv.qt/issues</url>
+  <url type="homepage">https://github.com/gesslar/mdv</url>
+  <url type="bugtracker">https://github.com/gesslar/mdv/issues</url>
 
   <developer id="dev.gesslar">
     <name>gesslar</name>
@@ -45,19 +45,19 @@
        release tag instead of main before submitting to Flathub. -->
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/gesslar/mdv.qt/main/screenshots/syntax-highlighting.png</image>
+      <image>https://raw.githubusercontent.com/gesslar/mdv/main/screenshots/syntax-highlighting.png</image>
       <caption>Syntax-highlighted code blocks, colored from the active theme</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/gesslar/mdv.qt/main/screenshots/elements.png</image>
+      <image>https://raw.githubusercontent.com/gesslar/mdv/main/screenshots/elements.png</image>
       <caption>Tables, blockquotes, and inline versus block code</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/gesslar/mdv.qt/main/screenshots/preferences.png</image>
+      <image>https://raw.githubusercontent.com/gesslar/mdv/main/screenshots/preferences.png</image>
       <caption>Choosing the content theme and prose/monospace fonts</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/gesslar/mdv.qt/main/screenshots/empty.png</image>
+      <image>https://raw.githubusercontent.com/gesslar/mdv/main/screenshots/empty.png</image>
       <caption>A fresh, empty window</caption>
     </screenshot>
   </screenshots>

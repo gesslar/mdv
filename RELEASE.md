@@ -21,12 +21,13 @@ That's it. The workflow:
 - Verifies the version bump (extracts `VERSION` from `CMakeLists.txt`,
   compares against existing `v*.*.*` tags — if nothing's changed, the
   workflow ends green with a notice and creates nothing).
-- Builds the Windows NSIS installer in parallel with the four Linux
-  artifacts (`.deb`, `.rpm`, `.AppImage`, `.flatpak`).
+- Builds the Windows NSIS installer in parallel with the Linux
+  artifacts (`.deb`, one `.rpm` per supported Fedora release, `.AppImage`,
+  `.flatpak`).
 - After **all** builds succeed, creates and pushes a `v<version>` tag
   against the exact commit it built (pinned via `github.sha`, so a push
   to `main` mid-run can't move the tag).
-- Creates a GitHub Release attached to that tag, with all five artifacts
+- Creates a GitHub Release attached to that tag, with all of those artifacts
   uploaded and auto-generated release notes pulled from merged PRs since
   the previous tag.
 
@@ -129,7 +130,7 @@ submission**, so this setting is irrelevant there — flip it back to `true`
 
 ### Local Linux build needs WSL2 + an ext4 path on Windows
 
-`make linux` works directly on Linux and macOS hosts. On Windows, it
+`make linux` works directly on a Linux host. On Windows, it
 needs **WSL2**, not Git Bash:
 
 - Git Bash's MSYS path translation mangles the `docker run -v` flags
@@ -145,8 +146,8 @@ The working recipe on a Windows dev box:
 ```bash
 # Open a WSL2 shell (Start menu → "Ubuntu", or `wsl` from PowerShell)
 cd ~
-git clone https://github.com/gesslar/mdv.qt.git
-cd mdv.qt
+git clone https://github.com/gesslar/mdv.git
+cd mdv
 make linux
 ```
 

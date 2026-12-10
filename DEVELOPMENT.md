@@ -11,9 +11,7 @@
 > **KSyntaxHighlighting** comes from the system package manager wherever it
 > has it. On Linux that's the commands below. On Windows it isn't packaged, so
 > CMake fetches and builds it in-tree (plus extra-cmake-modules) — nothing to
-> install beyond Qt + a C++ toolchain. On macOS it isn't carried by Homebrew;
-> install it via MacPorts (or KDE Craft) and point CMake at it with
-> `-DCMAKE_PREFIX_PATH`. The per-platform steps are below.
+> install beyond Qt + a C++ toolchain. The per-platform steps are below.
 >
 > **md4c** (the CommonMark + GFM markdown parser) and **QWindowKit** are not
 > installed at all: CMake downloads a pinned commit of each at configure time
@@ -44,24 +42,6 @@ sudo apt install qtcreator
 ```bash
 sudo pacman -S qt6-base syntax-highlighting cmake ninja gcc qtcreator
 ```
-
-### macOS
-
-The official **[Qt online installer](https://www.qt.io/download-qt-installer)** is the easiest path. Pick Qt 6.10+ with the Widgets module. Then:
-
-```bash
-brew install cmake ninja
-```
-
-Or via Homebrew end-to-end:
-
-```bash
-brew install qt cmake ninja
-```
-
-(Homebrew's `qt` is sometimes a release behind upstream — fine for this project, but verify with `qmake6 --version`.)
-
-KSyntaxHighlighting (KDE Frameworks 6) isn't in Homebrew core; on macOS install it via **MacPorts** (`port install kf6-syntax-highlighting`) or a KDE Craft build, and point CMake at it with `-DCMAKE_PREFIX_PATH=...`. macOS support is best-effort — primary development is on Linux.
 
 ### Windows
 
@@ -326,7 +306,7 @@ of reach: its Qt is older than mdv's minimum.
 
 **Tooling**: Docker — nothing else; the image carries the full toolchain. Docker
 is the most widely available engine, and since Docker Desktop runs Linux
-containers on Windows and macOS, a dev on *any* OS can produce the Linux
+containers on Windows too, a dev on either OS can produce the Linux
 artifacts — a Windows dev builds the native installer (`make windows`) **and** all
 four Linux formats (`make linux`) from one box. `docker/dist.sh` runs the
 container as your uid/gid (`--user`, plus a read-only `/etc/passwd` mount so
@@ -339,9 +319,6 @@ the script handles all of it and caches the `org.kde.Platform` runtime under
 > A Fedora base has the same recent glibc + RELR libs as the host, so the
 > AppImage's glibc floor is unchanged — the win is reproducibility/CI, not
 > old-distro portability. The AppImage stays patchelf-free in the container too.
-
-macOS will get its own `Makefile.dist.macos` include when that build path is
-ready.
 
 ## Packaging (Windows)
 
@@ -447,15 +424,6 @@ folders to `cmake/MakeMsix.cmake` as `STAGE_DIR`.
 3. Pick a kit (Qt 6.x + your compiler)
 4. Build / Run from the toolbar
 
-The repo includes a Qt Creator color scheme variant at `/projects/Blackboard.xml`
-(in this development tree). To install it system-wide:
-
-- Linux: `cp Blackboard.xml ~/.config/QtProject/qtcreator/styles/`
-- macOS: `cp Blackboard.xml ~/Library/Preferences/QtProject/qtcreator/styles/`
-- Windows: `copy Blackboard.xml %APPDATA%\QtProject\qtcreator\styles\`
-
-Then in Qt Creator: **Edit → Preferences → Text Editor → Fonts & Colors → Blackboard**.
-
 ## Using Claude Code
 
 The repo carries a project settings file, `.claude/settings.json`, that enables
@@ -469,7 +437,6 @@ sure it's on `PATH`:
 - Fedora: `sudo dnf install clang-tools-extra`
 - Debian/Ubuntu: `sudo apt install clangd`
 - Arch: `sudo pacman -S clang`
-- macOS: `brew install llvm`, then add `$(brew --prefix llvm)/bin` to `PATH`
 - Windows: `winget install LLVM.LLVM`
 
 clangd reads the `build/compile_commands.json` that `make build` emits, so run
@@ -479,27 +446,44 @@ using Claude Code.
 ## Project layout
 
 ```
-src/
+src/                        # the app
   main.cpp                  # entry point, QApplication, CLI args
   MainWindow.{h,cpp}        # top-level window, menus, shortcuts
+  TitleBar.{h,cpp}          # custom title bar (QWindowKit)
+  WindowsChrome.{h,cpp}     # Windows-only window frame tweaks
   EditorArea.{h,cpp}        # splitter tree, active-group tracking, file routing
   EditorGroup.{h,cpp}       # one tabbed editor group (QTabWidget subclass)
   TabBar.{h,cpp}            # QTabBar with cross-group drag support
-  DocumentView.{h,cpp}      # one tab — owns a QTextBrowser and a file path
+  DocumentView.{h,cpp}      # one tab: a QTextBrowser, its file, hot reload
+  FindBar.{h,cpp}           # find-in-document bar
+  OutlinePanel.{h,cpp}      # heading outline
   Markdown.{h,cpp}          # md4c → HTML, with code-block post-processing
   Highlighter.{h,cpp}       # KSyntaxHighlighting → themed inline-styled spans
   ContentTheme.{h,cpp}      # loads a bundled/imported theme JSON, resolves QSS
+  Theme.{h,cpp}             # app (chrome) palette
+  CodiconFont.{h,cpp}       # bundled icon font
   PreferencesDialog.{h,cpp} # theme picker/import + follow-system + font settings
+tests/                      # Qt Test suite (`make test`)
 resources/
   content/content.qss.template  # structural CSS for rendered markdown
   themes/*.content.json         # bundled content themes (3 dark/light pairs)
-  icons/mdv.png                 # app icon
+  icons/, fonts/                # app icon, icon font
+  *.desktop, *.metainfo.xml.in  # Linux desktop entry and AppStream metadata
+  mdv.rc                        # Windows exe icon and version resource
+cmake/                 # packaging (CPack, NSIS template, MSIX), uninstall
+scripts/               # AppImage build + lint, MSIX manifest and logos,
+                       # Windows stage check
+docker/                # build images and dist.sh for the Linux packages
+dev.gesslar.mdv.yml    # Flatpak manifest
 examples/              # showcase docs (markdown elements, syntax highlighting)
-CMakeLists.txt
-Makefile               # build shortcuts (wraps CMake + Ninja)
+screenshots/           # shown by software centres via the AppStream metadata
 docs/
   THEMING.md     # how to author content themes
   templating.md  # the content-stylesheet templating internals
+CMakeLists.txt
+Makefile               # build shortcuts (wraps CMake + Ninja)
+Makefile.dist.linux    # packaging targets, included by Makefile per OS
+Makefile.dist.windows
 ```
 
 ## Settings & state
@@ -508,14 +492,12 @@ Preferences (theme selection, follow-system toggle, prose/mono fonts, outline
 default) and recent files persist via `QSettings`:
 
 - **Linux**: `~/.config/gesslar/mdv.conf`
-- **macOS**: `~/Library/Preferences/com.gesslar.mdv.plist`
 - **Windows**: `HKEY_CURRENT_USER\Software\gesslar\mdv`
 
 Imported content themes are stored separately under the data location
 (`QStandardPaths::AppDataLocation`), created on first import:
 
 - **Linux**: `~/.local/share/gesslar/mdv/themes/`
-- **macOS**: `~/Library/Application Support/gesslar/mdv/themes/`
 - **Windows**: `%LOCALAPPDATA%\gesslar\mdv\themes\`
 
 (Organisation/application names are set in `main.cpp`.)

@@ -1,7 +1,6 @@
 # Build outputs
 build/
 build-*/
-out/
 dist/
 *.user
 *.user.*

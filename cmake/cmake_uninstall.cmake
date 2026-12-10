@@ -1,6 +1,6 @@
 # Reverses `cmake --install` by removing every file it recorded in
 # install_manifest.txt. Invoked by `make uninstall`. Portable: CMake reads the
-# manifest and removes each path, so it behaves the same on Linux/macOS/Windows
+# manifest and removes each path, so it behaves the same on Linux and Windows
 # without relying on a platform shell.
 #
 #   cmake -DMANIFEST=<build-dir>/install_manifest.txt -P cmake/cmake_uninstall.cmake
