@@ -20,9 +20,10 @@ bool forceColorScheme(Qt::ColorScheme scheme) {
   return QGuiApplication::styleHints()->colorScheme() == scheme;
 }
 
-QByteArray themeJson(const QByteArray &name, const QByteArray &type,
-                     const QByteArray &colors = "{\"text.foreground\":\"#111111\"}",
-                     const QByteArray &extra = QByteArray()) {
+QByteArray
+themeJson(const QByteArray &name, const QByteArray &type,
+          const QByteArray &colors = "{\"text.foreground\":\"#111111\"}",
+          const QByteArray &extra = QByteArray()) {
   return "{\"name\":\"" + name + "\",\"type\":\"" + type +
          "\",\"colors\":" + colors + extra + "}";
 }
@@ -50,9 +51,7 @@ private slots:
     QGuiApplication::styleHints()->unsetColorScheme();
   }
 
-  void cleanupTestCase() {
-    QGuiApplication::styleHints()->unsetColorScheme();
-  }
+  void cleanupTestCase() { QGuiApplication::styleHints()->unsetColorScheme(); }
 
   // --- Bundled themes ---------------------------------------------------
 
@@ -68,7 +67,8 @@ private slots:
       else if(type == QLatin1String("dark")) ++dark;
       else QFAIL(qPrintable(id + QStringLiteral(" has type ") + type));
       QVERIFY(!ContentTheme::displayNameFor(id).isEmpty());
-      QVERIFY(ContentTheme::displayNameFor(id) != id);  // a real name, not the id
+      QVERIFY(ContentTheme::displayNameFor(id) !=
+              id);  // a real name, not the id
     }
     QCOMPARE(light, 3);
     QCOMPARE(dark, 3);
@@ -134,10 +134,10 @@ private slots:
     ContentTheme t;
     QVERIFY(!t.loadBundled(QStringLiteral("no-such-theme")));
     QVERIFY(!t.loadFile(inbox() + QStringLiteral("/missing.json")));
-    QVERIFY(!t.loadFile(mdvtest::writeFile(inbox(), QStringLiteral("bad.json"),
-                                           "{ not json")));
-    QVERIFY(!t.loadFile(mdvtest::writeFile(inbox(), QStringLiteral("arr.json"),
-                                           "[1,2,3]")));
+    QVERIFY(!t.loadFile(
+        mdvtest::writeFile(inbox(), QStringLiteral("bad.json"), "{ not json")));
+    QVERIFY(!t.loadFile(
+        mdvtest::writeFile(inbox(), QStringLiteral("arr.json"), "[1,2,3]")));
   }
 
   // A failed load must not leave a half-replaced theme behind.
@@ -145,8 +145,8 @@ private slots:
     ContentTheme t;
     QVERIFY(t.loadBundled(QStringLiteral("blackboard")));
     const QString before = t.qss();
-    QVERIFY(!t.loadFile(mdvtest::writeFile(inbox(), QStringLiteral("bad.json"),
-                                           "{ not json")));
+    QVERIFY(!t.loadFile(
+        mdvtest::writeFile(inbox(), QStringLiteral("bad.json"), "{ not json")));
     QCOMPARE(t.name(), QStringLiteral("Blackboard"));
     QCOMPARE(t.qss(), before);
   }
@@ -200,17 +200,17 @@ private slots:
   void blockBackgroundsAreFlattenedOntoThePage() {
     QFETCH(QString, key);
     // White at ~50% over black is mid grey.
-    const ContentTheme t = loaded(themeJson(
-        "T", "dark",
-        "{\"text.background\":\"#000000\",\"" + key.toUtf8() +
-            "\":\"#ffffff80\"}"));
+    const ContentTheme t =
+        loaded(themeJson("T", "dark",
+                         "{\"text.background\":\"#000000\",\"" + key.toUtf8() +
+                             "\":\"#ffffff80\"}"));
     QCOMPARE(t.renderedColor(key), QStringLiteral("#808080"));
 
     // 25% red over white.
-    const ContentTheme u = loaded(themeJson(
-        "T", "light",
-        "{\"text.background\":\"#ffffff\",\"" + key.toUtf8() +
-            "\":\"#ff000040\"}"));
+    const ContentTheme u =
+        loaded(themeJson("T", "light",
+                         "{\"text.background\":\"#ffffff\",\"" + key.toUtf8() +
+                             "\":\"#ff000040\"}"));
     const QColor c(u.renderedColor(key));
     QCOMPARE(c.alpha(), 255);
     QCOMPARE(c.red(), 255);
@@ -238,8 +238,8 @@ private slots:
   // With no page colour to mix onto, the tint is kept (right hue, right
   // alpha) rather than turned into something else.
   void translucentBlockWithoutAPageColourKeepsItsTint() {
-    const ContentTheme t = loaded(
-        themeJson("T", "dark", "{\"code.background\":\"#ff000080\"}"));
+    const ContentTheme t =
+        loaded(themeJson("T", "dark", "{\"code.background\":\"#ff000080\"}"));
     QTest::ignoreMessage(QtWarningMsg,
                          QRegularExpression(QStringLiteral("translucent")));
     const QColor c(t.renderedColor(QStringLiteral("code.background")));
@@ -287,9 +287,10 @@ private slots:
   }
 
   void spacingAndWeightsComeFromTheTheme() {
-    const ContentTheme t = loaded(themeJson(
-        "T", "dark", "{\"text.foreground\":\"#111111\"}",
-        ",\"spacing\":{\"paragraph\":\"7em\"},\"weights\":{\"heading\":\"650\"}"));
+    const ContentTheme t =
+        loaded(themeJson("T", "dark", "{\"text.foreground\":\"#111111\"}",
+                         ",\"spacing\":{\"paragraph\":\"7em\"},\"weights\":{"
+                         "\"heading\":\"650\"}"));
     QCOMPARE(t.renderedColor(QStringLiteral("spacing.paragraph")),
              QStringLiteral("7em"));
     QCOMPARE(t.spacing(QStringLiteral("paragraph")), QStringLiteral("7em"));
@@ -301,8 +302,7 @@ private slots:
   void missingWeightHasADefault() {
     const ContentTheme t = loaded(themeJson("T", "dark"));
     bool ok = false;
-    const int w =
-        t.renderedColor(QStringLiteral("weights.heading")).toInt(&ok);
+    const int w = t.renderedColor(QStringLiteral("weights.heading")).toInt(&ok);
     QVERIFY(ok);
     QVERIFY(w >= 100 && w <= 900);
   }
@@ -333,8 +333,8 @@ private slots:
   void missingThemeFallsBackToTheDefault() {
     QSettings().setValue(QStringLiteral("theme/content"),
                          QStringLiteral("deleted-long-ago"));
-    QTest::ignoreMessage(
-        QtWarningMsg, QRegularExpression(QStringLiteral("failed to load")));
+    QTest::ignoreMessage(QtWarningMsg,
+                         QRegularExpression(QStringLiteral("failed to load")));
     ContentTheme::active().reload();
     QCOMPARE(ContentTheme::active().name(), QStringLiteral("Blackboard"));
     QVERIFY(!ContentTheme::active().qss().contains(QStringLiteral("@{")));
@@ -376,10 +376,12 @@ private slots:
   // --- Imported themes --------------------------------------------------
 
   void importCopiesTheThemeIntoTheUserFolder() {
-    const QString src = mdvtest::writeFile(inbox(), QStringLiteral("solar.json"),
-                                           themeJson("Solar Flare", "light"));
+    const QString src =
+        mdvtest::writeFile(inbox(), QStringLiteral("solar.json"),
+                           themeJson("Solar Flare", "light"));
     QString id, error;
-    QVERIFY2(ContentTheme::importThemeFile(src, &id, &error), qPrintable(error));
+    QVERIFY2(ContentTheme::importThemeFile(src, &id, &error),
+             qPrintable(error));
     QCOMPARE(id, QStringLiteral("solar"));
     QVERIFY(QFile::exists(ContentTheme::userThemePath(id)));
     QVERIFY(QFile::exists(src));  // a copy, not a move
@@ -399,11 +401,11 @@ private slots:
   }
 
   void importAcceptsNullOutParameters() {
-    const QString src = mdvtest::writeFile(inbox(), QStringLiteral("quiet.json"),
-                                           themeJson("Quiet", "dark"));
+    const QString src = mdvtest::writeFile(
+        inbox(), QStringLiteral("quiet.json"), themeJson("Quiet", "dark"));
     QVERIFY(ContentTheme::importThemeFile(src, nullptr, nullptr));
-    QVERIFY(!ContentTheme::importThemeFile(inbox() + QStringLiteral("/nope.json"),
-                                           nullptr, nullptr));
+    QVERIFY(!ContentTheme::importThemeFile(
+        inbox() + QStringLiteral("/nope.json"), nullptr, nullptr));
   }
 
   void importRejectsThingsThatAreNotThemes_data() {
@@ -418,8 +420,8 @@ private slots:
                              << QByteArray("{\"name\":\"A\",\"colors\":"
                                            "{\"text.foreground\":\"#111\"}}");
     QTest::newRow("bad type") << "a.json" << themeJson("A", "sepia");
-    QTest::newRow("bundled name") << "blackboard.json"
-                                  << themeJson("Impostor", "dark");
+    QTest::newRow("bundled name")
+        << "blackboard.json" << themeJson("Impostor", "dark");
     QTest::newRow("bundled name, full suffix")
         << "whiteboard.content.json" << themeJson("Impostor", "light");
   }
@@ -437,8 +439,8 @@ private slots:
 
   void importOfAMissingFileIsRejected() {
     QString id, error;
-    QVERIFY(!ContentTheme::importThemeFile(inbox() + QStringLiteral("/nope.json"),
-                                           &id, &error));
+    QVERIFY(!ContentTheme::importThemeFile(
+        inbox() + QStringLiteral("/nope.json"), &id, &error));
     QVERIFY(!error.isEmpty());
   }
 
@@ -478,7 +480,8 @@ private slots:
                                            themeJson("Temp", "dark"));
     QVERIFY(ContentTheme::importThemeFile(src, nullptr, nullptr));
     QVERIFY(ContentTheme::removeUserTheme(QStringLiteral("temp")));
-    QVERIFY(!QFile::exists(ContentTheme::userThemePath(QStringLiteral("temp"))));
+    QVERIFY(
+        !QFile::exists(ContentTheme::userThemePath(QStringLiteral("temp"))));
     QCOMPARE(ContentTheme::availableThemes().size(), 6);
 
     QVERIFY(!ContentTheme::removeUserTheme(QStringLiteral("temp")));  // gone
@@ -498,8 +501,8 @@ private slots:
     QCOMPARE(ContentTheme::active().name(), QStringLiteral("Gone"));
 
     QVERIFY(ContentTheme::removeUserTheme(QStringLiteral("gone")));
-    QTest::ignoreMessage(
-        QtWarningMsg, QRegularExpression(QStringLiteral("failed to load")));
+    QTest::ignoreMessage(QtWarningMsg,
+                         QRegularExpression(QStringLiteral("failed to load")));
     ContentTheme::active().reload();
     QCOMPARE(ContentTheme::active().name(), QStringLiteral("Blackboard"));
   }
@@ -542,9 +545,12 @@ private slots:
       // "solar.content.json", which doesn't exist — so picking it silently
       // falls back to the default theme.
       if(id == QLatin1String("solar"))
-        QEXPECT_FAIL("", "dotted theme file names are listed under an id that "
-                         "cannot be loaded", Continue);
-      QVERIFY2(ok, qPrintable(QStringLiteral("listed but not loadable: ") + id));
+        QEXPECT_FAIL("",
+                     "dotted theme file names are listed under an id that "
+                     "cannot be loaded",
+                     Continue);
+      QVERIFY2(ok,
+               qPrintable(QStringLiteral("listed but not loadable: ") + id));
     }
   }
 };

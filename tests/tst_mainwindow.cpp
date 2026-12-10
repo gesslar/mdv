@@ -9,15 +9,15 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QStatusBar>
-#include <QStyleHints>
 #include <QStyle>
+#include <QStyleHints>
 #include <QTabBar>
 
 #include "DocumentHarness.h"
-#include "TestSupport.h"
 #include "EditorArea.h"
 #include "EditorGroup.h"
 #include "MainWindow.h"
+#include "TestSupport.h"
 
 using namespace mdvtest;
 
@@ -61,7 +61,8 @@ class TestMainWindow : public QObject {
     if(!m_window) {
       m_window = new MainWindow;
       m_window->show();
-      if(!QTest::qWaitForWindowExposed(m_window)) qFatal("window never exposed");
+      if(!QTest::qWaitForWindowExposed(m_window))
+        qFatal("window never exposed");
     }
     return m_window;
   }
@@ -218,9 +219,10 @@ private slots:
     DocumentView *doc = window()->openFile(file(QStringLiteral("Q&A.md")));
     QVERIFY(doc);
     QCOMPARE(window()->windowTitle(), QString::fromUtf8("Q&A.md — mdv"));
-    QEXPECT_FAIL("", "KNOWN BUG: a file called \"Q&A.md\" is labelled "
-                     "\"QA.md\" on its tab (the & is eaten as a keyboard-"
-                     "mnemonic marker)",
+    QEXPECT_FAIL("",
+                 "KNOWN BUG: a file called \"Q&A.md\" is labelled "
+                 "\"QA.md\" on its tab (the & is eaten as a keyboard-"
+                 "mnemonic marker)",
                  Continue);
     QCOMPARE(asDisplayed(group()->tabText(0)), QStringLiteral("Q&A.md"));
     QEXPECT_FAIL("", "KNOWN BUG: same & problem in File > Open Recent",
@@ -356,8 +358,8 @@ private slots:
   // have to be right *without* the menu having been shown.
   void pinningUpdatesTheShortcutsWithoutOpeningTheMenu() {
     DocumentView *a = window()->openFile(file(QStringLiteral("a.md")));
-    QAction *closeGroup =
-        menuAction(QStringLiteral("File"), QStringLiteral("Close All in Group"));
+    QAction *closeGroup = menuAction(QStringLiteral("File"),
+                                     QStringLiteral("Close All in Group"));
     QVERIFY(closeGroup->isEnabled());
     a->setPinned(true);
     QVERIFY(!closeGroup->isEnabled());
@@ -379,9 +381,10 @@ private slots:
     tabButton(2)->click();
     settle();
     QCOMPARE(tabNames(), QStringList({"a.md", "b.md"}));
-    QEXPECT_FAIL("", "KNOWN BUG: after closing a tab other than the current "
-                     "one, Ctrl+Shift+T (Reopen Closed Tab) does nothing "
-                     "until the File menu has been opened once",
+    QEXPECT_FAIL("",
+                 "KNOWN BUG: after closing a tab other than the current "
+                 "one, Ctrl+Shift+T (Reopen Closed Tab) does nothing "
+                 "until the File menu has been opened once",
                  Abort);
     QVERIFY(reopen->isEnabled());
   }
@@ -478,9 +481,10 @@ private slots:
       if(plain(a->text()) == QLatin1String("Preferences...")) prefs = a;
     QVERIFY(prefs);
 #ifndef Q_OS_MACOS
-    QEXPECT_FAIL("", "KNOWN BUG: Preferences has no keyboard shortcut on "
-                     "Linux and Windows (the standard \"Preferences\" key "
-                     "only exists on macOS, so Ctrl+, is never bound)",
+    QEXPECT_FAIL("",
+                 "KNOWN BUG: Preferences has no keyboard shortcut on "
+                 "Linux and Windows (the standard \"Preferences\" key "
+                 "only exists on macOS, so Ctrl+, is never bound)",
                  Continue);
 #endif
     QVERIFY2(!prefs->shortcut().isEmpty(), "no key opens Preferences");
@@ -511,8 +515,8 @@ private slots:
 
   void aLinkToAnotherFileOpensItInANewTab() {
     file(QStringLiteral("other.md"));
-    DocumentView *a = window()->openFile(
-        file(QStringLiteral("a.md"), "[go](other.md)\n"));
+    DocumentView *a =
+        window()->openFile(file(QStringLiteral("a.md"), "[go](other.md)\n"));
     QTest::qWait(50);
     QVERIFY(clickText(a, QStringLiteral("go")));
     QCOMPARE(tabNames(), QStringList({"a.md", "other.md"}));
@@ -600,8 +604,8 @@ private slots:
     QVERIFY(darkPage.lightness() < 128);
 
     QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Light);
-    const bool switched = QGuiApplication::styleHints()->colorScheme() ==
-                          Qt::ColorScheme::Light;
+    const bool switched =
+        QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Light;
     QTest::qWait(50);
     if(!switched) {
       QGuiApplication::styleHints()->unsetColorScheme();

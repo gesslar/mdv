@@ -6,6 +6,7 @@
 // before QApplication exists, so nothing a test does can read or write the
 // developer's real settings, recent-files list, or imported themes.
 
+#include <QAbstractButton>
 #include <QApplication>
 #include <QByteArray>
 #include <QDir>
@@ -13,7 +14,6 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QLineEdit>
-#include <QAbstractButton>
 #include <QMessageBox>
 #include <QSettings>
 #include <QStandardPaths>
@@ -100,7 +100,8 @@ inline QString writeFile(const QString &dir, const QString &name,
 // test forever. Arm this *before* triggering the action: when a message box
 // appears it is answered with `button`, and `*seen` (if given) is set.
 inline void answerNextMessageBox(QMessageBox::StandardButton button,
-                                 bool *seen = nullptr, QString *text = nullptr) {
+                                 bool *seen = nullptr,
+                                 QString *text = nullptr) {
   auto *timer = new QTimer(qApp);
   timer->setInterval(10);
   auto *ticks = new int(0);
@@ -165,11 +166,10 @@ inline void answerNextFileDialog(const QString &path, bool *seen = nullptr) {
         // Type the full path into the name box, as a user could. (Selecting
         // the file in the list instead depends on the folder having finished
         // loading in the background, which is a race.)
-        if(auto *name = dialog->findChild<QLineEdit *>(
-               QStringLiteral("fileNameEdit")))
+        if(auto *name =
+               dialog->findChild<QLineEdit *>(QStringLiteral("fileNameEdit")))
           name->setText(QFileInfo(path).absoluteFilePath());
-        else
-          dialog->selectFile(path);
+        else dialog->selectFile(path);
         static_cast<QDialog *>(dialog)->accept();
         if(dialog->isVisible()) dialog->reject();  // never leave it blocking
       },
@@ -186,10 +186,10 @@ inline void showSized(QWidget *w, int width = 900, int height = 600) {
 
 }  // namespace mdvtest
 
-#define MDV_TEST_MAIN(TestClass)                                              \
-  int main(int argc, char **argv) {                                          \
-    mdvtest::prepareEnvironment(#TestClass);                                 \
-    QApplication app(argc, argv);                                            \
-    TestClass tc;                                                            \
-    return QTest::qExec(&tc, argc, argv);                                    \
+#define MDV_TEST_MAIN(TestClass)                                               \
+  int main(int argc, char **argv) {                                            \
+    mdvtest::prepareEnvironment(#TestClass);                                   \
+    QApplication app(argc, argv);                                              \
+    TestClass tc;                                                              \
+    return QTest::qExec(&tc, argc, argv);                                      \
   }

@@ -198,10 +198,9 @@ private slots:
       const QVariant res = b->loadResource(QTextDocument::ImageResource,
                                            QUrl(QString::fromLatin1(src)));
       QVERIFY2(res.isValid(), src);
-      const QImage loaded =
-          res.userType() == QMetaType::QByteArray
-              ? QImage::fromData(res.toByteArray())
-              : res.value<QImage>();
+      const QImage loaded = res.userType() == QMetaType::QByteArray
+                                ? QImage::fromData(res.toByteArray())
+                                : res.value<QImage>();
       QVERIFY2(!loaded.isNull(), src);
       QCOMPARE(loaded.size(), QSize(8, 6));
     }
@@ -263,22 +262,24 @@ private slots:
         return 0;
       return -1;  // no visible indication either way
     };
-    QEXPECT_FAIL("", "KNOWN BUG: task-list checkboxes are dropped — a checked "
-                     "and an unchecked item render identically",
+    QEXPECT_FAIL("",
+                 "KNOWN BUG: task-list checkboxes are dropped — a checked "
+                 "and an unchecked item render identically",
                  Abort);
     QCOMPARE(stateOf(QStringLiteral("finished")), 1);
     QCOMPARE(stateOf(QStringLiteral("pending")), 0);
   }
 
   void linksCarryTheirTarget() {
-    DocumentView *view =
-        open("go to [the site](https://example.com/x) or https://auto.example\n");
+    DocumentView *view = open(
+        "go to [the site](https://example.com/x) or https://auto.example\n");
     QTextCursor c(browserOf(view)->document());
     c.setPosition(positionOf(view, QStringLiteral("the site")) + 2);
     QCOMPARE(c.charFormat().anchorHref(),
              QStringLiteral("https://example.com/x"));
     c.setPosition(positionOf(view, QStringLiteral("auto.example")) + 2);
-    QCOMPARE(c.charFormat().anchorHref(), QStringLiteral("https://auto.example"));
+    QCOMPARE(c.charFormat().anchorHref(),
+             QStringLiteral("https://auto.example"));
   }
 
   // Headings step down in size from h1 to h6 (Qt's own import makes h5
@@ -358,7 +359,8 @@ private slots:
   // === Outline and scroll-spy ============================================
 
   void theOutlinePanelListsTheHeadingsAsATree() {
-    DocumentView *view = open("# A\n\n## A1\n\n### A1a\n\n## A2\n\n# B\n\n### B-deep\n");
+    DocumentView *view =
+        open("# A\n\n## A1\n\n### A1a\n\n## A2\n\n# B\n\n### B-deep\n");
     QTreeWidget *tree = outlineTreeOf(view);
     QCOMPARE(tree->topLevelItemCount(), 2);
     QTreeWidgetItem *a = tree->topLevelItem(0);
@@ -436,9 +438,10 @@ private slots:
     DocumentView *view = open(longDocument(10, 8));
     QCOMPARE(view->currentHeadingId(), QStringLiteral("section-1"));
     QTreeWidget *tree = outlineTreeOf(view);
-    QEXPECT_FAIL("", "KNOWN BUG: no outline row is highlighted when a "
-                     "document opens; the highlight only appears after the "
-                     "first scroll that crosses into another section",
+    QEXPECT_FAIL("",
+                 "KNOWN BUG: no outline row is highlighted when a "
+                 "document opens; the highlight only appears after the "
+                 "first scroll that crosses into another section",
                  Abort);
     QVERIFY2(tree->currentItem(), "no outline row is highlighted");
     QCOMPARE(tree->currentItem()->text(0), QStringLiteral("Section 1"));
@@ -460,9 +463,10 @@ private slots:
     view->scrollToHeading(QString());
     QCOMPARE(vbarOf(view)->value(), 200);
     view->scrollToHeading(QStringLiteral("no-such-heading"));
-    QEXPECT_FAIL("", "KNOWN BUG: a jump to a heading that doesn't exist (for "
-                     "example a stale [link](#old-name)) throws the reader "
-                     "back to the top of the document",
+    QEXPECT_FAIL("",
+                 "KNOWN BUG: a jump to a heading that doesn't exist (for "
+                 "example a stale [link](#old-name)) throws the reader "
+                 "back to the top of the document",
                  Continue);
     QCOMPARE(vbarOf(view)->value(), 200);
   }
@@ -572,9 +576,8 @@ private slots:
     UrlCatcher catcher;
     QDesktopServices::setUrlHandler(QStringLiteral("https"), &catcher, "open");
     QDesktopServices::setUrlHandler(QStringLiteral("mailto"), &catcher, "open");
-    DocumentView *view = open(
-        "see [the site](https://example.com/page?q=1) "
-        "or [mail me](mailto:someone@example.com)\n");
+    DocumentView *view = open("see [the site](https://example.com/page?q=1) "
+                              "or [mail me](mailto:someone@example.com)\n");
     QSignalSpy files(view, &DocumentView::openFileRequested);
     const QString before = browserOf(view)->toPlainText();
 
@@ -584,8 +587,10 @@ private slots:
     QDesktopServices::unsetUrlHandler(QStringLiteral("mailto"));
 
     QCOMPARE(catcher.urls.size(), 2);
-    QCOMPARE(catcher.urls[0], QUrl(QStringLiteral("https://example.com/page?q=1")));
-    QCOMPARE(catcher.urls[1], QUrl(QStringLiteral("mailto:someone@example.com")));
+    QCOMPARE(catcher.urls[0],
+             QUrl(QStringLiteral("https://example.com/page?q=1")));
+    QCOMPARE(catcher.urls[1],
+             QUrl(QStringLiteral("mailto:someone@example.com")));
     QCOMPARE(files.count(), 0);
     // The view never navigates away from the document.
     QCOMPARE(browserOf(view)->toPlainText(), before);
@@ -633,9 +638,9 @@ private slots:
 
   void absoluteFileLinksAreUsedAsTheyAre() {
     const QString target = QDir::cleanPath(dir() + QStringLiteral("/abs.md"));
-    DocumentView *view = open(
-        ("[plain](" + target.toUtf8() + ")\n\n[url](" +
-         QUrl::fromLocalFile(target).toString().toUtf8() + ")\n"));
+    DocumentView *view =
+        open(("[plain](" + target.toUtf8() + ")\n\n[url](" +
+              QUrl::fromLocalFile(target).toString().toUtf8() + ")\n"));
     QSignalSpy files(view, &DocumentView::openFileRequested);
     QVERIFY(clickText(view, QStringLiteral("plain")));
     QVERIFY(clickText(view, QStringLiteral("url")));
@@ -721,10 +726,11 @@ private slots:
     wheel(view, 120, Qt::ControlModifier);
     wheel(view, 120, Qt::ControlModifier);
     const qreal zoomed = doc->defaultFont().pointSizeF();
-    QEXPECT_FAIL("", "KNOWN BUG: Ctrl+wheel zooms from the widget's UI font, "
-                     "not the prose font — the first notch snaps the text to "
-                     "roughly the UI size instead of stepping from the size "
-                     "set in Preferences",
+    QEXPECT_FAIL("",
+                 "KNOWN BUG: Ctrl+wheel zooms from the widget's UI font, "
+                 "not the prose font — the first notch snaps the text to "
+                 "roughly the UI size instead of stepping from the size "
+                 "set in Preferences",
                  Abort);
     QCOMPARE(zoomed, base + 2);
     QVERIFY(qAbs(headingPointSize(doc, 1) / zoomed - ratio) < 0.01);
@@ -762,8 +768,9 @@ private slots:
     QTextDocument *doc = browserOf(view)->document();
     QCOMPARE(doc->defaultFont().family(), QStringLiteral("DejaVu Serif"));
     wheel(view, 120, Qt::ControlModifier);
-    QEXPECT_FAIL("", "KNOWN BUG: Ctrl+wheel replaces the prose font with the "
-                     "UI font (same cause as the zoom-size bug)",
+    QEXPECT_FAIL("",
+                 "KNOWN BUG: Ctrl+wheel replaces the prose font with the "
+                 "UI font (same cause as the zoom-size bug)",
                  Continue);
     QCOMPARE(doc->defaultFont().family(), QStringLiteral("DejaVu Serif"));
   }
@@ -843,7 +850,8 @@ private slots:
     QVERIFY(view->isWatching());
     QSignalSpy headings(view, &DocumentView::headingsChanged);
     QTest::qWait(30);
-    writeFile(dir(), QStringLiteral("doc.md"), "# After\n\n## More\n\nnew body\n");
+    writeFile(dir(), QStringLiteral("doc.md"),
+              "# After\n\n## More\n\nnew body\n");
     QTRY_VERIFY_WITH_TIMEOUT(
         browserOf(view)->toPlainText().contains(QStringLiteral("new body")),
         3000);
@@ -889,9 +897,10 @@ private slots:
     // Whether this bites depends on when the system reports the deletion, so
     // the expectation is only declared when the bug actually shows.
     if(!caughtUp)
-      QEXPECT_FAIL("", "KNOWN BUG: if the file is missing at the moment the "
-                       "reload runs, the watch is dropped and never re-armed "
-                       "— the document stops updating until it is reopened",
+      QEXPECT_FAIL("",
+                   "KNOWN BUG: if the file is missing at the moment the "
+                   "reload runs, the watch is dropped and never re-armed "
+                   "— the document stops updating until it is reopened",
                    Continue);
     QVERIFY(caughtUp);
   }
@@ -996,29 +1005,29 @@ private slots:
 
     // Document: "apple Apple APPLE pineapple apples 10 200 3000"
     QTest::newRow("plain") << "apple" << false << false << false << "1 of 5";
-    QTest::newRow("match case") << "apple" << true << false << false
-                                << "1 of 3";
-    QTest::newRow("whole word") << "apple" << false << true << false
-                                << "1 of 3";
-    QTest::newRow("case + word") << "apple" << true << true << false
-                                 << "1 of 1";
-    QTest::newRow("no match") << "pear" << false << false << false
-                              << "No results";
-    QTest::newRow("empty query") << "" << false << false << false
-                                 << "No results";
+    QTest::newRow("match case")
+        << "apple" << true << false << false << "1 of 3";
+    QTest::newRow("whole word")
+        << "apple" << false << true << false << "1 of 3";
+    QTest::newRow("case + word")
+        << "apple" << true << true << false << "1 of 1";
+    QTest::newRow("no match")
+        << "pear" << false << false << false << "No results";
+    QTest::newRow("empty query")
+        << "" << false << false << false << "No results";
     QTest::newRow("regex") << "\\d+" << false << false << true << "1 of 3";
-    QTest::newRow("regex alternation") << "pine|10" << false << false << true
-                                       << "1 of 2";
-    QTest::newRow("regex + case-insensitive") << "a.p" << false << false << true
-                                              << "1 of 5";
-    QTest::newRow("regex + whole word") << "appl(e|es)" << false << true << true
-                                        << "1 of 4";
+    QTest::newRow("regex alternation")
+        << "pine|10" << false << false << true << "1 of 2";
+    QTest::newRow("regex + case-insensitive")
+        << "a.p" << false << false << true << "1 of 5";
+    QTest::newRow("regex + whole word")
+        << "appl(e|es)" << false << true << true << "1 of 4";
     QTest::newRow("regex metachars are literal when regex is off")
         << "a.p" << false << false << false << "No results";
-    QTest::newRow("invalid regex") << "(" << false << false << true
-                                   << "Invalid regex";
-    QTest::newRow("zero-width regex terminates") << "^" << false << false
-                                                 << true << "No results";
+    QTest::newRow("invalid regex")
+        << "(" << false << false << true << "Invalid regex";
+    QTest::newRow("zero-width regex terminates")
+        << "^" << false << false << true << "No results";
     QTest::newRow("possibly-empty regex terminates")
         << "z*" << false << false << true << "No results";
   }
@@ -1030,7 +1039,8 @@ private slots:
     QFETCH(bool, regex);
     QFETCH(QString, readout);
 
-    DocumentView *view = open("apple Apple APPLE pineapple apples 10 200 3000\n");
+    DocumentView *view =
+        open("apple Apple APPLE pineapple apples 10 200 3000\n");
     view->showFindBar();
     findButtonOf(view, QStringLiteral("Match Case"))->setChecked(matchCase);
     findButtonOf(view, QStringLiteral("Match Whole"))->setChecked(wholeWord);
@@ -1052,9 +1062,10 @@ private slots:
     findButtonOf(view, QStringLiteral("Use Regular"))->setChecked(true);
     findButtonOf(view, QStringLiteral("Match Case"))->setChecked(true);
     findInputOf(view)->setText(QStringLiteral("APP.E"));
-    QEXPECT_FAIL("", "KNOWN BUG: Match Case is ignored when Use Regular "
-                     "Expression is on — regex searches are always "
-                     "case-insensitive",
+    QEXPECT_FAIL("",
+                 "KNOWN BUG: Match Case is ignored when Use Regular "
+                 "Expression is on — regex searches are always "
+                 "case-insensitive",
                  Continue);
     QCOMPARE(findReadoutOf(view), QStringLiteral("1 of 1"));
   }
@@ -1198,12 +1209,14 @@ private slots:
     for(int i = 0; i < 9; ++i) {
       QTest::keyClick(findInputOf(view), Qt::Key_Return);
       const auto sels = b->extraSelections();
-      const int current = findReadoutOf(view).section(QLatin1Char(' '), 0, 0).toInt();
+      const int current =
+          findReadoutOf(view).section(QLatin1Char(' '), 0, 0).toInt();
       QTextCursor at(b->document());
       at.setPosition(sels[current - 1].cursor.selectionStart());
       const QRect r = b->cursorRect(at);
-      QVERIFY2(r.top() >= 0 && r.bottom() <= b->viewport()->height(),
-               qPrintable(QStringLiteral("match %1 is off screen").arg(current)));
+      QVERIFY2(
+          r.top() >= 0 && r.bottom() <= b->viewport()->height(),
+          qPrintable(QStringLiteral("match %1 is off screen").arg(current)));
     }
   }
 
@@ -1253,9 +1266,9 @@ private slots:
   // === Code-block copy button =============================================
 
   void theCopyButtonAppearsOnlyOverACodeBlock() {
-    DocumentView *view = open(
-        "# Heading\n\nparagraph\n\n> a quote\n\n| t |\n|---|\n| c |\n\n"
-        "```\ncode\n```\n\nafter\n");
+    DocumentView *view =
+        open("# Heading\n\nparagraph\n\n> a quote\n\n| t |\n|---|\n| c |\n\n"
+             "```\ncode\n```\n\nafter\n");
     QToolButton *btn = copyButtonOf(view);
     QVERIFY(btn);
     QVERIFY(!btn->isVisible());
@@ -1277,7 +1290,8 @@ private slots:
   }
 
   void theCopyButtonSitsAtTheTopRightOfItsBlock() {
-    DocumentView *view = open("text\n\n```\nline 1\nline 2\nline 3\n```\n\nmore\n");
+    DocumentView *view =
+        open("text\n\n```\nline 1\nline 2\nline 3\n```\n\nmore\n");
     const QList<QPoint> blocks = codeBlockHoverPoints(view);
     QCOMPARE(blocks.size(), 1);
     hover(view, blocks[0]);
@@ -1328,20 +1342,22 @@ private slots:
   void copyingGivesTheCodeExactlyAsWritten() {
     QFETCH(QString, fence);
     QFETCH(QString, code);
-    DocumentView *view =
-        open(("before\n\n" + fence + "\n" + code + "\n```\n\nafter\n").toUtf8());
+    DocumentView *view = open(
+        ("before\n\n" + fence + "\n" + code + "\n```\n\nafter\n").toUtf8());
     if(QByteArray(QTest::currentDataTag()).endsWith("leading tab"))
-      QEXPECT_FAIL("", "KNOWN BUG: a tab at the start of a code line is "
-                       "copied as four spaces (the markdown parser expands it)",
+      QEXPECT_FAIL("",
+                   "KNOWN BUG: a tab at the start of a code line is "
+                   "copied as four spaces (the markdown parser expands it)",
                    Continue);
     QCOMPARE(copyCodeBlock(view), code);
   }
 
   void eachBlockCopiesItsOwnCode() {
-    DocumentView *view = open(
-        "```\nfirst\n```\n\n> quoted\n>\n> ```js\n> second();\n> ```\n\n"
-        "- item\n\n  ```py\n  third = 3\n  ```\n\nplain\n\n    fourth (indented)\n",
-        QStringLiteral("doc.md"), 900, 900);
+    DocumentView *view =
+        open("```\nfirst\n```\n\n> quoted\n>\n> ```js\n> second();\n> ```\n\n"
+             "- item\n\n  ```py\n  third = 3\n  ```\n\nplain\n\n    fourth "
+             "(indented)\n",
+             QStringLiteral("doc.md"), 900, 900);
     QCOMPARE(codeBlockHoverPoints(view).size(), 4);
     QCOMPARE(copyCodeBlock(view, 0), QStringLiteral("first"));
     QCOMPARE(copyCodeBlock(view, 1), QStringLiteral("second();"));
@@ -1442,8 +1458,7 @@ private slots:
     QVERIFY(view->loadFile(
         writeFile(dir(), QStringLiteral("doc.md"), "just a paragraph now\n")));
     QTest::qWait(60);
-    QVERIFY2(!btn->isVisible(),
-             "the block it belonged to no longer exists");
+    QVERIFY2(!btn->isVisible(), "the block it belonged to no longer exists");
     QCOMPARE(codeBlockHoverPoints(view).size(), 0);
   }
 

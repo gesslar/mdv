@@ -127,7 +127,8 @@ inline QList<QPoint> codeBlockHoverPoints(DocumentView *view) {
 inline QString copyCodeBlock(DocumentView *view, int n = 0) {
   const QList<QPoint> points = codeBlockHoverPoints(view);
   if(n >= points.size()) return QStringLiteral("<no such code block>");
-  QGuiApplication::clipboard()->setText(QStringLiteral("<clipboard untouched>"));
+  QGuiApplication::clipboard()->setText(
+      QStringLiteral("<clipboard untouched>"));
   hover(view, points[n]);
   QToolButton *btn = copyButtonOf(view);
   if(!btn->isVisible()) return QStringLiteral("<button not shown>");
@@ -175,8 +176,7 @@ inline QByteArray longDocument(int sections = 12, int parasPerSection = 6) {
   for(int s = 1; s <= sections; ++s) {
     md += "## Section " + QByteArray::number(s) + "\n\n";
     for(int p = 1; p <= parasPerSection; ++p) {
-      md += "Paragraph " + QByteArray::number(s) + "." +
-            QByteArray::number(p) +
+      md += "Paragraph " + QByteArray::number(s) + "." + QByteArray::number(p) +
             " lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do "
             "eiusmod tempor incididunt ut labore et dolore magna aliqua.\n\n";
     }

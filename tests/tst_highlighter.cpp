@@ -84,8 +84,8 @@ private slots:
     QTest::newRow("blank lines kept") << "python" << "\n\nx = 1\n\n\ny = 2\n\n";
     QTest::newRow("only whitespace") << "cpp" << "   \n\t\n";
     QTest::newRow("empty") << "cpp" << "";
-    QTest::newRow("unicode") << "python"
-                             << QString::fromUtf8("s = \"héllo 🇨🇦 wörld\"");
+    QTest::newRow("unicode")
+        << "python" << QString::fromUtf8("s = \"héllo 🇨🇦 wörld\"");
   }
 
   void highlightingNeverChangesTheText() {
@@ -141,9 +141,9 @@ private slots:
              "\"syntax.string\":\"#445566\","
              "\"syntax.comment\":\"#778899\","
              "\"syntax.comment.style\":\"italic\"}");
-    const QString html = highlightCode(
-        QStringLiteral("class A {}; auto s = \"hi\"; // note"),
-        QStringLiteral("cpp"));
+    const QString html =
+        highlightCode(QStringLiteral("class A {}; auto s = \"hi\"; // note"),
+                      QStringLiteral("cpp"));
     QVERIFY2(
         html.contains(QStringLiteral(
             "<span style=\"color:#112233;font-weight:bold;font-style:italic\">"

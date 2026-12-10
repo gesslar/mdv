@@ -147,8 +147,9 @@ clean:
 distclean:
 	cmake -E rm -rf $(DEV_DIR) $(RELEASE_DIR) $(DIST_DIR)
 
-# Linting & formatting. Three layers, all over our own src/ only (Qt and
-# KSyntaxHighlighting headers are never touched):
+# Linting & formatting. Three layers, all over our own code only (Qt and
+# KSyntaxHighlighting headers are never touched). format and format-check
+# cover src/ and tests/; tidy and clazy cover src/:
 #   format        rewrite sources to .clang-format  (the formatter)
 #   format-check  report drift without writing       (CI-friendly)
 #   tidy          clang-tidy: general C++ analysis    (reads .clang-tidy)
@@ -157,7 +158,7 @@ distclean:
 #
 # tidy/clazy need build/compile_commands.json, which `make build` writes — so
 # both depend on `build`. Ninja's incremental rebuild makes that near-free.
-LINT_SRCS := $(wildcard src/*.cpp src/*.h)
+LINT_SRCS := $(wildcard src/*.cpp src/*.h tests/*.cpp tests/*.h)
 LINT_CPP  := $(wildcard src/*.cpp)
 
 format:
