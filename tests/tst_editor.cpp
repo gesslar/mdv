@@ -63,11 +63,11 @@ QMimeData *tabPayload(EditorGroup *source, int index) {
 // would: enter, move, then drop only if the move was accepted. Returns
 // whether the target accepted the drag at that spot.
 bool dragAndDrop(QWidget *target, const QPoint &pos, QMimeData *mime) {
-  QDragEnterEvent enter(pos, Qt::MoveAction | Qt::CopyAction, mime,
-                        Qt::LeftButton, Qt::NoModifier);
+  QDragEnterEvent enter(mdvtest::dragPos(pos), Qt::MoveAction | Qt::CopyAction,
+                        mime, Qt::LeftButton, Qt::NoModifier);
   QApplication::sendEvent(target, &enter);
-  QDragMoveEvent move(pos, Qt::MoveAction | Qt::CopyAction, mime,
-                      Qt::LeftButton, Qt::NoModifier);
+  QDragMoveEvent move(mdvtest::dragPos(pos), Qt::MoveAction | Qt::CopyAction,
+                      mime, Qt::LeftButton, Qt::NoModifier);
   move.ignore();
   QApplication::sendEvent(target, &move);
   const bool accepted = move.isAccepted();

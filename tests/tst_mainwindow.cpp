@@ -533,8 +533,8 @@ private slots:
     QMimeData mime;
     mime.setUrls({QUrl::fromLocalFile(a), QUrl::fromLocalFile(b)});
     const QPoint pos(20, window()->height() - 5);  // over the status bar
-    QDragEnterEvent enter(pos, Qt::CopyAction, &mime, Qt::LeftButton,
-                          Qt::NoModifier);
+    QDragEnterEvent enter(mdvtest::dragPos(pos), Qt::CopyAction, &mime,
+                          Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(window(), &enter);
     QVERIFY(enter.isAccepted());
     QDropEvent drop(QPointF(pos), Qt::CopyAction, &mime, Qt::LeftButton,

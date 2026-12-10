@@ -15,6 +15,8 @@
 #include <QFileInfo>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPoint>
+#include <QPointF>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QString>
@@ -103,6 +105,15 @@ inline void resetState() {
     QDir(themes).removeRecursively();
   ContentTheme::active().reload();
 }
+
+// Position argument for a hand-built QDragEnterEvent / QDragMoveEvent. Qt 6.12
+// added constructors taking QPointF and deprecated the QPoint ones; earlier
+// versions only have QPoint. Passing dragPos(p) compiles cleanly on both.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+inline QPointF dragPos(const QPoint &p) { return QPointF(p); }
+#else
+inline QPoint dragPos(const QPoint &p) { return p; }
+#endif
 
 // Write a UTF-8 text file and return its absolute path.
 inline QString writeFile(const QString &dir, const QString &name,
