@@ -12,16 +12,22 @@
 # AppImage's glibc floor is unchanged. The win is reproducibility + CI, not
 # old-distro portability. The AppImage stays patchelf-free (scripts/appimage.sh).
 #
-# Pinned to the HOST's Fedora release. The AppImage bundles this base's libs but
-# loads host-provided ones (libselinux, glibc, ...) at run time; if the base were
-# OLDER than the run host, a host lib could demand symbols the bundled (older) lib
-# lacks and the app aborts. Matching the host avoids that skew.
+# The Fedora release is a build argument (default below), so one Dockerfile
+# serves every release we package for. docker/dist.sh builds one image per
+# release (`--build-arg FEDORA=<n>`): the .rpm is built once per supported
+# release, everything else on the base release.
+#
+# About the base release and the AppImage: the AppImage bundles this base's libs
+# but loads host-provided ones (libselinux, glibc, ...) at run time; if the base
+# were OLDER than the run host, a host lib could demand symbols the bundled
+# (older) lib lacks and the app aborts.
 #
 # --platform=linux/amd64 pins the image to x86_64 regardless of build host: a
 # no-op on x86_64, and on an arm64 host (Docker Desktop on Apple Silicon) it
 # forces x86_64 so the pinned-x86_64 toolchain (appimagetool, artifact names)
 # can't mismatch the host. The build deterministically targets x86_64.
-FROM --platform=linux/amd64 fedora:44
+ARG FEDORA=44
+FROM --platform=linux/amd64 fedora:${FEDORA}
 
 # Build deps (DEVELOPMENT.md's Fedora list) + packaging tooling + git (the
 # metainfo derives its release date from `git log`) + the appdir-lint deps

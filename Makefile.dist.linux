@@ -3,13 +3,16 @@
 # package metadata (deps, license, sections) lives in cmake/Packaging.cmake.
 #
 #     make deb      → dist/mdv_<version>_<arch>.deb
-#     make rpm      → dist/mdv-<version>-1.<arch>.rpm
+#     make rpm      → dist/mdv-<version>-<dist>-<arch>.rpm  (<dist> = this host's
+#                     distro tag, e.g. fc45; left out where rpm defines none)
 #     make dist     → both
 #     make flatpak  → dist/mdv-<version>-<arch>.flatpak  (KDE runtime; pulls the SDK once)
 #     make appimage → dist/mdv-<version>-<arch>.AppImage (patchelf-free; needs appimagetool)
 #
-#     make linux → all of the above, built in a pinned Fedora container
-#                  (reproducible, CI-ready, artifacts owned by you)
+#     make linux → all of the above, built in pinned Fedora containers
+#                  (reproducible, CI-ready, artifacts owned by you). The .rpm
+#                  is built once per supported Fedora release (44 and 45);
+#                  the other formats once. See docker/dist.sh.
 #
 # A .deb needs dpkg-deb on PATH; a .rpm needs rpmbuild; a .flatpak needs flatpak
 # + flatpak-builder; an .AppImage needs appimagetool. See DEVELOPMENT.md for how
@@ -83,8 +86,9 @@ flatpak:
 appimage: release
 	scripts/appimage.sh
 
-# linux: build EVERY format (deb, rpm, AppImage, Flatpak) in the pinned Fedora
-# container (docker/Dockerfile) — reproducible, CI-trivial, artifacts owned by
-# you. The whole Linux packaging surface in one command. See docker/dist.sh.
+# linux: build EVERY format (deb, rpm, AppImage, Flatpak) in pinned Fedora
+# containers (docker/Dockerfile) — reproducible, CI-trivial, artifacts owned by
+# you. The whole Linux packaging surface in one command: an .rpm for each
+# supported Fedora release, the rest once. See docker/dist.sh.
 linux:
 	docker/dist.sh
