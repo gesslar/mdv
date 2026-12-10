@@ -1,9 +1,8 @@
 ; Microsoft Store / MSIX identity for mdv. These five fields are fixed for
 ; the lifetime of the Store listing — they never change between releases.
-; Kept here so scripts/msix/prepare.ps1 (and any future regenerator) has a
-; single canonical source if the base template ever needs to be rebuilt.
-;
-; Source of truth for *what we publish per release* is scripts/msix/base-template.xml.
+; They are written into scripts/msix/AppxManifest.xml.in, which is what
+; `make msix` packs; this file is the plain record of what Partner Center
+; holds, to check the manifest against.
 
 PackageName        = gesslar.mdv
 PackageDisplayName = mdv

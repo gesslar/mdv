@@ -20,6 +20,8 @@
 # (DEVELOPMENT.md), so this workflow can't drift from the documented
 # build:
 #   Windows: `make windows`   → dist/mdv-<version>-win64.exe   (NSIS)
+#            `make msix`      → dist/mdv-<version>-x64.msix    (Microsoft Store;
+#                                 a run artifact only, not on the Release)
 #   Linux:   `make linux`     → dist/*.deb .rpm .AppImage .flatpak
 #                               (built inside pinned images via
 #                                docker/dist.sh: Fedora from docker/Dockerfile,
@@ -137,6 +139,22 @@ jobs:
         with:
           name: windows-installer
           path: dist/*.exe
+          if-no-files-found: error
+
+      # The Microsoft Store package: the same staged files as the installer,
+      # packed with the Windows SDK's makeappx (preinstalled on the runner).
+      # It reuses the release build above, so this only adds the packing.
+      - name: Build MSIX (Microsoft Store)
+        run: make msix
+
+      # Kept out of the GitHub Release on purpose (see the release job): it
+      # is unsigned until the Store signs it, so nobody could install it from
+      # there. Download it from the run page and upload it to Partner Center.
+      - name: Upload MSIX
+        uses: actions/upload-artifact@v7
+        with:
+          name: store-msix
+          path: dist/*.msix
           if-no-files-found: error
 
   linux:
@@ -260,8 +278,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          FILES=(artifacts/*)
+          # Everything except the Store package: the .msix is unsigned until
+          # the Store signs it, so it would not install from a Release. It
+          # stays a run artifact, for uploading to Partner Center.
+          shopt -s nullglob extglob
+          FILES=(artifacts/!(*.msix))
           shopt -u nullglob
 
           if [[ ${#FILES[@]} -eq 0 ]]; then

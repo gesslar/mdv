@@ -43,14 +43,27 @@ workflow change without committing to a release.
 
 ### Windows: Microsoft Store / MSIX
 
-The NSIS installer published in each GitHub Release is **unsigned**.
-Code-signing for the Windows build is done separately through the
-**Microsoft Store, via an MSIX wrapper around the NSIS `.exe`** — the
-Store-side repackaging applies the signature so end users don't see a
-SmartScreen warning. The GitHub Release copy is for direct downloaders
-who don't want the Store, and is intended to stay unsigned.
+The NSIS installer published in each GitHub Release is **unsigned**. The
+signed Windows build is the **Microsoft Store** one: the Store signs the
+package on submission, so Store users don't see a SmartScreen warning. The
+GitHub Release copy is for direct downloaders who don't want the Store, and is
+intended to stay unsigned.
 
-Do **not** add `signtool` / EV-cert steps to the NSIS pipeline.
+The `windows` job builds the Store package too (`make msix`) and uploads it as
+a run artifact named **`store-msix`**. It is deliberately not attached to the
+GitHub Release, because an unsigned `.msix` can't be installed from there.
+
+To publish to the Store after a release:
+
+1. Open the workflow run and download the `store-msix` artifact.
+2. In Partner Center, start a new submission for mdv and upload the `.msix`.
+3. Submit.
+
+Nothing needs editing by hand: the package is packed directly from the built
+files, not captured from the installer, so it has no shortcut section to
+remove. See `DEVELOPMENT.md` for how it is built and how to try one locally.
+
+Do **not** add `signtool` / EV-cert steps to either Windows pipeline.
 
 ## Architecture
 
@@ -59,10 +72,10 @@ Do **not** add `signtool` / EV-cert steps to the NSIS pipeline.
 | Job | What it does |
 | --- | --- |
 | `determine-version` | Extracts `VERSION` from `CMakeLists.txt`, compares against existing `v*.*.*` tags via `gesslar/new-version-questionmark`. Outputs the bare version on a bump or a 🙅🏻‍♂️ sentinel when nothing's changed; downstream jobs gate on the sentinel. |
-| `windows` | Installs Qt 6 + MinGW via `jurplel/install-qt-action`, NSIS + GNU make via Chocolatey, runs `make windows`, uploads the installer. |
+| `windows` | Installs Qt 6 + MinGW via `jurplel/install-qt-action`, NSIS + GNU make via Chocolatey, runs `make windows` and `make msix`, uploads the installer and the Store package as separate artifacts. |
 | `linux` (matrix: deb / rpm / appimage / flatpak) | Each entry runs `docker/dist.sh <format>` inside the pinned Fedora container (`docker/Dockerfile`), uploads its single artifact. Runners are independent, so the four run in parallel — wall-clock time is bounded by the slowest (flatpak). |
 | `tag` | Creates and pushes `v<version>`. Gated on every build succeeding AND `inputs.dry_run` being false. |
-| `release` | Downloads all artifacts and creates the GitHub Release with auto-generated notes. |
+| `release` | Downloads all artifacts and creates the GitHub Release with auto-generated notes, attaching everything except the Store `.msix`. |
 
 The matrix uses `fail-fast: false` so a flatpak failure doesn't murder
 the in-flight deb/rpm/AppImage builds — we want all four results in one
