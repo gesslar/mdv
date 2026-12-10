@@ -19,6 +19,13 @@
 # RPM_RELEASES / DEB_RELEASE in docker/dist.sh, and the Windows Qt version in
 # step with release.yml.
 #
+# The test jobs compile through ccache (CMakeLists.txt picks it up when it is
+# installed) and keep its cache between runs with actions/cache. Each run
+# restores the newest cache for its system and saves its own under a new key,
+# since a cache entry can't be overwritten; GitHub evicts ones unused for a
+# week. A pull request can restore caches saved on main, so the first run on
+# a new branch is already warm.
+#
 # Like release.yml, this leans on the same `make` targets that work locally,
 # so the checks can't drift from what a developer runs.
 
@@ -79,7 +86,7 @@ jobs:
           dnf install -y --setopt=install_weak_deps=False
           qt6-qtbase-devel qt6-qtbase-private-devel
           kf6-syntax-highlighting-devel cmake ninja-build gcc-c++ make git
-          dejavu-sans-fonts dejavu-sans-mono-fonts
+          ccache dejavu-sans-fonts dejavu-sans-mono-fonts
 
       - name: Install build dependencies (Ubuntu)
         if: matrix.family == 'ubuntu'
@@ -89,12 +96,40 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             qt6-base-dev qt6-base-private-dev libkf6syntaxhighlighting-dev \
-            cmake ninja-build g++ make git ca-certificates fonts-dejavu-core
+            cmake ninja-build g++ make git ca-certificates ccache \
+            fonts-dejavu-core
 
       - uses: actions/checkout@v6
 
+      # After checkout, which would otherwise clean the restored folder away.
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v5
+        with:
+          path: .ccache
+          key: ccache-${{ matrix.image }}-${{ github.run_id }}
+          restore-keys: ccache-${{ matrix.image }}-
+
+      - name: Configure the compiler cache
+        run: |
+          echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
+          echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
+          echo "CCACHE_MAXSIZE=400M" >> "$GITHUB_ENV"
+
       - name: Run the tests
         run: make test
+
+      # Saved even when the tests fail: the compiles still succeeded.
+      - name: Save the compiler cache
+        if: always()
+        uses: actions/cache/save@v5
+        with:
+          path: .ccache
+          key: ccache-${{ matrix.image }}-${{ github.run_id }}
+
+      - name: Compiler cache statistics
+        if: always()
+        run: ccache --show-stats || true
 
   # Same Qt + MinGW setup as release.yml's windows job, so the tests run
   # against the Qt the Windows release is built with.
@@ -122,8 +157,23 @@ jobs:
       - name: Add MinGW to PATH
         run: echo "$IQTA_TOOLS/mingw1310_64/bin" >> "$GITHUB_PATH"
 
-      - name: Install make
-        run: choco install -y --no-progress make
+      - name: Install make + ccache
+        run: choco install -y --no-progress make ccache
+
+      # After checkout, which would otherwise clean the restored folder away.
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v5
+        with:
+          path: .ccache
+          key: ccache-windows-${{ github.run_id }}
+          restore-keys: ccache-windows-
+
+      - name: Configure the compiler cache
+        run: |
+          echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
+          echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
+          echo "CCACHE_MAXSIZE=400M" >> "$GITHUB_ENV"
 
       - name: Run the tests
         run: make test
@@ -146,3 +196,15 @@ jobs:
             grep -E -A4 '^(FAIL!|XPASS|QFATAL|Totals)' "build/$name.txt" \
               || tail -n 15 "build/$name.txt" || true
           done
+
+      # Saved even when the tests fail: the compiles still succeeded.
+      - name: Save the compiler cache
+        if: always()
+        uses: actions/cache/save@v5
+        with:
+          path: .ccache
+          key: ccache-windows-${{ github.run_id }}
+
+      - name: Compiler cache statistics
+        if: always()
+        run: ccache --show-stats || true
