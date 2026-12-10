@@ -4,7 +4,8 @@
 # cmake/mdv.nsi.in.
 #
 #     make windows → dist/mdv-<version>-win64.exe
-#     make dist    → same
+#     make msix    → dist/mdv-<version>-x64.msix   (Microsoft Store package)
+#     make dist    → the installer (same as `make windows`)
 #
 # The installer offers the user a choice between per-user (no admin, install
 # to %LOCALAPPDATA%\Programs\mdv) and per-machine (admin, Program Files\mdv)
@@ -20,12 +21,15 @@
 #   - Perl, needed by KSyntaxHighlighting at configure time. Git for Windows
 #     bundles one at <git-prefix>/usr/bin/perl.exe and CMakeLists auto-detects
 #     it; otherwise `choco install strawberryperl`.
+#   - For `make msix` only: the Windows SDK (makeappx + makepri) —
+#     `winget install Microsoft.WindowsSDK.10.0.26100`. Preinstalled on
+#     GitHub's Windows runners.
 # See DEVELOPMENT.md for the full Windows setup.
 #
 # DIST_DIR (the output directory) comes from the top-level Makefile, alongside
 # DEV_DIR / RELEASE_DIR, so `make distclean` there can sweep it too.
 
-.PHONY: dist windows
+.PHONY: dist windows msix
 
 # `make dist` = the native-host aggregate (parallel to Linux's `make dist`); one
 # Windows format today, so it just maps to `make windows`.
@@ -52,3 +56,10 @@ RELEASE_CMAKE_EXTRA := -DMDV_PACKAGE_OUTPUT_DIR=$(CURDIR)/$(DIST_DIR)
 # generated mdv.nsi.
 windows: release
 	cmake --build $(RELEASE_DIR) --target package_nsis
+
+# `make msix` — the Microsoft Store package. Packs the same staged install
+# tree straight into an .msix (see cmake/MakeMsix.cmake); it does not run or
+# wrap the NSIS installer. Unsigned: upload it to Partner Center, which signs
+# it. Not part of `make dist` — it is for the Store, not for the release page.
+msix: release
+	cmake --build $(RELEASE_DIR) --target package_msix
