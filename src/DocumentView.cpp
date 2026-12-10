@@ -129,6 +129,14 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   });
   connect(this, &DocumentView::headingsChanged, this, [this] {
     m_outline->setHeadings(m_headings);
+    // Rebuilding the tree drops its highlight, and the scroll-spy has usually
+    // already announced the current heading for this content (during the
+    // setHtml that preceded this) — to a tree that didn't have the row yet.
+    // It won't announce the same id twice, so put the highlight back here;
+    // otherwise the outline stays unmarked until the reader scrolls into a
+    // different section.
+    m_lastHeadingId = currentHeadingId();
+    m_outline->setCurrentHeading(m_lastHeadingId);
   });
   connect(this, &DocumentView::currentHeadingChanged, m_outline,
           &OutlinePanel::setCurrentHeading);
@@ -463,6 +471,18 @@ bool DocumentView::eventFilter(QObject *watched, QEvent *event) {
 
 void DocumentView::onAnchorClicked(const QUrl &url) {
   const QString scheme = url.scheme();
+
+#ifdef Q_OS_WIN
+  // A plain Windows path in a link — [notes](C:/docs/notes.md) — parses as a
+  // URL whose "scheme" is the drive letter. No real URL scheme is one letter
+  // long, so treat that as the local file it is instead of handing "c:" to
+  // the system as an unknown protocol.
+  if(scheme.size() == 1 && scheme.at(0).isLetter()) {
+    emit openFileRequested(
+        QDir::cleanPath(scheme.toUpper() + QLatin1Char(':') + url.path()));
+    return;
+  }
+#endif
 
   // External: any non-file scheme (http/https/mailto/…) → system handler.
   if(!scheme.isEmpty() && scheme != QLatin1String("file")) {

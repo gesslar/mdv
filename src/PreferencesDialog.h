@@ -106,5 +106,11 @@ private:
   QFontComboBox *m_proseFont = nullptr;
   QSpinBox *m_proseSize = nullptr;
   QFontComboBox *m_monoFont = nullptr;
+  // When no font has been saved, the lists show the font documents are
+  // already using. These hold that family (empty once a real choice is saved)
+  // so an OK that leaves the list alone doesn't turn "use the default" into a
+  // saved choice.
+  QString m_proseDefaultShown;
+  QString m_monoDefaultShown;
   QCheckBox *m_outlineDefault = nullptr;
 };

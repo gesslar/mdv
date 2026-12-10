@@ -535,20 +535,15 @@ private slots:
 
     const QStringList ids = ContentTheme::availableThemes();
     QVERIFY(ids.contains(QStringLiteral("plain")));
+    // A file name with extra dots keeps them in its id, so the id still
+    // leads back to the file.
+    QVERIFY(ids.contains(QStringLiteral("solar.dark")));
+    QVERIFY(!ids.contains(QStringLiteral("solar")));
     for(const QString &id : ids) {
       ContentTheme t;
       const bool ok = ContentTheme::isBundled(id)
                           ? t.loadBundled(id)
                           : t.loadFile(ContentTheme::userThemePath(id));
-      // KNOWN BUG: a hand-placed "solar.dark.content.json" is listed under the
-      // id "solar" (the name up to the first dot), but that id resolves to
-      // "solar.content.json", which doesn't exist — so picking it silently
-      // falls back to the default theme.
-      if(id == QLatin1String("solar"))
-        QEXPECT_FAIL("",
-                     "dotted theme file names are listed under an id that "
-                     "cannot be loaded",
-                     Continue);
       QVERIFY2(ok,
                qPrintable(QStringLiteral("listed but not loadable: ") + id));
     }
