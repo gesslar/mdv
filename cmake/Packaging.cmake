@@ -56,10 +56,32 @@ if(UNIX AND NOT APPLE)
     set(CPACK_RPM_PACKAGE_LICENSE "0BSD")
     set(CPACK_RPM_PACKAGE_GROUP "Applications/Text")
     set(CPACK_RPM_PACKAGE_URL "${CPACK_PACKAGE_HOMEPAGE_URL}")
-    # Overridden from RPM-DEFAULT (mdv-<v>-1.x86_64.rpm) to drop the release field
-    # from the FILENAME and match the shared mdv-<v>-x86_64.<ext> shape. The NVR
-    # release ("1") still lives in the embedded metadata, untouched.
-    set(CPACK_RPM_FILE_NAME "mdv-${CPACK_PACKAGE_VERSION}-x86_64.rpm")
+    # The distro tag (".fc45" on Fedora 45; empty where rpm defines none) goes
+    # in both places a release-specific package needs it:
+    #   - the metadata: Release becomes "1.fc45", so dnf knows which Fedora a
+    #     package was built for and prefers the newer one on a system upgrade;
+    #   - the FILENAME, so the per-release packages `make linux` builds can sit
+    #     side by side in dist/ and on the release page.
+    set(CPACK_RPM_PACKAGE_RELEASE_DIST ON)
+    set(MDV_RPM_DIST "")
+    find_program(MDV_RPM_EXECUTABLE rpm)
+    if(MDV_RPM_EXECUTABLE)
+        execute_process(
+            COMMAND "${MDV_RPM_EXECUTABLE}" --eval "%{?dist}"
+            OUTPUT_VARIABLE MDV_RPM_DIST
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET)
+    endif()
+    string(REGEX REPLACE "^\\." "" MDV_RPM_DIST "${MDV_RPM_DIST}")
+    if(MDV_RPM_DIST)
+        set(MDV_RPM_DIST "-${MDV_RPM_DIST}")
+    endif()
+    # Overridden from RPM-DEFAULT (mdv-<v>-1.fc45.x86_64.rpm) to match the shared
+    # mdv-<v>-x86_64.<ext> shape, with the distro tag slotted in when there is
+    # one: mdv-<v>-fc45-x86_64.rpm. FILENAME only — the NVR lives in the
+    # embedded metadata, untouched by this.
+    set(CPACK_RPM_FILE_NAME
+        "mdv-${CPACK_PACKAGE_VERSION}${MDV_RPM_DIST}-x86_64.rpm")
     # CPackRPM doesn't fall back to CPACK_PACKAGE_DESCRIPTION (the DEB generator
     # does), so without this the %description is CPack's "created using CPack"
     # boilerplate. Point it at the same text the .deb uses.

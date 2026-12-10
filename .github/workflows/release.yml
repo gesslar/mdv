@@ -21,8 +21,9 @@
 # build:
 #   Windows: `make windows`   → dist/mdv-<version>-win64.exe   (NSIS)
 #   Linux:   `make linux`     → dist/*.deb .rpm .AppImage .flatpak
-#                               (built inside the pinned Fedora image at
-#                                docker/Dockerfile, via docker/dist.sh)
+#                               (built inside the pinned Fedora images from
+#                                docker/Dockerfile, via docker/dist.sh; the
+#                                .rpm once per supported Fedora release)
 
 name: release
 
@@ -168,7 +169,8 @@ jobs:
           key: mdv-flatpak-kde-6.10-${{ runner.os }}
 
       # Each matrix entry builds its own format inside the pinned Fedora
-      # container. Runners are independent, so the four run in parallel —
+      # container. The rpm entry builds one .rpm per supported Fedora release
+      # (docker/dist.sh's RPM_RELEASES), one after the other on its runner. Runners are independent, so the four run in parallel —
       # wall-clock time is bounded by the slowest (flatpak), instead of the
       # sum of all four. docker/dist.sh accepts the format as its first arg.
       - name: Build ${{ matrix.format }}

@@ -170,7 +170,7 @@ lives in `cmake/Packaging.cmake`.
 
 ```bash
 make deb     # → dist/mdv_<version>_<arch>.deb
-make rpm     # → dist/mdv-<version>-1.<arch>.rpm
+make rpm     # → dist/mdv-<version>-<dist>-<arch>.rpm   (e.g. …-fc45-x86_64.rpm)
 make dist    # both
 ```
 
@@ -262,14 +262,28 @@ project) validates the AppDir against AppImageHub's rules.
 ### All formats in a container (`make linux`)
 
 `make linux` builds **every** format above — `.deb`, `.rpm`, `.AppImage`, and
-`.flatpak` — inside a pinned Fedora container (`docker/Dockerfile`), so a release
-is reproducible and CI is trivial: one image, one command. The image is the
+`.flatpak` — inside pinned Fedora containers (`docker/Dockerfile`), so a release
+is reproducible and CI is trivial: one Dockerfile, one command. The image is the
 toolchain only; your checkout is mounted at run time and the build just calls the
 same `make` targets above, so it can't drift from the documented build.
 
 ```bash
-make linux   # → dist/ : the .deb, .rpm, .AppImage and .flatpak, all at once
+make linux   # → dist/ : the .deb, .rpm(s), .AppImage and .flatpak, all at once
 ```
+
+**Fedora releases.** The `.rpm` is built once per supported Fedora release —
+currently 44 and 45 — each in its own image, and carries the release in its
+name (`mdv-<version>-fc45-x86_64.rpm`) and metadata (`Release: 1.fc45`). The
+`.deb`, AppImage and Flatpak are built once, on the base release. Both lists
+are variables in `docker/dist.sh`:
+
+```bash
+RPM_RELEASES="44 45" BASE_RELEASE=44 make linux   # the defaults, spelled out
+RPM_RELEASES=45 docker/dist.sh rpm                # just the Fedora 45 .rpm
+```
+
+To add a release, add its number to `RPM_RELEASES` in `docker/dist.sh`; the
+`Dockerfile` takes the release as a build argument, so nothing else changes.
 
 **Tooling**: Docker — nothing else; the image carries the full toolchain. Docker
 is the most widely available engine, and since Docker Desktop runs Linux
