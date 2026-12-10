@@ -283,17 +283,22 @@ if(WIN32)
     )
     # install() is still gated OFF here (set at the top of this if(WIN32)
     # branch), so KSH's install rules — like md4c's above — become no-ops.
-    # KSH 6.26's data/CMakeLists.txt still calls write_file(), which CMake
+    # KSH 6.26's data/CMakeLists.txt still calls write_file(), which CMake 4.4+
     # reports as deprecated ("superseded by file(WRITE)") on every configure.
     # That is advice for KSH's maintainers — nothing here can act on it — so
-    # deprecation warnings are switched off for exactly this subproject. A
-    # plain variable (not the cache entry) keeps it scoped: it is unset again
-    # right after, so a deprecation in OUR CMake still warns, and a
-    # -Wdeprecated / -Wno-deprecated given on the command line still applies
-    # to everything else.
-    set(CMAKE_WARN_DEPRECATED OFF)
+    # deprecation diagnostics are switched off for exactly this subproject.
+    # PUSH/POP keeps it scoped: a deprecation in OUR CMake still warns.
+    # cmake_diagnostic() is the CMake 4.4+ way to do this (the older
+    # CMAKE_WARN_DEPRECATED variable is ignored there, policy CMP0218); CMake
+    # older than 4.4 doesn't emit this warning at all, so it needs nothing.
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.4)
+        cmake_diagnostic(PUSH)
+        cmake_diagnostic(SET CMD_DEPRECATED IGNORE)
+    endif()
     FetchContent_MakeAvailable(KSyntaxHighlighting)
-    unset(CMAKE_WARN_DEPRECATED)
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.4)
+        cmake_diagnostic(POP)
+    endif()
     # KSH only adds the KF6:: namespaced alias on *install* (the exported
     # config does add_library(KF6::SyntaxHighlighting IMPORTED)). In-tree
     # the target is just `KF6SyntaxHighlighting`. Add the alias ourselves so
