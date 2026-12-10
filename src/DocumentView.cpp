@@ -343,15 +343,24 @@ void DocumentView::applyTabWidth() {
   // Tabs in code are kept as tabs (so copied code stays runnable), which
   // makes their width ours to choose. Qt's default tab stop is a fixed 80 px
   // whatever the font; four columns of the code font is what the same code
-  // looked like when the parser still expanded tabs to four spaces. Code is
-  // laid out at the document's own point size: the `font-size: 0.92em` on
-  // `pre` in content.qss.template has no effect in Qt's rich text (measured:
-  // one column of code is one space of the mono font at the default size).
+  // looked like when the parser still expanded tabs to four spaces.
+  //
+  // The column width is measured from the font a code block is really laid
+  // out in, read back from the document, rather than rebuilt from the theme's
+  // font name: how a name like "monospace" resolves differs by platform, and
+  // a rebuilt font that resolves differently puts the tab stop off the grid.
   QTextDocument *doc = m_browser->document();
   QFont mono(
       ContentTheme::active().renderedColor(QStringLiteral("fonts.mono")));
   mono.setStyleHint(QFont::Monospace);
-  mono.setPointSizeF(doc->defaultFont().pointSizeF());
+  for(QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
+    // <pre> is the only thing that makes a block's lines non-breakable.
+    if(!b.blockFormat().nonBreakableLines() || b.begin().atEnd()) continue;
+    mono = b.begin().fragment().charFormat().font();
+    break;
+  }
+  mono = mono.resolve(doc->defaultFont());
+
   QTextOption option = doc->defaultTextOption();
   option.setTabStopDistance(
       4 * QFontMetricsF(mono).horizontalAdvance(QLatin1Char(' ')));
@@ -376,6 +385,10 @@ void DocumentView::applyDocumentPalette() {
 }
 
 void DocumentView::applyHeadingSizes() {
+  // Runs after every render, reload and zoom — the same moments the code
+  // font (and so the tab width) can have changed.
+  applyTabWidth();
+
   QTextDocument *doc = m_browser->document();
   const qreal base = doc->defaultFont().pointSizeF();
   if(base <= 0.0) return;  // pixel-sized font; nothing to scale from
@@ -480,7 +493,6 @@ bool DocumentView::eventFilter(QObject *watched, QEvent *event) {
         if(size >= 1) {
           f.setPointSizeF(size);
           doc->setDefaultFont(f);
-          applyTabWidth();
           // Heading fragments carry absolute sizes that don't follow the
           // default font, so re-derive them.
           applyHeadingSizes();
