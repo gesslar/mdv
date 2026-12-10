@@ -1,0 +1,42 @@
+# Quality checks for mdv. Runs on every pull request and on pushes to main.
+#
+# One job today:
+#   format — `make format-check`: reports any file under the Makefile's
+#            LINT_SRCS that has drifted from .clang-format. It never rewrites
+#            anything; fix drift locally with `make format`.
+#
+# clang-format's output changes between major versions, so the job runs in a
+# Fedora container whose clang-format matches the one used for development
+# (23.x on Fedora 45). When the dev machine moves to a newer Fedora, bump the
+# container tag here and re-run `make format` in the same change.
+#
+# Like release.yml, this leans on the same `make` target that works locally,
+# so the check can't drift from what a developer runs.
+
+name: quality
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    name: Format check
+    runs-on: ubuntu-latest
+    container: fedora:45
+    steps:
+      - uses: actions/checkout@v6
+
+      # clang-format ships in clang-tools-extra on Fedora.
+      - name: Install clang-format + make
+        run: dnf install -y clang-tools-extra make
+
+      - name: clang-format version
+        run: clang-format --version
+
+      - name: Check formatting
+        run: make format-check
