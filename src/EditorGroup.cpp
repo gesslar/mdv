@@ -183,6 +183,10 @@ DocumentView *EditorGroup::takeDocument(int index) {
   auto *doc = qobject_cast<DocumentView *>(widget(index));
   if(!doc) return nullptr;
   removeTab(index);  // does not delete; caller takes ownership
+  // The doc is leaving this group for good: drop everything addDocument wired
+  // from it to us. Otherwise a tab dragged to another group stays connected
+  // to both, and each link click is relayed once per group it has lived in.
+  doc->disconnect(this);
   if(count() == 0) emit becameEmpty();
   return doc;
 }
