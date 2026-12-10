@@ -405,6 +405,41 @@ Two NSIS-related notes for anyone editing `cmake/mdv.nsi.in`:
   per-machine". We hand-roll the elevation dance in ~50 lines using
   `nsDialogs` + `ExecShell "runas"`.
 
+### Microsoft Store package (`make msix`)
+
+```sh
+make msix   # → dist\mdv-<version>-x64.msix
+```
+
+This packs the same staged files as the installer straight into an `.msix`
+with the Windows SDK's `makeappx`; it does not run or wrap the NSIS installer.
+It needs the Windows SDK (`winget install Microsoft.WindowsSDK.10.0.26100`),
+which GitHub's Windows runners already have.
+
+- `scripts/msix/AppxManifest.xml.in` is the manifest. The identity in it must
+  match the Store listing (`scripts/msix/identity.txt`); the version comes from
+  `CMakeLists.txt`, with `.0` appended because the Store requires it.
+- `scripts/msix/Assets/` holds the logo images, generated from
+  `resources/icons/mdv.png` by `scripts/msix/make-assets.sh`. Rerun that only
+  when the icon changes.
+- The package is unsigned. The Store signs it when you upload it to Partner
+  Center, so it is not attached to GitHub Releases; the release workflow leaves
+  it as a run artifact named `store-msix`.
+
+To try a package on your own machine, turn on Developer Mode and run
+`scripts\msix\try-locally.ps1` after `make msix`. It registers the package
+under a separate test name, alongside any Store-installed mdv, and `-Remove`
+takes it away again.
+
+A package built with **MSYS2's Qt will not start.** A packaged app loads DLLs
+only from its own package, never from `PATH`, and MSYS2's deployment leaves out
+the compiler runtime and the many DLLs its Qt depends on (`make msix` warns
+when it sees that). The package for the Store comes from the release workflow,
+which uses the official Qt build and stages everything. To test the packaging
+itself from an MSYS2 machine, pack an officially built tree instead: unpack a
+released installer with 7-Zip and pass its `bin`, `plugins` and `translations`
+folders to `cmake/MakeMsix.cmake` as `STAGE_DIR`.
+
 ## Using Qt Creator
 
 1. `File → Open File or Project`

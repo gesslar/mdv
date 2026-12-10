@@ -134,7 +134,7 @@ if(WIN32)
         PATH_SUFFIXES Bin)
     if(NOT MAKENSIS_EXECUTABLE)
         message(WARNING
-            "makensis not found — `make windows` will fail. Install NSIS 3.x "
+            "makensis not found: `make windows` will fail. Install NSIS 3.x "
             "(choco install nsis) and ensure NSIS\\Bin is on PATH.")
     endif()
 
@@ -170,5 +170,30 @@ if(WIN32)
                 "${MDV_NSIS_SCRIPT}"
         DEPENDS mdv
         COMMENT "Packaging mdv ${PROJECT_VERSION} as NSIS installer"
+        VERBATIM)
+
+    # The Microsoft Store package. Same staged tree as the installer, packed
+    # straight into an .msix with the Windows SDK's makeappx — no installer is
+    # run or captured. Built unsigned; the Store signs it on submission. The
+    # tools are looked up when the target runs (cmake/MakeMsix.cmake), so a
+    # machine without the Windows SDK still configures and builds the rest.
+    set(MDV_MSIX_STAGE "${CMAKE_BINARY_DIR}/_msix_stage")
+    set(MDV_MSIX_FILE
+        "${MDV_PACKAGE_OUTPUT_DIR}/mdv-${PROJECT_VERSION}-x64.msix")
+    add_custom_target(package_msix
+        COMMAND ${CMAKE_COMMAND} -E rm -rf "${MDV_MSIX_STAGE}"
+        COMMAND ${CMAKE_COMMAND} --install "${CMAKE_BINARY_DIR}"
+                --prefix "${MDV_MSIX_STAGE}" --config Release
+        COMMAND ${CMAKE_COMMAND}
+                "-DSTAGE_DIR=${MDV_MSIX_STAGE}"
+                "-DMANIFEST_IN=${CMAKE_SOURCE_DIR}/scripts/msix/AppxManifest.xml.in"
+                "-DASSETS_DIR=${CMAKE_SOURCE_DIR}/scripts/msix/Assets"
+                "-DWORK_DIR=${CMAKE_BINARY_DIR}/_msix_work"
+                "-DMSIX_VERSION=${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}.0"
+                "-DOUTFILE=${MDV_MSIX_FILE}"
+                "-DCOMPILER_ID=${CMAKE_CXX_COMPILER_ID}"
+                -P "${CMAKE_SOURCE_DIR}/cmake/MakeMsix.cmake"
+        DEPENDS mdv
+        COMMENT "Packaging mdv ${PROJECT_VERSION} as MSIX"
         VERBATIM)
 endif()
