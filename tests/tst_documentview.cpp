@@ -11,6 +11,7 @@
 #include <QUrl>
 
 #include "DocumentHarness.h"
+#include "TestSupport.h"
 
 using namespace mdvtest;
 

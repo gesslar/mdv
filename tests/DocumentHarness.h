@@ -4,11 +4,21 @@
 // widgets and the mouse/keyboard, not through private members.
 
 #include <QAbstractTextDocumentLayout>
+#include <QApplication>
+#include <QByteArray>
 #include <QClipboard>
+#include <QEvent>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QLineEdit>
+#include <QList>
 #include <QMouseEvent>
+#include <QPoint>
+#include <QPointF>
+#include <QRect>
 #include <QScrollBar>
+#include <QString>
+#include <QTest>
 #include <QTextBlock>
 #include <QTextBrowser>
 #include <QTextCursor>
@@ -18,11 +28,11 @@
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QWheelEvent>
+#include <QWidget>
 
 #include "DocumentView.h"
 #include "FindBar.h"
 #include "OutlinePanel.h"
-#include "TestSupport.h"
 
 namespace mdvtest {
 

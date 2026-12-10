@@ -14,6 +14,7 @@
 #include <QTabBar>
 
 #include "DocumentHarness.h"
+#include "TestSupport.h"
 #include "EditorArea.h"
 #include "EditorGroup.h"
 #include "MainWindow.h"
