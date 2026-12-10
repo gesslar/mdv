@@ -4,7 +4,9 @@
 
 #include <QAbstractButton>
 #include <QAction>
+#include <QApplication>
 #include <QClipboard>
+#include <QDialog>
 #include <QDropEvent>
 #include <QMenu>
 #include <QMimeData>
@@ -12,6 +14,7 @@
 #include <QStyle>
 #include <QStyleHints>
 #include <QTabBar>
+#include <QTimer>
 
 #include "DocumentHarness.h"
 #include "EditorArea.h"
@@ -466,14 +469,20 @@ private slots:
     for(QAction *a : window()->findChildren<QAction *>())
       if(plain(a->text()) == QLatin1String("Preferences...")) prefs = a;
     QVERIFY(prefs);
-#ifndef Q_OS_MACOS
-    QEXPECT_FAIL("",
-                 "KNOWN BUG: Preferences has no keyboard shortcut on "
-                 "Linux and Windows (the standard \"Preferences\" key "
-                 "only exists on macOS, so Ctrl+, is never bound)",
-                 Continue);
-#endif
-    QVERIFY2(!prefs->shortcut().isEmpty(), "no key opens Preferences");
+    QCOMPARE(prefs->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_Comma));
+
+    // And the key really does it: press Ctrl+, in the window and the
+    // Preferences dialog comes up. (It is modal, so a timer closes it.)
+    bool opened = false;
+    QTimer::singleShot(200, window(), [&] {
+      if(auto *dialog =
+             qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+        opened = dialog->windowTitle().contains(QLatin1String("Preferences"));
+        dialog->reject();
+      }
+    });
+    QTest::keyClick(window(), Qt::Key_Comma, Qt::ControlModifier);
+    QTRY_VERIFY(opened);
   }
 
   // Every shortcut is bound to exactly one action: a clash makes Qt report
