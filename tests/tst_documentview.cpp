@@ -1370,8 +1370,10 @@ private slots:
 
   // A tab in code is drawn four columns wide — where the next character
   // lands, not just a setting — and stays that way through a refresh and zoom.
+  // The yardstick is four spaces, the columns a tab stands for: that holds
+  // even on a machine whose "monospace" resolves to a proportional font.
   void aTabInCodeIsFourColumnsWide() {
-    DocumentView *view = open("```\n\tX\n1234X\n```\n");
+    DocumentView *view = open("```\n\tX\n    X\n```\n");
     QTextBrowser *browser = browserOf(view);
     auto xOf = [&](int occurrence) {
       QTextCursor c(browser->document());

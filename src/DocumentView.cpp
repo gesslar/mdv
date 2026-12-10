@@ -361,9 +361,13 @@ void DocumentView::applyTabWidth() {
   }
   mono = mono.resolve(doc->defaultFont());
 
+  const qreal width =
+      4 * QFontMetricsF(mono).horizontalAdvance(QLatin1Char(' '));
   QTextOption option = doc->defaultTextOption();
-  option.setTabStopDistance(
-      4 * QFontMetricsF(mono).horizontalAdvance(QLatin1Char(' ')));
+  // Setting the option lays the whole document out again, so only do it when
+  // the width really changed — this runs after every render and zoom step.
+  if(qFuzzyCompare(option.tabStopDistance(), width)) return;
+  option.setTabStopDistance(width);
   doc->setDefaultTextOption(option);
 }
 
