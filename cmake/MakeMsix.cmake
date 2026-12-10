@@ -2,7 +2,8 @@
 #
 #   cmake -DSTAGE_DIR=<installed tree> -DMANIFEST_IN=<AppxManifest.xml.in>
 #         -DASSETS_DIR=<scripts/msix/Assets> -DWORK_DIR=<scratch dir>
-#         -DMSIX_VERSION=<a.b.c.0> -DOUTFILE=<result.msix> -P MakeMsix.cmake
+#         -DMSIX_VERSION=<a.b.c.0> -DOUTFILE=<result.msix>
+#         [-DCOMPILER_ID=<GNU|MSVC|...>] -P MakeMsix.cmake
 #
 # The package is the staged install tree (the same files the NSIS installer
 # ships: bin/, plugins/, translations/) plus the manifest, the logo images and
@@ -48,16 +49,28 @@ if(NOT EXISTS "${_layout}/bin/mdv.exe")
 endif()
 
 # A packaged app loads DLLs only from its own package (never PATH), so the
-# staged tree has to be complete. The official Qt build's deployment is; MSYS2's
+# staged tree has to be complete. The official Qt builds' deployment is; MSYS2's
 # puts plugins elsewhere and leaves out the runtime DLLs. Still pack it — the
 # manifest and logos can be checked — but say that it will not start.
-if(NOT EXISTS "${_layout}/plugins/platforms/qwindows.dll"
-   OR NOT EXISTS "${_layout}/bin/libstdc++-6.dll")
+#
+# Every build needs the platform plugin. The MinGW runtime DLL is only looked
+# for when the app was built with MinGW (COMPILER_ID, passed by the
+# package_msix target): an MSVC build has no use for it.
+set(_missing "")
+if(NOT EXISTS "${_layout}/plugins/platforms/qwindows.dll")
+    list(APPEND _missing "plugins/platforms/qwindows.dll")
+endif()
+if("${COMPILER_ID}" STREQUAL "GNU"
+   AND NOT EXISTS "${_layout}/bin/libstdc++-6.dll")
+    list(APPEND _missing "bin/libstdc++-6.dll")
+endif()
+if(_missing)
+    list(JOIN _missing ", " _missing)
     message(WARNING
-        "The staged files are not self-contained (no plugins/platforms/"
-        "qwindows.dll or no bin/libstdc++-6.dll) — typical of MSYS2's Qt. "
-        "This package will NOT start once installed. Build it with the "
-        "official Qt (the release workflow does), or see DEVELOPMENT.md.")
+        "The staged files are not self-contained (missing: ${_missing}) — "
+        "typical of MSYS2's Qt. This package will NOT start once installed. "
+        "Build it with an official Qt build (the release workflow does), or "
+        "see DEVELOPMENT.md.")
 endif()
 
 # resources.pri maps the names the manifest uses (Assets\StoreLogo.png) to the

@@ -191,6 +191,7 @@ if(WIN32)
                 "-DWORK_DIR=${CMAKE_BINARY_DIR}/_msix_work"
                 "-DMSIX_VERSION=${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}.0"
                 "-DOUTFILE=${MDV_MSIX_FILE}"
+                "-DCOMPILER_ID=${CMAKE_CXX_COMPILER_ID}"
                 -P "${CMAKE_SOURCE_DIR}/cmake/MakeMsix.cmake"
         DEPENDS mdv
         COMMENT "Packaging mdv ${PROJECT_VERSION} as MSIX"
