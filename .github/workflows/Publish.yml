@@ -12,6 +12,8 @@
 name: Publish
 
 on:
+  push:
+    branches: [build/publish-deb]
   workflow_dispatch:
     inputs:
       tag:
@@ -36,6 +38,7 @@ permissions:
 
 jobs:
   rpm:
+    if: ${{ github.event_name != 'push' }}
     uses: gesslar/Maint/.github/workflows/PublishRpm.yaml@main
     with:
       tag: ${{ inputs.tag }}
@@ -50,6 +53,7 @@ jobs:
       SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
 
   flatpak:
+    if: ${{ github.event_name != 'push' }}
     uses: gesslar/Maint/.github/workflows/PublishFlatpak.yaml@main
     with:
       tag: ${{ inputs.tag }}
@@ -65,12 +69,12 @@ jobs:
       SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
 
   deb:
-    uses: gesslar/Maint/.github/workflows/PublishDeb.yaml@main
+    uses: gesslar/Maint/.github/workflows/PublishDeb.yaml@feat/publish-deb
     with:
-      tag: ${{ inputs.tag }}
+      tag: ${{ inputs.tag || 'v2.5.1' }}
       origin: "Yes, Daddy!"
       description: "Gesslar's APT Repository (bitches)"
-      dry_run: ${{ inputs.dry_run }}
+      dry_run: ${{ github.event_name == 'push' || inputs.dry_run }}
     secrets:
       GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
       GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
