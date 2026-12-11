@@ -137,6 +137,10 @@ build_in() {
           if [ -n "${MDV_FLATPAK_SIGN_KEY:-}" ]; then
             export GNUPGHOME=/tmp/gnupg
             mkdir -p "$GNUPGHOME" && chmod 700 "$GNUPGHOME"
+            # The agent forgets a passphrase after 10 minutes by default, and
+            # signing only happens after the whole flatpak-builder build: keep
+            # it for two hours so it outlasts a slow (cold-cache) build.
+            printf "default-cache-ttl 7200\nmax-cache-ttl 7200\n" > "$GNUPGHOME/gpg-agent.conf"
             printf "%s\n" "$GPG_PRIVATE_KEY" | gpg --batch --quiet --import
             echo unlock | gpg --batch --quiet --pinentry-mode loopback \
               --passphrase "$GPG_PASSPHRASE" --local-user "$MDV_FLATPAK_SIGN_KEY" \
