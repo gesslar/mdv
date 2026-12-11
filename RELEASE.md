@@ -29,7 +29,7 @@ release" notice and builds nothing.
 | File | Where it ends up | Built on |
 | --- | --- | --- |
 | `mdv-<v>-win64.exe` (NSIS installer) | GitHub Release | Windows runner, official Qt + MinGW |
-| `mdv-<v>-x86_64.deb` | GitHub Release | Ubuntu container |
+| `mdv-<v>-x86_64.deb` | GitHub Release, then deb.gesslar.dev automatically | Ubuntu container |
 | `mdv-<v>-fc44-x86_64.rpm`, `mdv-<v>-fc45-x86_64.rpm` | GitHub Release, then rpm.gesslar.dev automatically | one Fedora container per release |
 | `mdv-<v>-x86_64.AppImage` | GitHub Release | Fedora container |
 | `mdv-<v>-x86_64.flatpak` | GitHub Release, then fp.gesslar.dev automatically | flatpak-builder, KDE runtime |
@@ -40,9 +40,11 @@ release notes from the pull requests merged since the previous tag.
 
 After the Release is published, the **Publish** workflow adds its packages
 to the self-hosted repositories on gesslar.dev: the rpms to the dnf
-repository at rpm.gesslar.dev, and the Flatpak bundle to the Flatpak
-repository at fp.gesslar.dev. The work is done by
-[`PublishRpm`](https://github.com/gesslar/Maint/blob/main/docs/Publish-Rpm.md)
+repository at rpm.gesslar.dev, the deb to the APT repository at
+deb.gesslar.dev, and the Flatpak bundle to the Flatpak repository at
+fp.gesslar.dev. The work is done by
+[`PublishRpm`](https://github.com/gesslar/Maint/blob/main/docs/Publish-Rpm.md),
+[`PublishDeb`](https://github.com/gesslar/Maint/blob/main/docs/Publish-Deb.md)
 and
 [`PublishFlatpak`](https://github.com/gesslar/Maint/blob/main/docs/Publish-Flatpak.md)
 in gesslar/Maint: each pulls its repository from the server under a lock,
@@ -52,7 +54,7 @@ or re-publish an existing release by hand: Actions → **Publish** → **Run
 workflow**, with the tag (tick "Do everything except the upload" to see what
 it would change first). It uses the `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`,
 `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`, `SFTP_SERVER`, `SFTP_USERNAME`,
-`RPM_REPO` and `FP_REPO` secrets.
+`RPM_REPO`, `DEB_REPO` and `FP_REPO` secrets.
 
 The tag is created only **after** every build passes, so a failed build never
 leaves a tag pointing at code that did not ship. It is pinned to the commit the
