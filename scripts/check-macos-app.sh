@@ -32,7 +32,9 @@ while IFS= read -r -d '' file; do
   # itself through it; macdeployqt leaves that name pointing at the folder
   # it worked in, which ends in this same path inside mdv.app. Skip it.
   rel=${file#"$app"/}
-  # Line 1 of otool -L is the file's path; the rest are the libraries it loads.
+  # otool -L prints a header line ending in ":" (the file's path) before the
+  # libraries a file loads, and one per architecture for a universal binary;
+  # the rest are the libraries it loads.
   while read -r dep _; do
     [[ $dep == */mdv.app/"$rel" ]] && continue
     case "$dep" in
@@ -45,7 +47,7 @@ while IFS= read -r -d '' file; do
     [ -n "$path" ] && [ -e "$path" ] && continue
     echo "MISSING: $dep (loaded by ${file#"$app"/})"
     missing=1
-  done < <(otool -L "$file" | tail -n +2)
+  done < <(otool -L "$file" | grep -v ':$')
 done < <(find "$app" -type f -print0)
 [ "$missing" -eq 0 ] || { echo "the app bundle is not self-contained" >&2; exit 1; }
 echo "every library mdv loads is in the bundle or part of macOS"
