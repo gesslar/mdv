@@ -27,10 +27,10 @@ contents="$app/Contents"
 missing=0
 while IFS= read -r -d '' file; do
   file -b "$file" | grep -q Mach-O || continue
-  # A library's own name (otool -D) is listed among what it loads, but it
+  # A library's own name (its LC_ID_DYLIB) is listed among what it loads, but it
   # never loads itself through it; macdeployqt even leaves it pointing at
   # the folder it worked in. Skip it.
-  self=$(otool -D "$file" | tail -n +2)
+  self=$(otool -l "$file" | awk '/cmd LC_ID_DYLIB/ { id = 1 } id && $1 == "name" { print $2; exit }')
   # Line 1 of otool -L is the file's path; the rest are the libraries it loads.
   while read -r dep _; do
     [ -n "$self" ] && [ "$dep" = "$self" ] && continue
