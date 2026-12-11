@@ -20,8 +20,6 @@ does anything when `VERSION` in `CMakeLists.txt` is ahead of the latest
 4. When it finishes, check the new entry on the Releases page.
 5. Publish to the Microsoft Store (see
    [Microsoft Store](#microsoft-store-msix) below).
-6. Publish to the Flatpak repository (see
-   [Flatpak repository](#flatpak-repository) below).
 
 If the version has not moved, the workflow ends green with a "nothing to
 release" notice and builds nothing.
@@ -34,22 +32,27 @@ release" notice and builds nothing.
 | `mdv-<v>-x86_64.deb` | GitHub Release | Ubuntu container |
 | `mdv-<v>-fc44-x86_64.rpm`, `mdv-<v>-fc45-x86_64.rpm` | GitHub Release, then rpm.gesslar.dev automatically | one Fedora container per release |
 | `mdv-<v>-x86_64.AppImage` | GitHub Release | Fedora container |
-| `mdv-<v>-x86_64.flatpak` | GitHub Release, then fp.gesslar.dev by hand | flatpak-builder, KDE runtime |
+| `mdv-<v>-x86_64.flatpak` | GitHub Release, then fp.gesslar.dev automatically | flatpak-builder, KDE runtime |
 | `mdv-<v>-x64.msix` (Store package) | the workflow run's artifacts only | Windows runner |
 
 The workflow also creates and pushes the `v<version>` tag, and writes the
 release notes from the pull requests merged since the previous tag.
 
 After the Release is published, the **Publish** workflow adds its packages
-to the self-hosted repositories on gesslar.dev; today that is the rpms, to
-the dnf repository at rpm.gesslar.dev. The work is done by
+to the self-hosted repositories on gesslar.dev: the rpms to the dnf
+repository at rpm.gesslar.dev, and the Flatpak bundle to the Flatpak
+repository at fp.gesslar.dev. The work is done by
 [`PublishRpm`](https://github.com/gesslar/Maint/blob/main/docs/Publish-Rpm.md)
-in gesslar/Maint: it pulls the repository from the server, adds and signs the
-new packages, rebuilds and signs the metadata, and pushes it back. To publish
+and
+[`PublishFlatpak`](https://github.com/gesslar/Maint/blob/main/docs/Publish-Flatpak.md)
+in gesslar/Maint: each pulls its repository from the server under a lock,
+adds and signs the new packages, rebuilds and signs the index, and pushes it
+back. To publish
 or re-publish an existing release by hand: Actions → **Publish** → **Run
 workflow**, with the tag (tick "Do everything except the upload" to see what
 it would change first). It uses the `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`,
-`SSH_PRIVATE_KEY`, `SFTP_SERVER`, `SFTP_USERNAME` and `RPM_REPO` secrets.
+`SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`, `SFTP_SERVER`, `SFTP_USERNAME`,
+`RPM_REPO` and `FP_REPO` secrets.
 
 The tag is created only **after** every build passes, so a failed build never
 leaves a tag pointing at code that did not ship. It is pinned to the commit the
@@ -74,8 +77,8 @@ A dry run does not exercise the `tag` and `release` jobs.
 ## Flatpak repository
 
 Flatpak updates come from a signed repository, not from GitHub Releases, so
-mdv's is hosted at **https://fp.gesslar.dev** and published by hand from the
-maintainer's machine, like the rpm and deb repositories. Users install with
+mdv's is hosted at **https://fp.gesslar.dev** and published there by the
+Publish workflow after each release (see above). Users install with
 `flatpak install https://fp.gesslar.dev/dev.gesslar.mdv.flatpakref` (or add the
 whole remote from `https://fp.gesslar.dev/gesslar.flatpakrepo`) and then get
 updates through `flatpak update` and software centres.
@@ -91,14 +94,9 @@ isn't signed with it.
 
 The public key is `resources/flatpak/fp.gesslar.dev.gpg`. If the repository's
 signing key ever changes, replace that file, the two secrets, and the
-fingerprint in `.github/workflows/Release.yml` together; bundles signed with
-the old key stop receiving updates.
-
-After a release, publish the new bundle into the repository:
-
-1. Download `mdv-<v>-x86_64.flatpak` from the Release.
-2. Run `./publish <that file>` in the Flatpak repository folder. It imports and
-   signs the bundle, rebuilds the repository index, and uploads the site.
+fingerprint in `.github/workflows/Release.yml` together, along with
+`keys/gesslar.dev.asc` in gesslar/Maint (the publish workflows refuse any
+other key); bundles signed with the old key stop receiving updates.
 
 ## Microsoft Store (MSIX)
 
