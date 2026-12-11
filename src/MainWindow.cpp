@@ -23,6 +23,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include "AboutDialog.h"
 #include "ChromeStyle.h"
 #include "ContentTheme.h"
 #include "DocumentView.h"
@@ -140,6 +141,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   connect(prefsAction, &QAction::triggered, this, &MainWindow::onPreferences);
   addAction(prefsAction);
   fileMenu->addAction(prefsAction);
+
+  auto *aboutAction = fileMenu->addAction(tr("A&bout mdv"));
+  connect(aboutAction, &QAction::triggered, this, [this]() {
+    AboutDialog dialog(this);
+    dialog.exec();
+  });
 
   fileMenu->addSeparator();
 

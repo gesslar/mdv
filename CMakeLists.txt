@@ -406,6 +406,7 @@ qt_standard_project_setup()
 # Q_INIT_RESOURCE call.
 qt_add_library(mdv_core OBJECT
     src/MainWindow.cpp
+    src/AboutDialog.cpp
     src/MainWindow.h
     src/TitleBar.cpp
     src/TitleBar.h
