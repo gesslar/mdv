@@ -48,3 +48,18 @@ jobs:
       SFTP_USERNAME: ${{ secrets.SFTP_USERNAME }}
       SFTP_TARGET_DIR: ${{ secrets.RPM_REPO }}
       SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+
+  flatpak:
+    uses: gesslar/Maint/.github/workflows/PublishFlatpak.yaml@main
+    with:
+      tag: ${{ inputs.tag }}
+      site_url: https://fp.gesslar.dev
+      dry_run: ${{ inputs.dry_run }}
+    secrets:
+      GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+      GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+      SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      SFTP_SERVER: ${{ secrets.SFTP_SERVER }}
+      SFTP_USERNAME: ${{ secrets.SFTP_USERNAME }}
+      SFTP_TARGET_DIR: ${{ secrets.FP_REPO }}
+      SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
