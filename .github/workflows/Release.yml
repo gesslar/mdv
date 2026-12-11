@@ -274,6 +274,22 @@ jobs:
           path: dist/*.dmg
           if-no-files-found: error
 
+      # Pictures of mdv's window on a real Mac display, normal and maximised,
+      # kept on the run page for checking the window chrome by eye. Never
+      # attached to the Release (see the release job), and never allowed to
+      # fail the job: a missing picture must not hold up a release.
+      - name: Screenshot the app
+        continue-on-error: true
+        run: scripts/macos-screenshots.sh dist/*.dmg screenshots-macos
+
+      - name: Upload screenshots
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-screenshots
+          path: screenshots-macos/*.png
+          if-no-files-found: warn
+
   tag:
     name: Create tag
     needs: [determine-version, windows, linux, macos]
@@ -337,11 +353,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          # Everything except the Store package: the .msix is unsigned until
-          # the Store signs it, so it would not install from a Release. It
-          # stays a run artifact, for uploading to Partner Center.
+          # Everything except the Store package and the macOS screenshots:
+          # the .msix is unsigned until the Store signs it, so it would not
+          # install from a Release. It stays a run artifact, for uploading to
+          # Partner Center. The screenshots are for checking by eye.
           shopt -s nullglob extglob
-          FILES=(artifacts/!(*.msix))
+          FILES=(artifacts/!(*.msix|*.png))
           shopt -u nullglob
 
           if [[ ${#FILES[@]} -eq 0 ]]; then

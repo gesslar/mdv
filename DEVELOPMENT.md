@@ -353,6 +353,10 @@ library it loads must be inside the bundle or part of macOS, and it must start
 (`--version`). The release workflow runs it with its own Qt moved out of the
 way, so the app can't quietly load Qt from there.
 
+`scripts/macos-screenshots.sh <dmg>` opens `examples/elements.md` in that app and
+saves screenshots of it normal and maximised; the release workflow keeps them
+as the `macos-screenshots` artifact, for seeing the window chrome without a Mac.
+
 The `.dmg` is arm64 only (the release workflow builds on Apple Silicon), and
 runs on macOS 13 or newer (`CMAKE_OSX_DEPLOYMENT_TARGET` in CMakeLists.txt).
 
