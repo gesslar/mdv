@@ -273,8 +273,22 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   //
   // Set up the window agent FIRST (it reworks the native window into a
   // frameless one), then build the title bar and register it.
-  auto *agent = new QWK::WidgetWindowAgent(this);
-  agent->setup(this);
+  //
+  // Except on macOS under the offscreen platform (the test suite's): there
+  // QWK's macOS backend reaches for a native Cocoa window that doesn't exist
+  // and crashes. The window keeps a plain frame and the title bar's own
+  // buttons still work through the signals below.
+#ifdef Q_OS_MACOS
+  const bool useAgent =
+      QGuiApplication::platformName() != QLatin1String("offscreen");
+#else
+  const bool useAgent = true;
+#endif
+  QWK::WidgetWindowAgent *agent = nullptr;
+  if(useAgent) {
+    agent = new QWK::WidgetWindowAgent(this);
+    agent->setup(this);
+  }
 
   auto *titleBar = new TitleBar(this);
   titleBar->setFileMenu(fileMenu);
@@ -288,13 +302,18 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   });
   connect(titleBar, &TitleBar::closeClicked, this, &QWidget::close);
 
-  agent->setTitleBar(titleBar);
-  agent->setSystemButton(QWK::WindowAgentBase::Minimize, titleBar->minButton());
-  agent->setSystemButton(QWK::WindowAgentBase::Maximize, titleBar->maxButton());
-  agent->setSystemButton(QWK::WindowAgentBase::Close, titleBar->closeButton());
-  agent->setHitTestVisible(titleBar->fileButton(), true);
-  agent->setHitTestVisible(titleBar->viewButton(), true);
-  agent->setHitTestVisible(titleBar->settingsButton(), true);
+  if(agent) {
+    agent->setTitleBar(titleBar);
+    agent->setSystemButton(QWK::WindowAgentBase::Minimize,
+                           titleBar->minButton());
+    agent->setSystemButton(QWK::WindowAgentBase::Maximize,
+                           titleBar->maxButton());
+    agent->setSystemButton(QWK::WindowAgentBase::Close,
+                           titleBar->closeButton());
+    agent->setHitTestVisible(titleBar->fileButton(), true);
+    agent->setHitTestVisible(titleBar->viewButton(), true);
+    agent->setHitTestVisible(titleBar->settingsButton(), true);
+  }
 
   // Install the title bar as the top of a container central widget rather than
   // via setMenuWidget(). On KDE the Plasma platform theme lazily creates a

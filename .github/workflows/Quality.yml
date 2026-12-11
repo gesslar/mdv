@@ -5,7 +5,7 @@
 #            LINT_SRCS that has drifted from .clang-format. It never rewrites
 #            anything; fix drift locally with `make format`.
 #   test   — `make test` on each system mdv is built for: Fedora 44, Fedora 45,
-#            Ubuntu 26.04 and Windows. They differ in Qt version (6.10 to
+#            Ubuntu 26.04, Windows and macOS. They differ in Qt version (6.10 to
 #            6.11+) and in fonts and platform behaviour, and the suite has
 #            caught bugs that show on only one of them.
 #
@@ -16,8 +16,8 @@
 # change.
 #
 # The test systems mirror the release builds: keep the Linux list in step with
-# RPM_RELEASES / DEB_RELEASE in docker/dist.sh, and the Windows Qt version in
-# step with release.yml.
+# RPM_RELEASES / DEB_RELEASE in docker/dist.sh, and the Windows and macOS Qt
+# versions in step with release.yml.
 #
 # The test jobs compile through ccache (CMakeLists.txt picks it up when it is
 # installed) and keep its cache between runs with actions/cache. Each run
@@ -204,6 +204,54 @@ jobs:
         with:
           path: .ccache
           key: ccache-windows-${{ github.run_id }}
+
+      - name: Compiler cache statistics
+        if: always()
+        run: ccache --show-stats || true
+
+  test-macos:
+    name: Tests (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install Qt 6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.10.0'
+          host: mac
+          target: desktop
+          arch: clang_64
+          cache: true
+
+      - name: Install Ninja + ccache
+        run: brew install ninja ccache
+
+      # After checkout, which would otherwise clean the restored folder away.
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v5
+        with:
+          path: .ccache
+          key: ccache-macos-${{ github.run_id }}
+          restore-keys: ccache-macos-
+
+      - name: Configure the compiler cache
+        run: |
+          echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
+          echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
+          echo "CCACHE_MAXSIZE=400M" >> "$GITHUB_ENV"
+
+      - name: Run the tests
+        run: make test
+
+      # Saved even when the tests fail: the compiles still succeeded.
+      - name: Save the compiler cache
+        if: always()
+        uses: actions/cache/save@v5
+        with:
+          path: .ccache
+          key: ccache-macos-${{ github.run_id }}
 
       - name: Compiler cache statistics
         if: always()

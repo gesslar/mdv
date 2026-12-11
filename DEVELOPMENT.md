@@ -43,6 +43,17 @@ sudo apt install qtcreator
 sudo pacman -S qt6-base syntax-highlighting cmake ninja gcc qtcreator
 ```
 
+### macOS
+
+Install Xcode's command line tools (`xcode-select --install`), then Qt 6.10+ for
+macOS from the **[Qt online installer](https://www.qt.io/download-qt-installer)**,
+and CMake and Ninja (`brew install cmake ninja`). Put Qt's `bin` on `PATH` so
+`macdeployqt` is found by `make macos`.
+
+KSyntaxHighlighting is fetched and built in-tree, as on Windows (see below);
+macOS already has the `git` and `perl` it needs. The dev build is an app
+bundle: `make run` launches `build/mdv.app/Contents/MacOS/mdv`.
+
 ### Windows
 
 Install the official **[Qt online installer](https://www.qt.io/download-qt-installer)** and select Qt 6.10+ with **MinGW 64-bit** (the version this project was developed against; MSVC 2022 64-bit also works). Include **Qt Linguist / qttools** in the install — KSyntaxHighlighting's translation step needs `lrelease` on `PATH`. The Qt installer also bundles CMake, Ninja, and Qt Creator.
@@ -75,7 +86,7 @@ pacman -S make perl git \
   "untrusted mount point" error. `usr\bin` goes last because it carries Unix
   tools (`find`, `sort`, `link`) that would shadow the Windows ones.
 
-**KSyntaxHighlighting** has no Windows package, so CMake fetches and builds it in-tree on Windows (along with extra-cmake-modules, which KSH needs). Nothing extra to install for it — `cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release` and `cmake --build build-release` is enough on a clean machine that has Qt + a compiler + Git.
+**KSyntaxHighlighting** has no Windows package, so CMake fetches and builds it in-tree on Windows (and on macOS) (along with extra-cmake-modules, which KSH needs). Nothing extra to install for it — `cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release` and `cmake --build build-release` is enough on a clean machine that has Qt + a compiler + Git.
 
 The first configure also clones and locally installs **extra-cmake-modules** into `build-release/_ecm-prefix/` (a build-tree-only install — nothing leaks into the system). That step is cached, so reconfigures don't re-clone.
 
@@ -320,6 +331,35 @@ the script handles all of it and caches the `org.kde.Platform` runtime under
 > AppImage's glibc floor is unchanged — the win is reproducibility/CI, not
 > old-distro portability. The AppImage stays patchelf-free in the container too.
 
+## Packaging (macOS)
+
+```bash
+make macos      # → dist/mdv-<version>-macos-<arch>.dmg (also `make dist`)
+```
+
+The release build is already an app bundle, `build-release/mdv.app`; CMake
+writes its `Info.plist` (identifier `dev.gesslar.mdv`, version, icon) and
+copies in `resources/icons/mdv.icns`. `scripts/macos-dmg.sh` then works on a
+copy of it:
+
+1. `macdeployqt` bundles Qt's frameworks and plugins into the app.
+2. `codesign --sign -` signs it ad hoc. Apple Silicon refuses unsigned code,
+   so this is required, but it needs no Apple account and does not satisfy
+   Gatekeeper: users clear the quarantine flag once (README.md).
+3. `hdiutil` packs the app and a link to `/Applications` into the `.dmg`.
+
+`scripts/check-macos-app.sh <dmg>` checks the image's copy of the app: every
+library it loads must be inside the bundle or part of macOS, and it must start
+(`--version`). The release workflow runs it with its own Qt moved out of the
+way, so the app can't quietly load Qt from there.
+
+The `.dmg` is arm64 only (the release workflow builds on Apple Silicon), and
+runs on macOS 13 or newer (`CMAKE_OSX_DEPLOYMENT_TARGET` in CMakeLists.txt).
+
+A Developer ID signature plus notarization would remove the quarantine step.
+That needs a paid Apple Developer Program membership, and would replace the
+ad hoc `codesign` line in `scripts/macos-dmg.sh`.
+
 ## Packaging (Windows)
 
 The Windows installer is an NSIS `.exe` built by a custom `makensis` target
@@ -469,14 +509,14 @@ resources/
   content/content.qss.template  # structural CSS for rendered markdown
   themes/*.content.json         # bundled content themes (3 dark/light pairs)
   icons/, fonts/                # app icon (mdv.svg is the source; scripts/make-icons.sh
-                                # renders mdv.png, mdv.ico and the Flatpak
-                                # catalog icons in catalog/), icon font
+                                # renders mdv.png, mdv.ico, mdv.icns and the
+                                # Flatpak catalog icons in catalog/), icon font
   branding/                     # GitHub social preview card
   *.desktop, *.metainfo.xml.in  # Linux desktop entry and AppStream metadata
   mdv.rc                        # Windows exe icon and version resource
 cmake/                 # packaging (CPack, NSIS template, MSIX), uninstall
 scripts/               # AppImage build + lint, MSIX manifest and logos,
-                       # Windows stage check
+                       # Windows stage check, macOS .dmg and its check
 docker/                # build images and dist.sh for the Linux packages
 dev.gesslar.mdv.yml    # Flatpak manifest
 examples/              # showcase docs (markdown elements, syntax highlighting)
@@ -487,6 +527,7 @@ docs/
 CMakeLists.txt
 Makefile               # build shortcuts (wraps CMake + Ninja)
 Makefile.dist.linux    # packaging targets, included by Makefile per OS
+Makefile.dist.macos
 Makefile.dist.windows
 ```
 

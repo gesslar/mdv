@@ -231,9 +231,52 @@ jobs:
   # orphan tag pointing at code that never shipped. Idempotent — if the
   # tag already exists (manual race, re-run), we no-op and skip the
   # release job rather than blowing up.
+  macos:
+    name: macOS disk image
+    needs: determine-version
+    if: ${{ needs.determine-version.outputs.version != '🙅🏻‍♂️' }}
+    # Apple Silicon. The .dmg is arm64 only: Intel Macs are not built for.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      # The same Qt version as the Windows job, for the same reason (the
+      # Flatpak's KDE runtime caps the matrix at 6.10).
+      - name: Install Qt 6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.10.0'
+          host: mac
+          target: desktop
+          arch: clang_64
+          cache: true
+
+      - name: Install Ninja
+        run: brew install ninja
+
+      - name: Build disk image
+        run: make macos
+
+      # The app has to run without the Qt installed above, as it will on a
+      # user's Mac: move that Qt out of the way while the check starts it.
+      - name: Check the app is self-contained
+        run: |
+          mv "$QT_ROOT_DIR" "$QT_ROOT_DIR.hidden"
+          rc=0
+          scripts/check-macos-app.sh dist/*.dmg || rc=$?
+          mv "$QT_ROOT_DIR.hidden" "$QT_ROOT_DIR"
+          exit $rc
+
+      - name: Upload disk image
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-dmg
+          path: dist/*.dmg
+          if-no-files-found: error
+
   tag:
     name: Create tag
-    needs: [determine-version, windows, linux]
+    needs: [determine-version, windows, linux, macos]
     if: ${{ needs.determine-version.outputs.version != '🙅🏻‍♂️' && !inputs.dry_run }}
     runs-on: ubuntu-latest
     permissions:

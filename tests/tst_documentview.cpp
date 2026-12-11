@@ -1386,14 +1386,22 @@ private slots:
       c.setPosition(c.selectionStart());
       return browser->cursorRect(c).x();
     };
-    QVERIFY2(qAbs(xOf(0) - xOf(1)) <= 1,
+    // macOS lays text out with fractional advances, and in CI the tab has
+    // landed 1 to 2 px past four spaces, varying from run to run. Elsewhere
+    // the two agree to within a pixel.
+#ifdef Q_OS_MACOS
+    const int slack = 2;
+#else
+    const int slack = 1;
+#endif
+    QVERIFY2(qAbs(xOf(0) - xOf(1)) <= slack,
              qPrintable(QStringLiteral("%1 vs %2").arg(xOf(0)).arg(xOf(1))));
 
     view->refresh();
-    QVERIFY(qAbs(xOf(0) - xOf(1)) <= 1);
+    QVERIFY(qAbs(xOf(0) - xOf(1)) <= slack);
 
     wheel(view, 360, Qt::ControlModifier);
-    QVERIFY2(qAbs(xOf(0) - xOf(1)) <= 1,
+    QVERIFY2(qAbs(xOf(0) - xOf(1)) <= slack,
              qPrintable(QStringLiteral("%1 vs %2").arg(xOf(0)).arg(xOf(1))));
   }
 

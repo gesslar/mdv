@@ -1,5 +1,12 @@
 cmake_minimum_required(VERSION 3.21)
 
+# macOS: the oldest release the app bundle runs on. Without it the binary
+# targets the build machine's own macOS and refuses to start on anything
+# older. 13 (Ventura) is the oldest Qt 6.10 supports. Must be set before
+# project(); ignored on other systems.
+set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING
+    "Oldest macOS the app runs on")
+
 project(mdv
     VERSION 2.5.4
     DESCRIPTION "An offline Markdown viewer for everybody! For free! Huzzah!"
@@ -172,8 +179,10 @@ endif()
 # The imported target names differ between paths:
 # find_package gives `KF6::SyntaxHighlighting`; the in-build FetchContent gives
 # the same namespaced alias (KDE Frameworks add it via add_library(ALIAS)).
-# The ${KSH} indirection keeps the link line uniform regardless.
-if(WIN32)
+# The ${KSH} indirection keeps the link line uniform regardless. macOS takes
+# the same in-tree route as Windows: neither has a KF6 package to find, and
+# the static library leaves nothing extra to deploy into the app bundle.
+if(WIN32 OR APPLE)
     # KSH pulls Qt6::Network transitively. On Linux the system
     # find_package(KF6SyntaxHighlighting) drags it in via the exported config's
     # find_dependency(); on the FetchContent path the consumer (this project)
@@ -323,8 +332,9 @@ if(WIN32)
         GIT_TAG v6.26.0
         GIT_SHALLOW TRUE
     )
-    # install() is still gated OFF here (set at the top of this if(WIN32)
-    # branch), so KSH's install rules become no-ops.
+    # On Windows install() is still gated OFF here (see the if(WIN32) block
+    # above), so KSH's install rules become no-ops. macOS ships the app
+    # bundle from the build tree and never runs them.
     # KSH 6.26's data/CMakeLists.txt still calls write_file(), which CMake 4.4+
     # reports as deprecated ("superseded by file(WRITE)") on every configure.
     # That is advice for KSH's maintainers — nothing here can act on it — so
@@ -487,6 +497,22 @@ set_target_properties(mdv PROPERTIES
     WIN32_EXECUTABLE ON
     MACOSX_BUNDLE ON
 )
+
+# macOS app bundle: identity, version and icon for the Info.plist CMake writes
+# into build*/mdv.app. resources/icons/mdv.icns comes from
+# scripts/make-icons.sh. scripts/macos-dmg.sh packs the bundle into a .dmg.
+if(APPLE)
+    target_sources(mdv PRIVATE resources/icons/mdv.icns)
+    set_source_files_properties(resources/icons/mdv.icns PROPERTIES
+        MACOSX_PACKAGE_LOCATION Resources)
+    set_target_properties(mdv PROPERTIES
+        MACOSX_BUNDLE_BUNDLE_NAME "mdv"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "dev.gesslar.mdv"
+        MACOSX_BUNDLE_ICON_FILE "mdv.icns"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_COPYRIGHT "Released under the 0BSD license.")
+endif()
 
 # Test suite (tests/). On by default for the dev (Debug) build, where
 # `make test` runs it; off for Release so packaging builds neither compile the
