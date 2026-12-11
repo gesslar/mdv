@@ -2,6 +2,54 @@
 
 A fast, minimal desktop Markdown viewer built with Qt 6 and C++.
 
+## Install
+
+Every option below keeps mdv up to date.
+
+### Windows
+
+- **[Microsoft Store](https://apps.microsoft.com/detail/9mzc59706nbn)**: installs and
+  updates through the Store.
+- **Installer**: `mdv-<version>-win64.exe` from the
+  [latest release](https://github.com/gesslar/mdv/releases/latest). Run a newer one to
+  update.
+
+### Linux
+
+**Flatpak** (any distribution). Updates come through `flatpak update` and software
+centres:
+
+```sh
+flatpak install https://fp.gesslar.dev/dev.gesslar.mdv.flatpakref
+```
+
+**Fedora** (`.rpm`). Add the repository once, then install; `dnf upgrade` keeps it
+current:
+
+```sh
+curl -fsSL https://rpm.gesslar.dev/yes-daddy | sudo bash
+sudo dnf install -y mdv
+```
+
+**Debian and Ubuntu** (`.deb`). Add the repository once, then install; `apt upgrade`
+keeps it current:
+
+```sh
+curl -fsSL https://deb.gesslar.dev/yes-daddy | sudo bash
+sudo apt install -y mdv
+```
+
+**AppImage** (any distribution, nothing to install). Download
+`mdv-<version>-x86_64.AppImage` from the
+[latest release](https://github.com/gesslar/mdv/releases/latest), make it executable
+(`chmod +x`) and run it. AppImage updaters such as
+[Gear Lever](https://flathub.org/apps/it.mijorus.gearlever) or AppImageUpdate keep it
+current.
+
+The packages and repositories are signed with the key published at
+[gesslar/Maint](https://github.com/gesslar/Maint/blob/main/keys/gesslar.dev.asc)
+(fingerprint `CB2E 0395 9ADC 73D7 54EB A1E4 50B7 A915 731D 8FD4`).
+
 ## Features
 
 - **Markdown rendering** — CommonMark + GitHub-flavored (tables, task lists,
