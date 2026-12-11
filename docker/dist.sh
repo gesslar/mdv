@@ -168,4 +168,4 @@ fi
 [[ "$built" == 1 ]] || { echo "nothing to build for: $FORMAT" >&2; exit 2; }
 
 echo "==> artifacts in dist/:"
-ls -1 dist/*.deb dist/*.rpm dist/*.AppImage dist/*.flatpak 2>/dev/null || true
+ls -1 dist/*.deb dist/*.rpm dist/*.AppImage dist/*.AppImage.zsync dist/*.flatpak 2>/dev/null || true

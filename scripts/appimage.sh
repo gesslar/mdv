@@ -78,8 +78,17 @@ cp "$APPDIR/usr/share/applications/dev.gesslar.mdv.desktop" "$APPDIR/"
 # 6. Validate the AppDir against AppImage's own lint (advisory).
 [ -x scripts/appdir-lint.sh ] && scripts/appdir-lint.sh "$APPDIR" || true
 
-# 7. Package.
+# 7. Package, with update information: AppImage updaters (Gear Lever,
+#    AppImageUpdate, AppImageLauncher) read it to find the newest GitHub
+#    Release, then fetch only the changed blocks using the .zsync file
+#    appimagetool writes beside the AppImage. The Release must carry that
+#    .zsync too. UPDATE_INFO="" builds without it.
 OUT="$DIST_DIR/mdv-$VERSION-$ARCH.AppImage"
-rm -f "$OUT"
-ARCH="$ARCH" appimagetool "$APPDIR" "$OUT"
+UPDATE_INFO="${UPDATE_INFO-gh-releases-zsync|gesslar|mdv|latest|mdv-*-$ARCH.AppImage.zsync}"
+rm -f "$OUT" "$OUT.zsync"
+ARCH="$ARCH" appimagetool ${UPDATE_INFO:+-u "$UPDATE_INFO"} "$APPDIR" "$OUT"
+# appimagetool writes the .zsync into the current directory; keep it with
+# the AppImage.
+[ -f "$(basename "$OUT").zsync" ] && mv "$(basename "$OUT").zsync" "$OUT.zsync"
 echo "==> $OUT"
+[ -f "$OUT.zsync" ] && echo "==> $OUT.zsync"
