@@ -348,22 +348,38 @@ copies in `resources/icons/mdv.icns`. `scripts/macos-dmg.sh` then works on a
 copy of it:
 
 1. `macdeployqt` bundles Qt's frameworks and plugins into the app.
-2. `codesign --sign -` signs it ad hoc. Apple Silicon refuses unsigned code,
-   so this is required, but it needs no Apple account and does not satisfy
-   Gatekeeper: users clear the quarantine flag once (README.md).
+2. It signs the app (see below).
 3. `hdiutil` packs the app and a link to `/Applications` into the `.dmg`.
 
+How it signs depends on the environment:
+
+- **Locally**, with nothing set, it signs ad hoc (`codesign --sign -`). Apple
+  Silicon refuses unsigned code, so this is required, but it needs no Apple
+  account. Gatekeeper still blocks a copy downloaded from elsewhere until its
+  quarantine flag is cleared (`xattr -dr com.apple.quarantine mdv.app`).
+- **In the release workflow**, `MDV_SIGN_IDENTITY` names a Developer ID
+  Application identity. The script signs the plugins and libraries, then the
+  Qt frameworks, then the app, each with the hardened runtime and a secure
+  timestamp, then signs the `.dmg`. With `MDV_NOTARY_KEY`, `MDV_NOTARY_KEY_ID`
+  and `MDV_NOTARY_ISSUER` (an App Store Connect API key) it also sends the
+  `.dmg` to Apple's notary service (`xcrun notarytool submit --wait`), prints
+  Apple's log if it is rejected, staples the ticket and checks the result
+  with `stapler validate` and `spctl`.
+
+The same variables work locally, with the identity in your login keychain.
+
 `scripts/check-macos-app.sh <dmg>` checks the image's copy of the app: every
-library it loads must be inside the bundle or part of macOS, and it must start
-(`--version`). The release workflow runs it with its own Qt moved out of the
-way, so the app can't quietly load Qt from there.
+library it loads must be inside the bundle or part of macOS, it must start
+(`--version`) and stay running with a document open, and a Developer ID
+build must pass Gatekeeper (`spctl`). The release workflow runs it with its
+own Qt moved out of the way, so the app can't quietly load Qt from there.
 
 The `.dmg` is arm64 only (the release workflow builds on Apple Silicon), and
 runs on macOS 13 or newer (`CMAKE_OSX_DEPLOYMENT_TARGET` in CMakeLists.txt).
 
-A Developer ID signature plus notarization would remove the quarantine step.
-That needs a paid Apple Developer Program membership, and would replace the
-ad hoc `codesign` line in `scripts/macos-dmg.sh`.
+The Developer ID certificate lasts a year and has to be renewed by hand on
+Apple's site. The **Certificate reminder** workflow opens an issue 30 days
+before it expires; RELEASE.md has the details.
 
 ## Packaging (Windows)
 

@@ -8,12 +8,14 @@
 # or part of macOS. One that is linked but not bundled otherwise builds and
 # packs cleanly and then fails on launch.
 #
-# Two checks, on the image's own copy of the app:
+# Checks, on the image's own copy of the app:
 #   1. Read each binary's load commands (otool -L) and find every library it
 #      names inside the bundle or under /usr/lib and /System.
 #   2. Start it with --version, then open a document in it and check it is
 #      still running. Hide the build machine's Qt first (the release workflow
 #      does), or the binary could quietly load Qt from there instead.
+#   3. If it carries a Developer ID signature, ask Gatekeeper (spctl) whether
+#      it would let the app run, as on a user's Mac.
 set -euo pipefail
 
 dmg=${1:?usage: check-macos-app.sh <disk image>}
@@ -58,8 +60,8 @@ out=$(perl -e 'alarm 30; exec @ARGV' "$contents/MacOS/mdv" --version 2>&1) || {
 echo "mdv --version: $out"
 
 # --version exits before any window exists. Open a document for real, on the
-# real display, and check mdv is still running a few seconds later: the
-# window code (QWindowKit's macOS backend) is the part most likely to crash.
+# real display, and check mdv is still running a few seconds later. With a
+# Developer ID signature this runs under the hardened runtime, as users get.
 doc=$(mktemp -d)/check.md
 printf '# check\n\n```sh\necho hi\n```\n' > "$doc"
 "$contents/MacOS/mdv" "$doc" > /dev/null 2>&1 &
@@ -72,4 +74,13 @@ else
   rc=0; wait "$pid" || rc=$?
   echo "mdv exited (status $rc) within 8 seconds of opening a document" >&2
   exit 1
+fi
+
+# An ad hoc build has nothing for Gatekeeper to accept. Only the verdict and
+# its source are printed (--verbose=1): higher levels name the certificate's
+# owner.
+if codesign -d --verbose=2 "$app" 2>&1 | grep -q '^Authority=Developer ID Application'; then
+  spctl --assess --type execute --verbose "$app"
+else
+  echo "ad hoc signature: Gatekeeper check skipped"
 fi

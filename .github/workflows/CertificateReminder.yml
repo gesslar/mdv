@@ -1,0 +1,65 @@
+# Opens one GitHub issue when the macOS Developer ID certificate, used to sign
+# release .dmg files, is 30 days or fewer from expiring. Renewing it needs a
+# person on Apple's site once a year; see work/mac/renew.sh (kept locally).
+#
+# Reads only the expiry date from the MACOS_SIGNING_CERT_BASE64 secret. The
+# certificate's subject (the owner's legal name) is never printed, and the
+# issue doesn't mention it.
+name: Certificate reminder
+
+on:
+  schedule:
+    - cron: '17 9 * * 1' # Mondays
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+# One run at a time, so a scheduled and a manual run can't both find no open
+# issue and each open one.
+concurrency:
+  group: certificate-reminder
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the signing certificate's expiry
+    runs-on: ubuntu-latest
+    env:
+      CERT: ${{ secrets.MACOS_SIGNING_CERT_BASE64 }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      WARN_DAYS: 30
+      LABEL: certificate-renewal
+    steps:
+      - name: Open an issue if renewal is due
+        run: |
+          if [ -z "$CERT" ]; then
+            echo "::warning::No MACOS_SIGNING_CERT_BASE64 secret: nothing to check."
+            exit 0
+          fi
+          end=$(printf '%s' "$CERT" | base64 --decode | openssl x509 -inform DER -noout -enddate | cut -d= -f2)
+          days=$(( ($(date -d "$end" +%s) - $(date +%s)) / 86400 ))
+          expiry=$(date -d "$end" +%F)
+          echo "The signing certificate expires $expiry, in $days days."
+          [ "$days" -le "$WARN_DAYS" ] || exit 0
+
+          if [ -n "$(gh issue list --label "$LABEL" --state open --json number -q '.[].number')" ]; then
+            echo "A renewal issue is already open."
+            exit 0
+          fi
+          gh label create "$LABEL" --color D93F0B \
+            --description "The macOS signing certificate needs renewing" --force >/dev/null
+          gh issue create --label "$LABEL" \
+            --title "Renew the macOS signing certificate (expires $expiry)" \
+            --body "$(cat <<BODY
+          The Developer ID Application certificate that signs the macOS .dmg expires on **$expiry** ($days days from when this was opened). After that, Release can't sign or notarize new disk images until it's renewed. Apps already released keep working.
+
+          On liam, run \`work/mac/renew.sh\`. It opens Apple's page, checks the new certificate and updates the \`MACOS_SIGNING_CERT_BASE64\` secret. \`work/mac/renewals.md\` has the steps by hand.
+
+          - Apple's page: https://developer.apple.com/account/resources/certificates/add (Developer ID Application, then G2 Sub-CA if asked)
+          - Request file to upload: \`~/Documents/Keys/apple/mdv.certSigningRequest\`
+
+          Close this once the secret is updated. This workflow checks every Monday and opens a new issue only if none is open.
+          BODY
+          )"
