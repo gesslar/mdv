@@ -54,6 +54,11 @@ KSyntaxHighlighting is fetched and built in-tree, as on Windows (see below);
 macOS already has the `git` and `perl` it needs. The dev build is an app
 bundle: `make run` launches `build/mdv.app/Contents/MacOS/mdv`.
 
+On macOS mdv keeps the native window: Apple's title bar, and File and View in
+the menu bar at the top of the screen (Preferences, About and Quit move to the
+app menu). The custom title bar and QWindowKit are for Windows and Linux only,
+and QWindowKit isn't fetched or built on macOS.
+
 ### Windows
 
 Install the official **[Qt online installer](https://www.qt.io/download-qt-installer)** and select Qt 6.10+ with **MinGW 64-bit** (the version this project was developed against; MSVC 2022 64-bit also works). Include **Qt Linguist / qttools** in the install — KSyntaxHighlighting's translation step needs `lrelease` on `PATH`. The Qt installer also bundles CMake, Ninja, and Qt Creator.
