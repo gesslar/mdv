@@ -2,8 +2,8 @@
 
 #include <QDialog>
 
-// File → About mdv: the version, what mdv is, where it lives, its licence,
-// where to get it, and what it's built on, with a button to the repository.
+// File → About mdv: the version, what mdv is, its licence, where to get it,
+// and what it's built on, with a button to the repository.
 class AboutDialog : public QDialog {
   Q_OBJECT
 

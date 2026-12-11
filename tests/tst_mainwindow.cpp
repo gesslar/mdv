@@ -501,8 +501,8 @@ private slots:
     QTRY_VERIFY(opened);
   }
 
-  // About shows the running version, the licence, the repository, and a
-  // button that opens it.
+  // About shows the running version and the licence, with a button that
+  // opens the repository.
   void aboutShowsTheVersionLicenseAndRepository() {
     QString title, text;
     bool hasGitHubButton = false;
@@ -521,7 +521,6 @@ private slots:
     QTRY_COMPARE(title, QStringLiteral("About mdv"));
     QVERIFY(text.contains(QCoreApplication::applicationVersion()));
     QVERIFY(text.contains(QLatin1String("0BSD")));
-    QVERIFY(text.contains(QLatin1String("https://github.com/gesslar/mdv")));
     QVERIFY(text.contains(QLatin1String("Flatpak")));
     QVERIFY(hasGitHubButton);
   }

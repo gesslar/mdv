@@ -33,9 +33,8 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent) {
 
   const QString link = QStringLiteral("<a href=\"%1\">%2</a>");
   auto *details = new QLabel(
-      QStringLiteral("<p>%1</p><p>%2</p><p>%3</p><p>%4</p>")
+      QStringLiteral("<p>%1</p><p>%2</p><p>%3</p>")
           .arg(
-              link.arg(repo, repo.mid(repo.indexOf(QLatin1String("github")))),
               tr("Released under the %1 license.")
                   .arg(link.arg(repo + QStringLiteral("/blob/main/LICENSE.txt"),
                                 QStringLiteral("0BSD"))),
