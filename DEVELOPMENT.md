@@ -469,7 +469,8 @@ resources/
   content/content.qss.template  # structural CSS for rendered markdown
   themes/*.content.json         # bundled content themes (3 dark/light pairs)
   icons/, fonts/                # app icon (mdv.svg is the source; scripts/make-icons.sh
-                                # renders mdv.png and mdv.ico), icon font
+                                # renders mdv.png, mdv.ico and the Flatpak
+                                # catalog icons in catalog/), icon font
   branding/                     # GitHub social preview card
   *.desktop, *.metainfo.xml.in  # Linux desktop entry and AppStream metadata
   mdv.rc                        # Windows exe icon and version resource
