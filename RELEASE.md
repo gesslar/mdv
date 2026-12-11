@@ -32,13 +32,24 @@ release" notice and builds nothing.
 | --- | --- | --- |
 | `mdv-<v>-win64.exe` (NSIS installer) | GitHub Release | Windows runner, official Qt + MinGW |
 | `mdv-<v>-x86_64.deb` | GitHub Release | Ubuntu container |
-| `mdv-<v>-fc44-x86_64.rpm`, `mdv-<v>-fc45-x86_64.rpm` | GitHub Release | one Fedora container per release |
+| `mdv-<v>-fc44-x86_64.rpm`, `mdv-<v>-fc45-x86_64.rpm` | GitHub Release, then rpm.gesslar.dev automatically | one Fedora container per release |
 | `mdv-<v>-x86_64.AppImage` | GitHub Release | Fedora container |
 | `mdv-<v>-x86_64.flatpak` | GitHub Release, then fp.gesslar.dev by hand | flatpak-builder, KDE runtime |
 | `mdv-<v>-x64.msix` (Store package) | the workflow run's artifacts only | Windows runner |
 
 The workflow also creates and pushes the `v<version>` tag, and writes the
 release notes from the pull requests merged since the previous tag.
+
+After the Release is published, the **Publish** workflow adds its packages
+to the self-hosted repositories on gesslar.dev; today that is the rpms, to
+the dnf repository at rpm.gesslar.dev. The work is done by
+[`PublishRpm`](https://github.com/gesslar/Maint/blob/main/docs/Publish-Rpm.md)
+in gesslar/Maint: it pulls the repository from the server, adds and signs the
+new packages, rebuilds and signs the metadata, and pushes it back. To publish
+or re-publish an existing release by hand: Actions → **Publish** → **Run
+workflow**, with the tag (tick "Do everything except the upload" to see what
+it would change first). It uses the `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`,
+`SSH_PRIVATE_KEY`, `SFTP_SERVER`, `SFTP_USERNAME` and `RPM_REPO` secrets.
 
 The tag is created only **after** every build passes, so a failed build never
 leaves a tag pointing at code that did not ship. It is pinned to the commit the

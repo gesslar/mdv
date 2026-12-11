@@ -35,7 +35,7 @@ permissions:
 
 jobs:
   rpm:
-    uses: gesslar/Maint/.github/workflows/PublishRpm.yaml@feat/publish-rpm
+    uses: gesslar/Maint/.github/workflows/PublishRpm.yaml@main
     with:
       tag: ${{ inputs.tag }}
       dry_run: ${{ inputs.dry_run }}
