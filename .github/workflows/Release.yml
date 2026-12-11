@@ -199,15 +199,16 @@ jobs:
       # RPM_RELEASES), one after the other on its runner. Runners are independent, so the four run in parallel —
       # wall-clock time is bounded by the slowest (flatpak), instead of the
       # sum of all four. docker/dist.sh accepts the format as its first arg.
-      # The flatpak entry signs the app and the bundle with the key of the
-      # Flatpak repository on fp.gesslar.dev, so installing the bundle
-      # subscribes to updates from there (see Makefile.dist.linux). The
-      # secrets are handed to that entry only.
+      # The flatpak and appimage entries sign with the gesslar.dev key: the
+      # Flatpak's app and bundle (so installing the bundle subscribes to
+      # updates from fp.gesslar.dev; see Makefile.dist.linux), and the
+      # AppImage (scripts/appimage.sh). The secrets are handed to those two
+      # entries only.
       - name: Build ${{ matrix.format }}
         env:
-          MDV_FLATPAK_SIGN_KEY: ${{ matrix.format == 'flatpak' && 'CB2E03959ADC73D754EBA1E450B7A915731D8FD4' || '' }}
-          GPG_PRIVATE_KEY: ${{ matrix.format == 'flatpak' && secrets.GPG_PRIVATE_KEY || '' }}
-          GPG_PASSPHRASE: ${{ matrix.format == 'flatpak' && secrets.GPG_PASSPHRASE || '' }}
+          MDV_SIGN_KEY: ${{ (matrix.format == 'flatpak' || matrix.format == 'appimage') && 'CB2E03959ADC73D754EBA1E450B7A915731D8FD4' || '' }}
+          GPG_PRIVATE_KEY: ${{ (matrix.format == 'flatpak' || matrix.format == 'appimage') && secrets.GPG_PRIVATE_KEY || '' }}
+          GPG_PASSPHRASE: ${{ (matrix.format == 'flatpak' || matrix.format == 'appimage') && secrets.GPG_PASSPHRASE || '' }}
         run: ./docker/dist.sh ${{ matrix.format }}
 
       # One artifact per matrix entry. dist/ on a fresh runner only contains
@@ -222,6 +223,7 @@ jobs:
             dist/*.deb
             dist/*.rpm
             dist/*.AppImage
+            dist/*.AppImage.zsync
             dist/*.flatpak
           if-no-files-found: error
 

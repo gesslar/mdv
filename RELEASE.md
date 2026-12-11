@@ -32,6 +32,7 @@ release" notice and builds nothing.
 | `mdv-<v>-x86_64.deb` | GitHub Release, then deb.gesslar.dev automatically | Ubuntu container |
 | `mdv-<v>-fc44-x86_64.rpm`, `mdv-<v>-fc45-x86_64.rpm` | GitHub Release, then rpm.gesslar.dev automatically | one Fedora container per release |
 | `mdv-<v>-x86_64.AppImage` | GitHub Release | Fedora container |
+| `mdv-<v>-x86_64.AppImage.zsync` | GitHub Release | written with the AppImage; lets AppImage updaters fetch only what changed |
 | `mdv-<v>-x86_64.flatpak` | GitHub Release, then fp.gesslar.dev automatically | flatpak-builder, KDE runtime |
 | `mdv-<v>-x64.msix` (Store package) | the workflow run's artifacts only | Windows runner |
 
@@ -75,6 +76,22 @@ it builds nothing. To exercise the builds without releasing:
 3. Remove the temporary commit before the branch is merged.
 
 A dry run does not exercise the `tag` and `release` jobs.
+
+## AppImage updates
+
+The AppImage carries update information pointing at this repository's
+latest GitHub Release
+(`gh-releases-zsync|gesslar|mdv|latest|mdv-*-x86_64.AppImage.zsync`, set in
+`scripts/appimage.sh`). AppImage updaters such as Gear Lever, AppImageUpdate
+and AppImageLauncher read it, find the newest Release, and use the `.zsync`
+file attached beside the AppImage to download only the blocks that changed.
+So both files must be on every Release; the workflow attaches them. Builds
+made with `UPDATE_INFO=""` carry no update information.
+
+The release workflow also signs the AppImage with the same key as the
+Flatpak and the self-hosted repositories (`MDV_SIGN_KEY`, with the
+`GPG_PRIVATE_KEY` and `GPG_PASSPHRASE` secrets), so an updater can check
+that an update came from the same publisher. Local builds are unsigned.
 
 ## Flatpak repository
 

@@ -115,9 +115,26 @@ build_in() {
     -e HOME=/tmp/fphome -e XDG_RUNTIME_DIR=/tmp/xdg \
     -v "$FLATPAK_CACHE":/tmp/fphome/.local/share/flatpak \
     -e FORMATS="$formats" \
-    -e MDV_FLATPAK_SIGN_KEY -e GPG_PRIVATE_KEY -e GPG_PASSPHRASE \
+    -e MDV_SIGN_KEY -e GPG_PRIVATE_KEY -e GPG_PASSPHRASE -e UPDATE_INFO \
     "$image" bash -euc '
       mkdir -p /tmp/fphome /tmp/xdg && chmod 700 /tmp/xdg
+
+      # Signing key (release workflow only; it signs the Flatpak and the
+      # AppImage): import it into a throwaway keyring and unlock it in
+      # gpg-agent, since flatpak and appimagetool sign through the agent and
+      # cannot be handed a passphrase.
+      if [ -n "${MDV_SIGN_KEY:-}" ]; then
+        export GNUPGHOME=/tmp/gnupg
+        mkdir -p "$GNUPGHOME" && chmod 700 "$GNUPGHOME"
+        # The agent forgets a passphrase after 10 minutes by default, and
+        # signing only happens at the end of a build: keep it for two hours
+        # so it outlasts a slow (cold-cache) build.
+        printf "default-cache-ttl 7200\nmax-cache-ttl 7200\n" > "$GNUPGHOME/gpg-agent.conf"
+        printf "%s\n" "$GPG_PRIVATE_KEY" | gpg --batch --quiet --import
+        echo unlock | gpg --batch --quiet --pinentry-mode loopback \
+          --passphrase "$GPG_PASSPHRASE" --local-user "$MDV_SIGN_KEY" \
+          --sign --output /dev/null
+      fi
 
       # The cmake formats share one release build in a container-local dir;
       # flatpak-builder builds its own copy in its sandbox.
@@ -131,21 +148,6 @@ build_in() {
       case " $FORMATS " in
         *" flatpak "*)
           flatpak --user remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-          # Signing key for the Flatpak (release workflow only): import it
-          # into a throwaway keyring and unlock it in gpg-agent, since flatpak
-          # signs through the agent and cannot be handed a passphrase.
-          if [ -n "${MDV_FLATPAK_SIGN_KEY:-}" ]; then
-            export GNUPGHOME=/tmp/gnupg
-            mkdir -p "$GNUPGHOME" && chmod 700 "$GNUPGHOME"
-            # The agent forgets a passphrase after 10 minutes by default, and
-            # signing only happens after the whole flatpak-builder build: keep
-            # it for two hours so it outlasts a slow (cold-cache) build.
-            printf "default-cache-ttl 7200\nmax-cache-ttl 7200\n" > "$GNUPGHOME/gpg-agent.conf"
-            printf "%s\n" "$GPG_PRIVATE_KEY" | gpg --batch --quiet --import
-            echo unlock | gpg --batch --quiet --pinentry-mode loopback \
-              --passphrase "$GPG_PASSPHRASE" --local-user "$MDV_FLATPAK_SIGN_KEY" \
-              --sign --output /dev/null
-          fi
           make flatpak
           ;;
       esac
@@ -168,4 +170,4 @@ fi
 [[ "$built" == 1 ]] || { echo "nothing to build for: $FORMAT" >&2; exit 2; }
 
 echo "==> artifacts in dist/:"
-ls -1 dist/*.deb dist/*.rpm dist/*.AppImage dist/*.flatpak 2>/dev/null || true
+ls -1 dist/*.deb dist/*.rpm dist/*.AppImage dist/*.AppImage.zsync dist/*.flatpak 2>/dev/null || true
