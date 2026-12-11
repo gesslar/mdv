@@ -467,7 +467,8 @@ tests/                      # Qt Test suite (`make test`)
 resources/
   content/content.qss.template  # structural CSS for rendered markdown
   themes/*.content.json         # bundled content themes (3 dark/light pairs)
-  icons/, fonts/                # app icon, icon font
+  icons/, fonts/                # app icon (mdv.svg is its source), icon font
+  branding/                     # GitHub social preview card
   *.desktop, *.metainfo.xml.in  # Linux desktop entry and AppStream metadata
   mdv.rc                        # Windows exe icon and version resource
 cmake/                 # packaging (CPack, NSIS template, MSIX), uninstall
