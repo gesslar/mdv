@@ -6,7 +6,8 @@
 #
 # Repository secrets: GPG_PRIVATE_KEY and GPG_PASSPHRASE (signing),
 # SSH_PRIVATE_KEY, SFTP_SERVER and SFTP_USERNAME (the server), and RPM_REPO
-# (the dnf repository's directory on the server).
+# (the dnf repository's directory on the server), plus SSH_KNOWN_HOSTS
+# (the server's host key).
 
 name: Publish
 
@@ -46,3 +47,4 @@ jobs:
       SFTP_SERVER: ${{ secrets.SFTP_SERVER }}
       SFTP_USERNAME: ${{ secrets.SFTP_USERNAME }}
       SFTP_TARGET_DIR: ${{ secrets.RPM_REPO }}
+      SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
