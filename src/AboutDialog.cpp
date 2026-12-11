@@ -67,5 +67,9 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent) {
   layout->addLayout(top);
   layout->addWidget(details);
   layout->addWidget(buttons);
-  setFixedWidth(420);
+  // Size to the content: a fixed width with word-wrapped text clips the last
+  // lines at larger font sizes, so give the text a width to wrap at and let
+  // the layout fix the dialog's size from the height that needs.
+  details->setMinimumWidth(details->fontMetrics().averageCharWidth() * 56);
+  layout->setSizeConstraint(QLayout::SetFixedSize);
 }
