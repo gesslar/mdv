@@ -11,8 +11,9 @@
 # Two checks, on the image's own copy of the app:
 #   1. Read each binary's load commands (otool -L) and find every library it
 #      names inside the bundle or under /usr/lib and /System.
-#   2. Start it with --version. Hide the build machine's Qt first (the release
-#      workflow does), or the binary could quietly load Qt from there instead.
+#   2. Start it with --version, then open a document in it and check it is
+#      still running. Hide the build machine's Qt first (the release workflow
+#      does), or the binary could quietly load Qt from there instead.
 set -euo pipefail
 
 dmg=${1:?usage: check-macos-app.sh <disk image>}
@@ -53,3 +54,20 @@ echo "every library mdv loads is in the bundle or part of macOS"
 out=$(perl -e 'alarm 30; exec @ARGV' "$contents/MacOS/mdv" --version 2>&1) || {
   echo "mdv --version failed: $out" >&2; exit 1; }
 echo "mdv --version: $out"
+
+# --version exits before any window exists. Open a document for real, on the
+# real display, and check mdv is still running a few seconds later: the
+# window code (QWindowKit's macOS backend) is the part most likely to crash.
+doc=$(mktemp -d)/check.md
+printf '# check\n\n```sh\necho hi\n```\n' > "$doc"
+"$contents/MacOS/mdv" "$doc" > /dev/null 2>&1 &
+pid=$!
+sleep 8
+if kill -0 "$pid" 2>/dev/null; then
+  kill "$pid"
+  echo "mdv opened a document and was still running after 8 seconds"
+else
+  rc=0; wait "$pid" || rc=$?
+  echo "mdv exited (status $rc) within 8 seconds of opening a document" >&2
+  exit 1
+fi

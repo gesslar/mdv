@@ -19,8 +19,16 @@ function(mdv_add_test name)
     target_link_libraries(${name} PRIVATE mdv_core Qt6::Test)
     add_test(NAME ${name} COMMAND ${name})
     # Headless: no display needed, and no windows flash up during a run.
+    # Except on macOS: QWindowKit's macOS backend works on the native Cocoa
+    # window, which the offscreen platform doesn't have, and crashes without
+    # it. There the tests use the real display, so windows do flash up.
+    if(APPLE)
+        set(_platform cocoa)
+    else()
+        set(_platform offscreen)
+    endif()
     set_tests_properties(${name} PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        ENVIRONMENT "QT_QPA_PLATFORM=${_platform}"
         TIMEOUT 120
     )
 endfunction()
