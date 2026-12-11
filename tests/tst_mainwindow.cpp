@@ -12,6 +12,7 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QStatusBar>
 #include <QStyle>
 #include <QStyleHints>
@@ -504,6 +505,12 @@ private slots:
   // About shows the running version and the licence, with a button that
   // opens the repository.
   void aboutShowsTheVersionLicenseAndRepository() {
+    // A known version, so the check can't pass on an empty string.
+    const QString savedVersion = QCoreApplication::applicationVersion();
+    QCoreApplication::setApplicationVersion(QStringLiteral("9.8.7-test"));
+    const auto restore = qScopeGuard([&] {
+      QCoreApplication::setApplicationVersion(savedVersion);
+    });
     QString title, text;
     bool hasGitHubButton = false;
     QTimer::singleShot(200, window(), [&] {
@@ -519,7 +526,7 @@ private slots:
     });
     fileAction(QStringLiteral("About mdv"))->trigger();
     QTRY_COMPARE(title, QStringLiteral("About mdv"));
-    QVERIFY(text.contains(QCoreApplication::applicationVersion()));
+    QVERIFY(text.contains(QLatin1String("9.8.7-test")));
     QVERIFY(text.contains(QLatin1String("0BSD")));
     QVERIFY(text.contains(QLatin1String("Flatpak")));
     QVERIFY(hasGitHubButton);
