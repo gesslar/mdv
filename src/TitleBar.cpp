@@ -87,6 +87,13 @@ TitleBar::TitleBar(QWidget *parent) : QWidget(parent) {
   auto *layout = new QHBoxLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);
   layout->setSpacing(0);
+#ifdef Q_OS_MACOS
+  // Apple's window buttons sit here (see TitleBar.h); ours would double them.
+  layout->addSpacing(kMacSystemButtonsWidth);
+  m_minBtn->hide();
+  m_maxBtn->hide();
+  m_closeBtn->hide();
+#endif
   layout->addWidget(m_iconLabel);
   layout->addWidget(m_fileBtn);
   layout->addWidget(m_viewBtn);

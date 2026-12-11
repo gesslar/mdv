@@ -11,11 +11,20 @@ class QToolButton;
 // MainWindow constructs this, hands the File/View QMenus over via the setters,
 // and registers the three rightmost buttons with the QWK agent as the system
 // buttons so snap layouts, hover states and click handling work natively.
+//
+// On macOS the window keeps Apple's own close/minimise/zoom buttons instead:
+// the bar leaves room for them on the left, where MainWindow has QWK place
+// them, and hides [─] [▢] [✕]:
+//   [ ● ● ● ] [icon] [File ▾] [View ▾]   …drag…   [⚙]
 class TitleBar : public QWidget {
   Q_OBJECT
 
 public:
   explicit TitleBar(QWidget *parent = nullptr);
+
+  // macOS: the width at the bar's left edge kept clear for Apple's three
+  // window buttons, which MainWindow centres in it.
+  static constexpr int kMacSystemButtonsWidth = 78;
 
   void setFileMenu(QMenu *menu);
   void setViewMenu(QMenu *menu);

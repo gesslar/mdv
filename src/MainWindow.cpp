@@ -304,12 +304,24 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
   if(agent) {
     agent->setTitleBar(titleBar);
+#ifdef Q_OS_MACOS
+    // macOS keeps its own close/minimise/zoom buttons (the title bar hides
+    // ours). QWK draws the window full-size, so without this Qt's safe-area
+    // margins would push all our content, title bar included, below the
+    // strip those buttons sit in. With it, our bar starts at the top and
+    // the buttons are centred in the space it leaves for them on the left.
+    setAttribute(Qt::WA_ContentsMarginsRespectsSafeArea, false);
+    agent->setSystemButtonAreaCallback([titleBar](const QSize &) {
+      return QRect(0, 0, TitleBar::kMacSystemButtonsWidth, titleBar->height());
+    });
+#else
     agent->setSystemButton(QWK::WindowAgentBase::Minimize,
                            titleBar->minButton());
     agent->setSystemButton(QWK::WindowAgentBase::Maximize,
                            titleBar->maxButton());
     agent->setSystemButton(QWK::WindowAgentBase::Close,
                            titleBar->closeButton());
+#endif
     agent->setHitTestVisible(titleBar->fileButton(), true);
     agent->setHitTestVisible(titleBar->viewButton(), true);
     agent->setHitTestVisible(titleBar->settingsButton(), true);
