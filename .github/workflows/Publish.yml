@@ -12,6 +12,8 @@
 name: Publish
 
 on:
+  push:
+    branches: [build/publish-flatpak]
   workflow_dispatch:
     inputs:
       tag:
@@ -36,10 +38,10 @@ permissions:
 
 jobs:
   rpm:
-    uses: gesslar/Maint/.github/workflows/PublishRpm.yaml@main
+    uses: gesslar/Maint/.github/workflows/PublishRpm.yaml@feat/publish-flatpak
     with:
-      tag: ${{ inputs.tag }}
-      dry_run: ${{ inputs.dry_run }}
+      tag: ${{ inputs.tag || 'v2.5.1' }}
+      dry_run: ${{ github.event_name == 'push' || inputs.dry_run }}
     secrets:
       GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
       GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
@@ -50,11 +52,11 @@ jobs:
       SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
 
   flatpak:
-    uses: gesslar/Maint/.github/workflows/PublishFlatpak.yaml@main
+    uses: gesslar/Maint/.github/workflows/PublishFlatpak.yaml@feat/publish-flatpak
     with:
-      tag: ${{ inputs.tag }}
+      tag: ${{ inputs.tag || 'v2.5.1' }}
       site_url: https://fp.gesslar.dev
-      dry_run: ${{ inputs.dry_run }}
+      dry_run: ${{ github.event_name == 'push' || inputs.dry_run }}
     secrets:
       GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
       GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
