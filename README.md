@@ -2,6 +2,50 @@
 
 A fast, minimal desktop Markdown viewer built with Qt 6 and C++.
 
+## Install
+
+All latest and previous versions can be found on the
+**[Releases](https://github.com/gesslar/mdv/releases/)** page.
+
+### Windows
+
+- **[Microsoft Store](https://apps.microsoft.com/detail/9mzc59706nbn)**: installs and
+  updates through the Store.
+
+### Linux
+
+- **AppImage** (recent distributions: glibc 2.43 or newer, e.g. Fedora 44+, Ubuntu
+26.04+). Download
+`mdv-<version>-x86_64.AppImage` from the
+[latest release](https://github.com/gesslar/mdv/releases/latest/), make it executable
+(`chmod +x`) and run it.
+
+- **Flatpak** (any distribution).
+
+  ```sh
+  flatpak install https://fp.gesslar.dev/dev.gesslar.mdv.flatpakref
+  ```
+
+- **Fedora** (`.rpm`). Add the repository once, then install.
+
+  ```sh
+  curl -fsSL https://rpm.gesslar.dev/yes-daddy | sudo bash
+  sudo dnf install -y mdv
+  ```
+
+- **Debian and Ubuntu** (`.deb`; Ubuntu 26.04+ or Debian testing). Add the repository
+  once, then install.
+
+  ```sh
+  curl -fsSL https://deb.gesslar.dev/yes-daddy | sudo bash
+  sudo apt install -y mdv
+  ```
+
+
+The packages and repositories are signed with the key published at
+[gesslar/Maint](https://github.com/gesslar/Maint/blob/main/keys/gesslar.dev.asc)
+(fingerprint `CB2E 0395 9ADC 73D7 54EB A1E4 50B7 A915 731D 8FD4`).
+
 ## Features
 
 - **Markdown rendering** — CommonMark + GitHub-flavored (tables, task lists,
