@@ -27,8 +27,13 @@ contents="$app/Contents"
 missing=0
 while IFS= read -r -d '' file; do
   file -b "$file" | grep -q Mach-O || continue
-  # Line 1 is the file's own name; the rest are the libraries it loads.
+  # A library's own name (otool -D) is listed among what it loads, but it
+  # never loads itself through it; macdeployqt even leaves it pointing at
+  # the folder it worked in. Skip it.
+  self=$(otool -D "$file" | tail -n +2)
+  # Line 1 of otool -L is the file's path; the rest are the libraries it loads.
   while read -r dep _; do
+    [ -n "$self" ] && [ "$dep" = "$self" ] && continue
     case "$dep" in
       /usr/lib/*|/System/*) continue ;;
       @rpath/*)           path="$contents/Frameworks/${dep#@rpath/}" ;;
