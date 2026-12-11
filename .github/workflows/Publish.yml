@@ -12,8 +12,6 @@
 name: Publish
 
 on:
-  push:
-    branches: [build/publish-rpm]
   workflow_dispatch:
     inputs:
       tag:
@@ -38,9 +36,9 @@ permissions:
 
 jobs:
   rpm:
-    uses: gesslar/Maint/.github/workflows/PublishRpm.yaml@feat/publish-rpm
+    uses: gesslar/Maint/.github/workflows/PublishRpm.yaml@main
     with:
-      tag: ${{ inputs.tag || 'v2.5.1' }}
+      tag: ${{ inputs.tag }}
       dry_run: ${{ inputs.dry_run }}
     secrets:
       GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
