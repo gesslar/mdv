@@ -17,15 +17,8 @@ All latest and previous versions can be found on the
 - **Disk image** (Apple Silicon, macOS 13 or newer). Download
 `mdv-<version>-macos-arm64.dmg` from the
 [latest release](https://github.com/gesslar/mdv/releases/latest/), open it and drag
-mdv to Applications. mdv isn't signed with an Apple Developer ID, so macOS blocks
-the first launch; allow it once with
-
-  ```sh
-  xattr -dr com.apple.quarantine /Applications/mdv.app
-  ```
-
-  or by trying to open it, then choosing **Open Anyway** in System Settings →
-  Privacy & Security.
+mdv to Applications. It's signed with an Apple Developer ID and notarized, so it
+opens like any other app.
 
 ### Linux
 
