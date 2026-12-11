@@ -42,6 +42,7 @@ jobs:
     with:
       tag: ${{ inputs.tag || 'v2.5.1' }}
       dry_run: ${{ github.event_name == 'push' || inputs.dry_run }}
+      public_key: .github/workflows/PublishRpm.yaml
     secrets:
       GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
       GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
