@@ -11,6 +11,10 @@
 name: Publish
 
 on:
+  # TEMP: lets the branch be tested before the workflow is on main (a manual
+  # run needs it on the default branch). Remove before merging.
+  push:
+    branches: [build/publish-rpm]
   workflow_dispatch:
     inputs:
       tag:
@@ -37,8 +41,8 @@ jobs:
   rpm:
     uses: gesslar/Maint/.github/workflows/PublishRpm.yaml@feat/publish-rpm
     with:
-      tag: ${{ inputs.tag }}
-      dry_run: ${{ inputs.dry_run }}
+      tag: ${{ inputs.tag || 'v2.5.1' }}
+      dry_run: ${{ github.event_name == 'push' || inputs.dry_run }}
     secrets:
       GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
       GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
