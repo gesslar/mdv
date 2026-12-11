@@ -254,6 +254,74 @@ jobs:
       - name: Install Ninja
         run: brew install ninja
 
+      # Load the Developer ID certificate into a throwaway keychain, and the
+      # notary key into a file, for scripts/macos-dmg.sh. The certificate is
+      # a secret too: it carries the owner's legal name, which stays out of
+      # the repo. Its SHA-1 hash is the identity codesign gets, so the name
+      # isn't printed here either. Without the secrets (a fork), this step
+      # does nothing and the .dmg is signed ad hoc.
+      - name: Set up signing
+        env:
+          SIGNING_KEY: ${{ secrets.MACOS_SIGNING_KEY }}
+          SIGNING_CERT: ${{ secrets.MACOS_SIGNING_CERT_BASE64 }}
+          NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+        run: |
+          if [ -z "$SIGNING_KEY" ] || [ -z "$SIGNING_CERT" ]; then
+            echo "::warning::No signing secrets: the .dmg will be signed ad hoc."
+            exit 0
+          fi
+          dir="$RUNNER_TEMP/signing"
+          mkdir -p "$dir" && chmod 700 "$dir"
+          printf '%s\n' "$SIGNING_KEY" > "$dir/key.pem"
+          printf '%s' "$SIGNING_CERT" | base64 --decode > "$dir/cert.cer"
+          openssl x509 -inform DER -in "$dir/cert.cer" -out "$dir/cert.pem"
+          echo "certificate expires $(openssl x509 -in "$dir/cert.pem" -noout -enddate | cut -d= -f2)"
+
+          # macOS's keychain only reads the older .p12 encryption: 3DES and
+          # a SHA-1 MAC, which every OpenSSL and LibreSSL can write.
+          pass=$(openssl rand -hex 24)
+          openssl pkcs12 -export -inkey "$dir/key.pem" -in "$dir/cert.pem" \
+            -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 \
+            -passout "pass:$pass" -out "$dir/id.p12"
+          rm "$dir/key.pem"
+
+          kc="$dir/signing.keychain-db"
+          security create-keychain -p "$pass" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$pass" "$kc"
+          security import "$dir/id.p12" -k "$kc" -P "$pass" -T /usr/bin/codesign
+          rm "$dir/id.p12"
+
+          # Apple's G2 intermediate, in case the runner's system roots lack
+          # it; checked against its known fingerprint before use.
+          curl -fsSL -o "$dir/g2.cer" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+          fp=$(openssl x509 -inform DER -in "$dir/g2.cer" -noout -fingerprint -sha256 | cut -d= -f2)
+          [ "$fp" = "F1:6C:D3:C5:4C:7F:83:CE:A4:BF:1A:3E:6A:08:19:C8:AA:A8:E4:A1:52:8F:D1:44:71:5F:35:06:43:D2:DF:3A" ] \
+            || { echo "::error::Apple's G2 intermediate has an unexpected fingerprint"; exit 1; }
+          security import "$dir/g2.cer" -k "$kc"
+
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pass" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+
+          id=$(openssl x509 -in "$dir/cert.pem" -noout -fingerprint -sha1 | cut -d= -f2 | tr -d :)
+          security find-identity -v -p codesigning "$kc" | grep -q "$id" \
+            || { echo "::error::The certificate and key did not form a signing identity"; exit 1; }
+          echo "MDV_SIGN_IDENTITY=$id" >> "$GITHUB_ENV"
+          echo "signing identity ready"
+
+          if [ -n "$NOTARY_KEY" ]; then
+            printf '%s\n' "$NOTARY_KEY" > "$dir/notary.p8"
+            {
+              echo "MDV_NOTARY_KEY=$dir/notary.p8"
+              echo "MDV_NOTARY_KEY_ID=$NOTARY_KEY_ID"
+              echo "MDV_NOTARY_ISSUER=$NOTARY_ISSUER"
+            } >> "$GITHUB_ENV"
+          else
+            echo "::warning::No notary key: the .dmg will be signed but not notarized."
+          fi
+
       - name: Build disk image
         run: make macos
 
@@ -273,6 +341,13 @@ jobs:
           name: macos-dmg
           path: dist/*.dmg
           if-no-files-found: error
+
+      - name: Remove the signing material
+        if: always()
+        run: |
+          kc="$RUNNER_TEMP/signing/signing.keychain-db"
+          [ -f "$kc" ] && security delete-keychain "$kc" || true
+          rm -rf "$RUNNER_TEMP/signing"
 
   tag:
     name: Create tag
