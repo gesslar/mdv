@@ -8,7 +8,7 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING
     "Oldest macOS the app runs on")
 
 project(mdv
-    VERSION 2.5.4
+    VERSION 2.5.5
     DESCRIPTION "An offline Markdown viewer for everybody! For free! Huzzah!"
     LANGUAGES C CXX
 )
