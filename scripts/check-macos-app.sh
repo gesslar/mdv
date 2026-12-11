@@ -28,13 +28,13 @@ contents="$app/Contents"
 missing=0
 while IFS= read -r -d '' file; do
   file -b "$file" | grep -q Mach-O || continue
-  # A library's own name (its LC_ID_DYLIB) is listed among what it loads, but it
-  # never loads itself through it; macdeployqt even leaves it pointing at
-  # the folder it worked in. Skip it.
-  self=$(otool -l "$file" | awk '/cmd LC_ID_DYLIB/ { id = 1 } id && $1 == "name" { print $2; exit }')
+  # A library's own name is listed among what it loads, but it never loads
+  # itself through it; macdeployqt leaves that name pointing at the folder
+  # it worked in, which ends in this same path inside mdv.app. Skip it.
+  rel=${file#"$app"/}
   # Line 1 of otool -L is the file's path; the rest are the libraries it loads.
   while read -r dep _; do
-    [ -n "$self" ] && [ "$dep" = "$self" ] && continue
+    [[ $dep == */mdv.app/"$rel" ]] && continue
     case "$dep" in
       /usr/lib/*|/System/*) continue ;;
       @rpath/*)           path="$contents/Frameworks/${dep#@rpath/}" ;;
