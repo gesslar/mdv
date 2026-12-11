@@ -115,6 +115,7 @@ build_in() {
     -e HOME=/tmp/fphome -e XDG_RUNTIME_DIR=/tmp/xdg \
     -v "$FLATPAK_CACHE":/tmp/fphome/.local/share/flatpak \
     -e FORMATS="$formats" \
+    -e MDV_FLATPAK_SIGN_KEY -e GPG_PRIVATE_KEY -e GPG_PASSPHRASE \
     "$image" bash -euc '
       mkdir -p /tmp/fphome /tmp/xdg && chmod 700 /tmp/xdg
 
@@ -130,6 +131,21 @@ build_in() {
       case " $FORMATS " in
         *" flatpak "*)
           flatpak --user remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          # Signing key for the Flatpak (release workflow only): import it
+          # into a throwaway keyring and unlock it in gpg-agent, since flatpak
+          # signs through the agent and cannot be handed a passphrase.
+          if [ -n "${MDV_FLATPAK_SIGN_KEY:-}" ]; then
+            export GNUPGHOME=/tmp/gnupg
+            mkdir -p "$GNUPGHOME" && chmod 700 "$GNUPGHOME"
+            # The agent forgets a passphrase after 10 minutes by default, and
+            # signing only happens after the whole flatpak-builder build: keep
+            # it for two hours so it outlasts a slow (cold-cache) build.
+            printf "default-cache-ttl 7200\nmax-cache-ttl 7200\n" > "$GNUPGHOME/gpg-agent.conf"
+            printf "%s\n" "$GPG_PRIVATE_KEY" | gpg --batch --quiet --import
+            echo unlock | gpg --batch --quiet --pinentry-mode loopback \
+              --passphrase "$GPG_PASSPHRASE" --local-user "$MDV_FLATPAK_SIGN_KEY" \
+              --sign --output /dev/null
+          fi
           make flatpak
           ;;
       esac

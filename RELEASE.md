@@ -20,6 +20,8 @@ does anything when `VERSION` in `CMakeLists.txt` is ahead of the latest
 4. When it finishes, check the new entry on the Releases page.
 5. Publish to the Microsoft Store (see
    [Microsoft Store](#microsoft-store-msix) below).
+6. Publish to the Flatpak repository (see
+   [Flatpak repository](#flatpak-repository) below).
 
 If the version has not moved, the workflow ends green with a "nothing to
 release" notice and builds nothing.
@@ -32,7 +34,7 @@ release" notice and builds nothing.
 | `mdv-<v>-x86_64.deb` | GitHub Release | Ubuntu container |
 | `mdv-<v>-fc44-x86_64.rpm`, `mdv-<v>-fc45-x86_64.rpm` | GitHub Release | one Fedora container per release |
 | `mdv-<v>-x86_64.AppImage` | GitHub Release | Fedora container |
-| `mdv-<v>-x86_64.flatpak` | GitHub Release | flatpak-builder, KDE runtime |
+| `mdv-<v>-x86_64.flatpak` | GitHub Release, then fp.gesslar.dev by hand | flatpak-builder, KDE runtime |
 | `mdv-<v>-x64.msix` (Store package) | the workflow run's artifacts only | Windows runner |
 
 The workflow also creates and pushes the `v<version>` tag, and writes the
@@ -57,6 +59,35 @@ it builds nothing. To exercise the builds without releasing:
 3. Remove the temporary commit before the branch is merged.
 
 A dry run does not exercise the `tag` and `release` jobs.
+
+## Flatpak repository
+
+Flatpak updates come from a signed repository, not from GitHub Releases, so
+mdv's is hosted at **https://fp.gesslar.dev** and published by hand from the
+maintainer's machine, like the rpm and deb repositories. Users install with
+`flatpak install https://fp.gesslar.dev/dev.gesslar.mdv.flatpakref` (or add the
+whole remote from `https://fp.gesslar.dev/gesslar.flatpakrepo`) and then get
+updates through `flatpak update` and software centres.
+
+The `.flatpak` on the GitHub Release is signed with the repository's key and
+carries its address and public key, so installing the file directly also
+subscribes to updates. The release workflow's flatpak job does the signing
+with the `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE` repository secrets
+(`docker/dist.sh` imports the key into a throwaway keyring; the flags are in
+`Makefile.dist.linux`). Local builds have no key and come out unsigned, without
+the repository address, because Flatpak refuses a bundle that names a key but
+isn't signed with it.
+
+The public key is `resources/flatpak/fp.gesslar.dev.gpg`. If the repository's
+signing key ever changes, replace that file, the two secrets, and the
+fingerprint in `.github/workflows/Release.yml` together; bundles signed with
+the old key stop receiving updates.
+
+After a release, publish the new bundle into the repository:
+
+1. Download `mdv-<v>-x86_64.flatpak` from the Release.
+2. Run `./publish <that file>` in the Flatpak repository folder. It imports and
+   signs the bundle, rebuilds the repository index, and uploads the site.
 
 ## Microsoft Store (MSIX)
 

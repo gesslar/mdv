@@ -69,14 +69,30 @@ MDV_BRANCH  = $(shell sed -nE 's/^default-branch:[[:space:]]*([^[:space:]]+).*/\
 # dies with "requires the runtime org.kde.Platform/.../6.9 which was not found"
 # on any machine (or scope) that doesn't already have that exact runtime. With it,
 # flatpak offers to pull the runtime from flathub automatically.
+#
+# Signing: with MDV_FLATPAK_SIGN_KEY set to a key in gpg's keyring (the release
+# workflow imports it; see docker/dist.sh), the app commit and the bundle are
+# signed, and the bundle carries the address and public key of the Flatpak
+# repository on fp.gesslar.dev. Installing it then adds that remote, so
+# `flatpak update` and software centres keep mdv current. Flatpak refuses a
+# bundle that names a key but isn't signed with it, so unsigned (local) builds
+# leave all of this out.
+ifneq ($(strip $(MDV_FLATPAK_SIGN_KEY)),)
+FLATPAK_SIGN   = --gpg-sign=$(MDV_FLATPAK_SIGN_KEY)
+FLATPAK_REMOTE = --repo-url=https://fp.gesslar.dev/repo/ \
+                 --gpg-keys=resources/flatpak/fp.gesslar.dev.gpg
+endif
+
 flatpak:
 	flatpak-builder --force-clean --user --install-deps-from=flathub \
 	  --disable-rofiles-fuse \
 	  --state-dir=$(DIST_DIR)/.flatpak-builder \
 	  --repo=$(DIST_DIR)/flatpak-repo \
 	  $(DIST_DIR)/flatpak-build dev.gesslar.mdv.yml
+	$(if $(FLATPAK_SIGN),flatpak build-sign $(FLATPAK_SIGN) $(DIST_DIR)/flatpak-repo dev.gesslar.mdv $(MDV_BRANCH))
 	flatpak build-bundle \
 	  --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo \
+	  $(FLATPAK_SIGN) $(FLATPAK_REMOTE) \
 	  $(DIST_DIR)/flatpak-repo \
 	  $(DIST_DIR)/mdv-$(MDV_VERSION)-$(MDV_ARCH).flatpak dev.gesslar.mdv $(MDV_BRANCH)
 
