@@ -12,6 +12,21 @@ All latest and previous versions can be found on the
 - **[Microsoft Store](https://apps.microsoft.com/detail/9mzc59706nbn)**: installs and
   updates through the Store.
 
+### macOS
+
+- **Disk image** (Apple Silicon, macOS 13 or newer). Download
+`mdv-<version>-macos-arm64.dmg` from the
+[latest release](https://github.com/gesslar/mdv/releases/latest/), open it and drag
+mdv to Applications. mdv isn't signed with an Apple Developer ID, so macOS blocks
+the first launch; allow it once with
+
+  ```sh
+  xattr -dr com.apple.quarantine /Applications/mdv.app
+  ```
+
+  or by trying to open it, then choosing **Open Anyway** in System Settings →
+  Privacy & Security.
+
 ### Linux
 
 - **AppImage** (recent distributions: glibc 2.43 or newer, e.g. Fedora 44+, Ubuntu
@@ -75,7 +90,7 @@ The packages and repositories are signed with the key published at
 ## Building
 
 See **[DEVELOPMENT.md](DEVELOPMENT.md)** for prerequisites (Qt 6, CMake,
-Ninja; KSyntaxHighlighting on Linux — fetched in-tree on Windows).
+Ninja; KSyntaxHighlighting on Linux — fetched in-tree on Windows and macOS).
 Then:
 
 ```bash
@@ -84,6 +99,7 @@ make run        # build, then launch
 make dist       # OS-native installer → dist/
                 #   Linux:   .deb + .rpm via CPack
                 #   Windows: NSIS .exe with per-user / per-machine choice
+                #   macOS:   .dmg holding mdv.app
 ```
 
 ## Usage

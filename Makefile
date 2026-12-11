@@ -33,9 +33,13 @@ PREFIX_FLAG := $(if $(PREFIX_PATH),-DCMAKE_PREFIX_PATH=$(PREFIX_PATH),)
 # Windows_NT on Windows, which is how we tell the `run` target where to look.
 # The same host detection picks which packaging include to pull in (bottom of
 # this file) — one file per OS so the dist logic stays out of the way here.
+# On macOS the binary sits inside the app bundle, so EXE carries that path.
 ifeq ($(OS),Windows_NT)
 EXE := .exe
 DIST_INCLUDE := Makefile.dist.windows
+else ifeq ($(shell uname -s),Darwin)
+EXE := .app/Contents/MacOS/mdv
+DIST_INCLUDE := Makefile.dist.macos
 else
 EXE :=
 DIST_INCLUDE := Makefile.dist.linux
@@ -178,6 +182,6 @@ clazy: build
 lint: format-check tidy clazy
 
 # Packaging targets (deb/rpm/dist, etc.) live in a per-OS include:
-# Makefile.dist.linux or Makefile.dist.windows. The leading dash means a
+# Makefile.dist.linux, Makefile.dist.macos or Makefile.dist.windows. The leading dash means a
 # missing file is silently skipped rather than breaking `make`.
 -include $(DIST_INCLUDE)

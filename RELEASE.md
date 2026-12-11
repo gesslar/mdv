@@ -29,6 +29,7 @@ release" notice and builds nothing.
 | File | Where it ends up | Built on |
 | --- | --- | --- |
 | `mdv-<v>-win64.exe` (NSIS installer) | GitHub Release | Windows runner, official Qt + MinGW |
+| `mdv-<v>-macos-arm64.dmg` | GitHub Release | macOS runner (Apple Silicon), official Qt; signed ad hoc, not notarized |
 | `mdv-<v>-x86_64.deb` | GitHub Release, then deb.gesslar.dev automatically | Ubuntu container |
 | `mdv-<v>-fc44-x86_64.rpm`, `mdv-<v>-fc45-x86_64.rpm` | GitHub Release, then rpm.gesslar.dev automatically | one Fedora container per release |
 | `mdv-<v>-x86_64.AppImage` | GitHub Release | Fedora container |
@@ -144,17 +145,18 @@ Do **not** add `signtool` or certificate steps to either Windows build.
 
 ## How the workflow is put together
 
-`.github/workflows/release.yml` has five jobs:
+`.github/workflows/release.yml` has six jobs:
 
 | Job | What it does |
 | --- | --- |
 | `determine-version` | Reads `VERSION` from `CMakeLists.txt` and compares it with the existing `v*.*.*` tags (`gesslar/new-version-questionmark`). Outputs the version on a bump, or a 🙅🏻‍♂️ sentinel when nothing changed; every later job checks for the sentinel. |
 | `windows` | Installs Qt + MinGW (`jurplel/install-qt-action`) and NSIS + GNU make (Chocolatey). Runs `make windows`, checks the staged files are self-contained (`scripts/check-windows-stage.sh`), then runs `make msix`. Uploads the installer and the Store package as separate artifacts. |
+| `macos` | Installs Qt (`jurplel/install-qt-action`) and Ninja (Homebrew). Runs `make macos`, then `scripts/check-macos-app.sh` on the `.dmg` with the runner's Qt moved aside, so the app has to start from what it bundles. Uploads the `.dmg`. |
 | `linux` (matrix: deb / rpm / appimage / flatpak) | Each entry runs `docker/dist.sh <format>` in a pinned container and uploads what it built. The `rpm` entry builds one package per Fedora release, one after the other. |
 | `tag` | Creates and pushes `v<version>`. Runs only if every build passed and it is not a dry run. |
 | `release` | Downloads the artifacts and creates the GitHub Release with generated notes, attaching everything except the Store `.msix`. |
 
-The four `linux` entries and the `windows` job run in parallel, so a run takes
+The four `linux` entries, the `windows` job and the `macos` job run in parallel, so a run takes
 as long as its slowest job: about 6 minutes with a warm cache. The matrix uses
 `fail-fast: false`, so one failing format does not cancel the others and a
 single run reports every result.
@@ -174,7 +176,7 @@ cleanly: you decide *when*, the `VERSION` bump decides *whether*.
 | A new Ubuntu LTS should build the `.deb` | `DEB_RELEASE` in `docker/dist.sh`. The `.deb` runs on any Debian-family system whose Qt is at least as new as that release's. |
 | md4c tags a release containing the tab fix | Replace the pinned commit with the tag, in both `CMakeLists.txt` and `dev.gesslar.mdv.yml`. |
 | QWindowKit or KSyntaxHighlighting is updated | Their pins in `CMakeLists.txt`. QWindowKit is also pinned in `dev.gesslar.mdv.yml`, because the Flatpak build has no network and takes its sources from the manifest. |
-| The Qt version changes | `version` in the `windows` job, and `runtime-version` in `dev.gesslar.mdv.yml`. The Windows build stays on the Qt version the KDE Flatpak runtime offers, so all packages are built against comparable Qt. |
+| The Qt version changes | `version` in the `windows` and `macos` jobs (and the matching jobs in `Quality.yml`), and `runtime-version` in `dev.gesslar.mdv.yml`. The Windows build stays on the Qt version the KDE Flatpak runtime offers, so all packages are built against comparable Qt. |
 
 ## Lessons & quirks
 

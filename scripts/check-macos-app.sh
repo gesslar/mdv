@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Check that the app bundle in a macOS disk image can run on its own.
+#
+#   scripts/check-macos-app.sh dist/mdv-<version>-macos-<arch>.dmg
+#
+# On a user's Mac there is no Qt installed to fall back on, so every library
+# that mdv, Qt's frameworks and the plugins load has to be inside the bundle
+# or part of macOS. One that is linked but not bundled otherwise builds and
+# packs cleanly and then fails on launch.
+#
+# Two checks, on the image's own copy of the app:
+#   1. Read each binary's load commands (otool -L) and find every library it
+#      names inside the bundle or under /usr/lib and /System.
+#   2. Start it with --version. Hide the build machine's Qt first (the release
+#      workflow does), or the binary could quietly load Qt from there instead.
+set -euo pipefail
+
+dmg=${1:?usage: check-macos-app.sh <disk image>}
+mnt=$(mktemp -d)
+hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg" >/dev/null
+trap 'hdiutil detach -quiet "$mnt" || true' EXIT
+
+app="$mnt/mdv.app"
+contents="$app/Contents"
+[ -x "$contents/MacOS/mdv" ] || { echo "no mdv.app/Contents/MacOS/mdv in $dmg" >&2; exit 2; }
+
+missing=0
+while IFS= read -r -d '' file; do
+  file -b "$file" | grep -q Mach-O || continue
+  # Line 1 is the file's own name; the rest are the libraries it loads.
+  while read -r dep _; do
+    case "$dep" in
+      /usr/lib/*|/System/*) continue ;;
+      @rpath/*)           path="$contents/Frameworks/${dep#@rpath/}" ;;
+      @executable_path/*) path="$contents/MacOS/${dep#@executable_path/}" ;;
+      @loader_path/*)     path="$(dirname "$file")/${dep#@loader_path/}" ;;
+      *)                  path="" ;;
+    esac
+    [ -n "$path" ] && [ -e "$path" ] && continue
+    echo "MISSING: $dep (loaded by ${file#"$app"/})"
+    missing=1
+  done < <(otool -L "$file" | tail -n +2)
+done < <(find "$app" -type f -print0)
+[ "$missing" -eq 0 ] || { echo "the app bundle is not self-contained" >&2; exit 1; }
+echo "every library mdv loads is in the bundle or part of macOS"
+
+# perl's alarm stands in for timeout(1), which macOS doesn't ship.
+out=$(perl -e 'alarm 30; exec @ARGV' "$contents/MacOS/mdv" --version 2>&1) || {
+  echo "mdv --version failed: $out" >&2; exit 1; }
+echo "mdv --version: $out"

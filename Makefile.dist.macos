@@ -1,0 +1,21 @@
+# macOS packaging targets — pulled in by the top-level Makefile when building
+# on macOS.
+#
+#     make macos → dist/mdv-<version>-macos-<arch>.dmg
+#     make dist  → the same
+#
+# The release build already is an app bundle (build-release/mdv.app);
+# scripts/macos-dmg.sh copies it, bundles Qt into it with macdeployqt, signs
+# it ad hoc and packs it into a disk image. Ad hoc means no Apple Developer
+# ID: Apple Silicon runs it, but Gatekeeper treats it as from an unidentified
+# developer, so users clear the quarantine flag once (see README.md).
+#
+# Prereqs: Xcode's command line tools and Qt 6.10+ for macOS, with Qt's bin
+# (macdeployqt) on PATH. See DEVELOPMENT.md.
+
+.PHONY: dist macos
+
+dist: macos
+
+macos: release
+	scripts/macos-dmg.sh $(RELEASE_DIR) $(DIST_DIR)
