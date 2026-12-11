@@ -15,6 +15,12 @@ on:
 permissions:
   issues: write
 
+# One run at a time, so a scheduled and a manual run can't both find no open
+# issue and each open one.
+concurrency:
+  group: certificate-reminder
+  cancel-in-progress: false
+
 jobs:
   check:
     name: Check the signing certificate's expiry
