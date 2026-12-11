@@ -57,7 +57,7 @@ jobs:
     with:
       tag: ${{ inputs.tag || 'v2.5.1' }}
       site_url: https://fp.gesslar.dev
-      dry_run: ${{ github.event_name == 'push' || inputs.dry_run }}
+      dry_run: ${{ github.event_name != 'push' && inputs.dry_run }}
     secrets:
       GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
       GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
