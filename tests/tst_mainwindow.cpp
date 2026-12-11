@@ -8,8 +8,11 @@
 #include <QClipboard>
 #include <QDialog>
 #include <QDropEvent>
+#include <QLabel>
 #include <QMenu>
 #include <QMimeData>
+#include <QPushButton>
+#include <QScopeGuard>
 #include <QStatusBar>
 #include <QStyle>
 #include <QStyleHints>
@@ -464,16 +467,17 @@ private slots:
             right->mapTo(area(), QPoint(0, 0)).y());
   }
 
-  // File ends: ... | Preferences... | Quit — Preferences in a group of its
-  // own, directly above Quit.
+  // File ends: ... | Preferences... About mdv | Quit — Preferences and About
+  // in a group of their own, directly above Quit.
   void preferencesIsInTheFileMenuAboveQuit() {
     QStringList tail;
     const QList<QAction *> actions = menu(QStringLiteral("File"))->actions();
-    for(const QAction *a : actions.mid(qMax(0, actions.size() - 4)))
+    for(const QAction *a : actions.mid(qMax(0, actions.size() - 5)))
       tail << (a->isSeparator() ? QStringLiteral("|") : plain(a->text()));
     QCOMPARE(tail,
              (QStringList{QStringLiteral("|"), QStringLiteral("Preferences..."),
-                          QStringLiteral("|"), QStringLiteral("Quit")}));
+                          QStringLiteral("About mdv"), QStringLiteral("|"),
+                          QStringLiteral("Quit")}));
     QVERIFY(fileAction(QStringLiteral("Preferences..."))->isEnabled());
   }
 
@@ -496,6 +500,36 @@ private slots:
     });
     QTest::keyClick(window(), Qt::Key_Comma, Qt::ControlModifier);
     QTRY_VERIFY(opened);
+  }
+
+  // About shows the running version and the licence, with a button that
+  // opens the repository.
+  void aboutShowsTheVersionLicenseAndRepository() {
+    // A known version, so the check can't pass on an empty string.
+    const QString savedVersion = QCoreApplication::applicationVersion();
+    QCoreApplication::setApplicationVersion(QStringLiteral("9.8.7-test"));
+    const auto restore = qScopeGuard([&] {
+      QCoreApplication::setApplicationVersion(savedVersion);
+    });
+    QString title, text;
+    bool hasGitHubButton = false;
+    QTimer::singleShot(200, window(), [&] {
+      if(auto *dialog =
+             qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+        title = dialog->windowTitle();
+        for(QLabel *label : dialog->findChildren<QLabel *>())
+          text += label->text();
+        hasGitHubButton = dialog->findChild<QPushButton *>(
+                              QStringLiteral("viewOnGitHub")) != nullptr;
+        dialog->reject();
+      }
+    });
+    fileAction(QStringLiteral("About mdv"))->trigger();
+    QTRY_COMPARE(title, QStringLiteral("About mdv"));
+    QVERIFY(text.contains(QLatin1String("9.8.7-test")));
+    QVERIFY(text.contains(QLatin1String("0BSD")));
+    QVERIFY(text.contains(QLatin1String("Flatpak")));
+    QVERIFY(hasGitHubButton);
   }
 
   // Every shortcut is bound to exactly one action: a clash makes Qt report

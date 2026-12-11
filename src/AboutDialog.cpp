@@ -1,0 +1,75 @@
+#include "AboutDialog.h"
+
+#include <QCoreApplication>
+#include <QDesktopServices>
+#include <QDialogButtonBox>
+#include <QHBoxLayout>
+#include <QIcon>
+#include <QLabel>
+#include <QPushButton>
+#include <QUrl>
+#include <QVBoxLayout>
+
+const char *AboutDialog::repositoryUrl() {
+  return "https://github.com/gesslar/mdv";
+}
+
+AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent) {
+  setWindowTitle(tr("About mdv"));
+
+  const QString repo = QString::fromLatin1(repositoryUrl());
+
+  auto *icon = new QLabel(this);
+  icon->setPixmap(
+      QIcon(QStringLiteral(":/icons/mdv.png")).pixmap(QSize(64, 64)));
+  icon->setAlignment(Qt::AlignTop);
+
+  auto *heading = new QLabel(
+      QStringLiteral("<span style='font-size:large; font-weight:600'>mdv</span>"
+                     "<br>%1<br>%2")
+          .arg(tr("Version %1").arg(QCoreApplication::applicationVersion()),
+               tr("A fast, minimal desktop Markdown viewer.")),
+      this);
+
+  const QString link = QStringLiteral("<a href=\"%1\">%2</a>");
+  auto *details = new QLabel(
+      QStringLiteral("<p>%1</p><p>%2</p><p>%3</p>")
+          .arg(
+              tr("Released under the %1 license.")
+                  .arg(link.arg(repo + QStringLiteral("/blob/main/LICENSE.txt"),
+                                QStringLiteral("0BSD"))),
+              tr("Available for Windows (installer and Microsoft Store) and "
+                 "Linux (Flatpak, AppImage, .deb and .rpm)."),
+              tr("Built with Qt %1, md4c, KSyntaxHighlighting, QWindowKit "
+                 "and Codicons.")
+                  .arg(QString::fromLatin1(qVersion()))),
+      this);
+  details->setObjectName(QStringLiteral("aboutDetails"));
+  details->setWordWrap(true);
+  details->setOpenExternalLinks(true);
+  details->setTextInteractionFlags(Qt::TextBrowserInteraction);
+
+  auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
+  auto *github =
+      buttons->addButton(tr("View on &GitHub"), QDialogButtonBox::ActionRole);
+  github->setObjectName(QStringLiteral("viewOnGitHub"));
+  connect(github, &QPushButton::clicked, this, [repo]() {
+    QDesktopServices::openUrl(QUrl(repo));
+  });
+  connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+
+  auto *top = new QHBoxLayout;
+  top->addWidget(icon);
+  top->addSpacing(12);
+  top->addWidget(heading, 1);
+
+  auto *layout = new QVBoxLayout(this);
+  layout->addLayout(top);
+  layout->addWidget(details);
+  layout->addWidget(buttons);
+  // Size to the content: a fixed width with word-wrapped text clips the last
+  // lines at larger font sizes, so give the text a width to wrap at and let
+  // the layout fix the dialog's size from the height that needs.
+  details->setMinimumWidth(details->fontMetrics().averageCharWidth() * 56);
+  layout->setSizeConstraint(QLayout::SetFixedSize);
+}
