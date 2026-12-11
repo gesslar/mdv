@@ -63,3 +63,19 @@ jobs:
       SFTP_USERNAME: ${{ secrets.SFTP_USERNAME }}
       SFTP_TARGET_DIR: ${{ secrets.FP_REPO }}
       SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+
+  deb:
+    uses: gesslar/Maint/.github/workflows/PublishDeb.yaml@main
+    with:
+      tag: ${{ inputs.tag }}
+      origin: "Yes, Daddy!"
+      description: "Gesslar's APT Repository (bitches)"
+      dry_run: ${{ inputs.dry_run }}
+    secrets:
+      GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+      GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+      SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      SFTP_SERVER: ${{ secrets.SFTP_SERVER }}
+      SFTP_USERNAME: ${{ secrets.SFTP_USERNAME }}
+      SFTP_TARGET_DIR: ${{ secrets.DEB_REPO }}
+      SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
