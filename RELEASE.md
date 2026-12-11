@@ -88,6 +88,11 @@ file attached beside the AppImage to download only the blocks that changed.
 So both files must be on every Release; the workflow attaches them. Builds
 made with `UPDATE_INFO=""` carry no update information.
 
+The release workflow also signs the AppImage with the same key as the
+Flatpak and the self-hosted repositories (`MDV_SIGN_KEY`, with the
+`GPG_PRIVATE_KEY` and `GPG_PASSPHRASE` secrets), so an updater can check
+that an update came from the same publisher. Local builds are unsigned.
+
 ## Flatpak repository
 
 Flatpak updates come from a signed repository, not from GitHub Releases, so
