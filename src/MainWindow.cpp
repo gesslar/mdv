@@ -11,6 +11,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QMenu>
+#include <QMenuBar>
 #include <QMimeData>
 #include <QPalette>
 #include <QProcess>
@@ -32,7 +33,9 @@
 #include "Labels.h"
 #include "PreferencesDialog.h"
 
+#ifndef Q_OS_MACOS
 #include <QWKWidgets/widgetwindowagent.h>
+#endif
 
 #include "TitleBar.h"
 
@@ -138,11 +141,15 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   // else the platform defines none, so name Ctrl+, ourselves — Qt maps "Ctrl"
   // to Cmd on macOS, so this one sequence is right on all three.
   prefsAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Comma));
+  // The roles move these three into the app menu on macOS; elsewhere they
+  // do nothing.
+  prefsAction->setMenuRole(QAction::PreferencesRole);
   connect(prefsAction, &QAction::triggered, this, &MainWindow::onPreferences);
   addAction(prefsAction);
   fileMenu->addAction(prefsAction);
 
   auto *aboutAction = fileMenu->addAction(tr("A&bout mdv"));
+  aboutAction->setMenuRole(QAction::AboutRole);
   connect(aboutAction, &QAction::triggered, this, [this]() {
     AboutDialog dialog(this);
     dialog.exec();
@@ -152,6 +159,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
   auto *quitAction = fileMenu->addAction(tr("&Quit"));
   quitAction->setShortcut(QKeySequence::Quit);
+  quitAction->setMenuRole(QAction::QuitRole);
   connect(quitAction, &QAction::triggered, this, &QWidget::close);
 
   // Refresh the context-dependent actions (close family, reopen, recent) each
@@ -264,6 +272,15 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             }
           });
 
+#ifdef Q_OS_MACOS
+  // macOS keeps the native window: Apple's title bar and window buttons, and
+  // File and View in the menu bar at the top of the screen, where Mac users
+  // look for them. Qt moves Preferences, About and Quit into the app menu by
+  // their menu roles (set above). No custom title bar, so no QWindowKit.
+  menuBar()->addMenu(fileMenu);
+  menuBar()->addMenu(viewMenu);
+  setCentralWidget(m_area);
+#else
   // Custom frameless chrome. QWindowKit handles the native bits: snap
   // layouts, snap zones, resize edges, Win11 immersive dark mode + Mica
   // backdrop, the maximize hover preview. We just supply the title widget
@@ -273,22 +290,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   //
   // Set up the window agent FIRST (it reworks the native window into a
   // frameless one), then build the title bar and register it.
-  //
-  // Except on macOS under the offscreen platform (the test suite's): there
-  // QWK's macOS backend reaches for a native Cocoa window that doesn't exist
-  // and crashes. The window keeps a plain frame and the title bar's own
-  // buttons still work through the signals below.
-#ifdef Q_OS_MACOS
-  const bool useAgent =
-      QGuiApplication::platformName() != QLatin1String("offscreen");
-#else
-  const bool useAgent = true;
-#endif
-  QWK::WidgetWindowAgent *agent = nullptr;
-  if(useAgent) {
-    agent = new QWK::WidgetWindowAgent(this);
-    agent->setup(this);
-  }
+  auto *agent = new QWK::WidgetWindowAgent(this);
+  agent->setup(this);
 
   auto *titleBar = new TitleBar(this);
   titleBar->setFileMenu(fileMenu);
@@ -302,30 +305,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   });
   connect(titleBar, &TitleBar::closeClicked, this, &QWidget::close);
 
-  if(agent) {
-    agent->setTitleBar(titleBar);
-#ifdef Q_OS_MACOS
-    // macOS keeps its own close/minimise/zoom buttons (the title bar hides
-    // ours). QWK draws the window full-size, so without this Qt's safe-area
-    // margins would push all our content, title bar included, below the
-    // strip those buttons sit in. With it, our bar starts at the top and
-    // the buttons are centred in the space it leaves for them on the left.
-    setAttribute(Qt::WA_ContentsMarginsRespectsSafeArea, false);
-    agent->setSystemButtonAreaCallback([titleBar](const QSize &) {
-      return QRect(0, 0, TitleBar::kMacSystemButtonsWidth, titleBar->height());
-    });
-#else
-    agent->setSystemButton(QWK::WindowAgentBase::Minimize,
-                           titleBar->minButton());
-    agent->setSystemButton(QWK::WindowAgentBase::Maximize,
-                           titleBar->maxButton());
-    agent->setSystemButton(QWK::WindowAgentBase::Close,
-                           titleBar->closeButton());
-#endif
-    agent->setHitTestVisible(titleBar->fileButton(), true);
-    agent->setHitTestVisible(titleBar->viewButton(), true);
-    agent->setHitTestVisible(titleBar->settingsButton(), true);
-  }
+  agent->setTitleBar(titleBar);
+  agent->setSystemButton(QWK::WindowAgentBase::Minimize, titleBar->minButton());
+  agent->setSystemButton(QWK::WindowAgentBase::Maximize, titleBar->maxButton());
+  agent->setSystemButton(QWK::WindowAgentBase::Close, titleBar->closeButton());
+  agent->setHitTestVisible(titleBar->fileButton(), true);
+  agent->setHitTestVisible(titleBar->viewButton(), true);
+  agent->setHitTestVisible(titleBar->settingsButton(), true);
 
   // Install the title bar as the top of a container central widget rather than
   // via setMenuWidget(). On KDE the Plasma platform theme lazily creates a
@@ -342,6 +328,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   layout->addWidget(titleBar);
   layout->addWidget(m_area, 1);
   setCentralWidget(container);
+#endif
 
   // The outline lives inside each DocumentView (so split groups toggle it
   // independently); this menu item just flips the active document's copy and

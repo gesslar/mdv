@@ -38,10 +38,16 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent) {
               tr("Released under the %1 license.")
                   .arg(link.arg(repo + QStringLiteral("/blob/main/LICENSE.txt"),
                                 QStringLiteral("0BSD"))),
-              tr("Available for Windows (installer and Microsoft Store) and "
-                 "Linux (Flatpak, AppImage, .deb and .rpm)."),
+              tr("Available for Windows (installer and Microsoft Store), "
+                 "macOS (disk image) and Linux (Flatpak, AppImage, .deb and "
+                 ".rpm)."),
+#ifdef Q_OS_MACOS
+              // The macOS build keeps the native window: no QWindowKit.
+              tr("Built with Qt %1, md4c, KSyntaxHighlighting and Codicons.")
+#else
               tr("Built with Qt %1, md4c, KSyntaxHighlighting, QWindowKit "
                  "and Codicons.")
+#endif
                   .arg(QString::fromLatin1(qVersion()))),
       this);
   details->setObjectName(QStringLiteral("aboutDetails"));
