@@ -14,7 +14,8 @@ All latest and previous versions can be found on the
 
 ### Linux
 
-- **AppImage** (any distribution). Download
+- **AppImage** (recent distributions: glibc 2.43 or newer, e.g. Fedora 44+, Ubuntu
+26.04+). Download
 `mdv-<version>-x86_64.AppImage` from the
 [latest release](https://github.com/gesslar/mdv/releases/latest/), make it executable
 (`chmod +x`) and run it.
@@ -32,7 +33,8 @@ All latest and previous versions can be found on the
   sudo dnf install -y mdv
   ```
 
-- **Debian and Ubuntu** (`.deb`). Add the repository once, then install.
+- **Debian and Ubuntu** (`.deb`; Ubuntu 26.04+ or Debian testing). Add the repository
+  once, then install.
 
   ```sh
   curl -fsSL https://deb.gesslar.dev/yes-daddy | sudo bash
