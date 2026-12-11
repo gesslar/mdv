@@ -1,0 +1,50 @@
+# Publish a release's packages to the self-hosted repositories on gesslar.dev.
+#
+# Runs on its own (Actions → Publish → Run workflow) to publish or re-publish
+# an existing release, and is called by the Release workflow after each new
+# release. The work itself is in the reusable workflows in gesslar/Maint.
+#
+# Repository secrets: GPG_PRIVATE_KEY and GPG_PASSPHRASE (signing),
+# SSH_PRIVATE_KEY, SFTP_SERVER and SFTP_USERNAME (the server), and RPM_REPO
+# (the dnf repository's directory on the server), plus SSH_KNOWN_HOSTS
+# (the server's host key).
+
+name: Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish, e.g. v2.5.1"
+        type: string
+        required: true
+      dry_run:
+        description: "Do everything except the upload"
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      dry_run:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  rpm:
+    uses: gesslar/Maint/.github/workflows/PublishRpm.yaml@main
+    with:
+      tag: ${{ inputs.tag }}
+      dry_run: ${{ inputs.dry_run }}
+    secrets:
+      GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+      GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+      SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      SFTP_SERVER: ${{ secrets.SFTP_SERVER }}
+      SFTP_USERNAME: ${{ secrets.SFTP_USERNAME }}
+      SFTP_TARGET_DIR: ${{ secrets.RPM_REPO }}
+      SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}

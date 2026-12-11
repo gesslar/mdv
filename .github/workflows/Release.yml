@@ -312,3 +312,14 @@ jobs:
             --title "Release $NEW_TAG" \
             --generate-notes \
             "${FILES[@]}"
+
+  # Publish the new release's packages to the self-hosted repositories on
+  # gesslar.dev (see Publish.yml). Runs only after a real release.
+  publish:
+    name: Publish to gesslar.dev
+    needs: [tag, release]
+    if: ${{ needs.tag.outputs.new_tag != '🙅🏻‍♂️' && !inputs.dry_run }}
+    uses: ./.github/workflows/Publish.yml
+    with:
+      tag: ${{ needs.tag.outputs.new_tag }}
+    secrets: inherit
