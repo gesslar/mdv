@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Regenerate the MSIX logo images in scripts/msix/Assets/ from the app icon.
+# Regenerate the MSIX logo images in scripts/msix/Assets/ from the app icon
+# (resources/icons/mdv.svg, rendered at 4× and downscaled).
 #
 #   scripts/msix/make-assets.sh            # needs ImageMagick 7 (`magick`)
 #
@@ -12,7 +13,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-SRC=resources/icons/mdv.png
+SRC=resources/icons/mdv.svg
 OUT=scripts/msix/Assets
 rm -rf "$OUT"
 mkdir -p "$OUT"
@@ -21,7 +22,7 @@ mkdir -p "$OUT"
 tile() {
   local name=$1 w=$2 h=$3 pct=$4 icon
   icon=$(( (w < h ? w : h) * pct / 100 ))
-  magick "$SRC" -resize "${icon}x${icon}" -background none \
+  magick -background none -density 384 "$SRC" -filter Lanczos -resize "${icon}x${icon}" \
     -gravity center -extent "${w}x${h}" -strip "PNG32:$OUT/$name.png"
 }
 

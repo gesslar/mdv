@@ -397,8 +397,9 @@ which GitHub's Windows runners already have.
   match the Store listing (`scripts/msix/identity.txt`); the version comes from
   `CMakeLists.txt`, with `.0` appended because the Store requires it.
 - `scripts/msix/Assets/` holds the logo images, generated from
-  `resources/icons/mdv.png` by `scripts/msix/make-assets.sh`. Rerun that only
-  when the icon changes.
+  `resources/icons/mdv.svg` by `scripts/msix/make-assets.sh`. Rerun that only
+  when the icon changes, after `scripts/make-icons.sh`, which regenerates
+  `mdv.png` and `mdv.ico` from the same SVG.
 - The package is unsigned. The Store signs it when you upload it to Partner
   Center, so it is not attached to GitHub Releases; the release workflow leaves
   it as a run artifact named `store-msix`.
@@ -467,7 +468,9 @@ tests/                      # Qt Test suite (`make test`)
 resources/
   content/content.qss.template  # structural CSS for rendered markdown
   themes/*.content.json         # bundled content themes (3 dark/light pairs)
-  icons/, fonts/                # app icon, icon font
+  icons/, fonts/                # app icon (mdv.svg is the source; scripts/make-icons.sh
+                                # renders mdv.png and mdv.ico), icon font
+  branding/                     # GitHub social preview card
   *.desktop, *.metainfo.xml.in  # Linux desktop entry and AppStream metadata
   mdv.rc                        # Windows exe icon and version resource
 cmake/                 # packaging (CPack, NSIS template, MSIX), uninstall

@@ -530,6 +530,10 @@ if(UNIX AND NOT APPLE)
     install(FILES resources/icons/mdv.png
         DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/512x512/apps
         RENAME dev.gesslar.mdv.png)
+    # The same icon as a vector, so desktops draw it sharp at any size.
+    install(FILES resources/icons/mdv.svg
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
+        RENAME dev.gesslar.mdv.svg)
 endif()
 
 # Windows install layout follows the Qt deploy convention:
