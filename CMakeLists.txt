@@ -381,31 +381,37 @@ endif()
 # so we FetchContent it. QWINDOWKIT_INSTALL=OFF keeps its install rules from
 # leaking into the .deb/.rpm; on Windows the install() override above would
 # already gate them, but the off-switch is cleaner.
-include(FetchContent)
-set(QWINDOWKIT_BUILD_STATIC ON  CACHE BOOL "" FORCE)
-set(QWINDOWKIT_INSTALL      OFF CACHE BOOL "" FORCE)
-set(QWINDOWKIT_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-FetchContent_Declare(
-    QWindowKit
-    GIT_REPOSITORY https://github.com/stdware/qwindowkit.git
-    GIT_TAG 1.5.0
-    GIT_SHALLOW TRUE
-)
-FetchContent_MakeAvailable(QWindowKit)
+#
+# Not on macOS: there mdv keeps the native window and menu bar (see
+# MainWindow.cpp), so nothing uses it.
+if(NOT APPLE)
+    include(FetchContent)
+    set(QWINDOWKIT_BUILD_STATIC ON  CACHE BOOL "" FORCE)
+    set(QWINDOWKIT_INSTALL      OFF CACHE BOOL "" FORCE)
+    set(QWINDOWKIT_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(
+        QWindowKit
+        GIT_REPOSITORY https://github.com/stdware/qwindowkit.git
+        GIT_TAG 1.5.0
+        GIT_SHALLOW TRUE
+    )
+    FetchContent_MakeAvailable(QWindowKit)
 
-# Quiet the two -Wdeprecated-declarations from QWKCore's win32windowcontext.cpp
-# (QSurface::RasterGLSurface — Qt 6.11 deprecated it in favour of RasterSurface).
-# Upstream QWindowKit hasn't tracked the rename in 1.5.0; we don't touch the
-# source ourselves, so just suppress the warning on the third-party targets
-# instead of patching the FetchContent'd tree. Drop this once we move to a
-# QWindowKit release that retires RasterGLSurface.
-foreach(_qwk_tgt QWKCore QWKWidgets)
-    if(TARGET ${_qwk_tgt})
-        target_compile_options(${_qwk_tgt} PRIVATE
-            $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wno-deprecated-declarations>
-            $<$<CXX_COMPILER_ID:MSVC>:/wd4996>)
-    endif()
-endforeach()
+    # Quiet the two -Wdeprecated-declarations from QWKCore's win32windowcontext.cpp
+    # (QSurface::RasterGLSurface — Qt 6.11 deprecated it in favour of RasterSurface).
+    # Upstream QWindowKit hasn't tracked the rename in 1.5.0; we don't touch the
+    # source ourselves, so just suppress the warning on the third-party targets
+    # instead of patching the FetchContent'd tree. Drop this once we move to a
+    # QWindowKit release that retires RasterGLSurface.
+    foreach(_qwk_tgt QWKCore QWKWidgets)
+        if(TARGET ${_qwk_tgt})
+            target_compile_options(${_qwk_tgt} PRIVATE
+                $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wno-deprecated-declarations>
+                $<$<CXX_COMPILER_ID:MSVC>:/wd4996>)
+        endif()
+    endforeach()
+    set(MDV_QWK QWindowKit::Widgets)
+endif()
 
 qt_standard_project_setup()
 
@@ -450,7 +456,7 @@ qt_add_library(mdv_core OBJECT
     resources/resources.qrc
 )
 
-target_link_libraries(mdv_core PUBLIC Qt6::Widgets ${MD4C} ${KSH} QWindowKit::Widgets)
+target_link_libraries(mdv_core PUBLIC Qt6::Widgets ${MD4C} ${KSH} ${MDV_QWK})
 
 target_include_directories(mdv_core PUBLIC src)
 

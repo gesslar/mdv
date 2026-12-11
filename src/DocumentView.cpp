@@ -78,6 +78,11 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   // Page background lives on the widget's QPalette::Base, not in the
   // document's CSS — see applyDocumentPalette() comment.
   applyDocumentPalette();
+#ifdef Q_OS_MACOS
+  // The macOS style frames a text view with dark lines above and below it,
+  // which on a document page read as stray borders. Pages run edge to edge.
+  m_browser->setFrameShape(QFrame::NoFrame);
+#endif
   // The view itself takes no focus; delegate to the browser so a plain
   // setFocus() on a DocumentView lands keyboard focus in the text (where
   // scrolling and the Ctrl+F shortcut need it). Without this, the view's
