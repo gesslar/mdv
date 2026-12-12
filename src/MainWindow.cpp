@@ -371,6 +371,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   });
   syncOutlineAction(m_area->currentDocument());
 
+  // The front matter panel at the top of the page, on the same terms.
+  m_propertiesAction = viewMenu->addAction(tr("Show Prop&erties"));
+  m_propertiesAction->setCheckable(true);
+  connect(m_propertiesAction, &QAction::toggled, this, [this](bool on) {
+    if(auto *doc = m_area->currentDocument()) doc->setPropertiesVisible(on);
+  });
+  syncPropertiesAction(m_area->currentDocument());
+
   // Zoom acts on the active document, like Ctrl+wheel. The actions are also
   // added to the window itself so their shortcuts work while the View menu
   // (which lives in the custom title bar) is closed.
@@ -621,6 +629,7 @@ void MainWindow::changeEvent(QEvent *e) {
 
 void MainWindow::onCurrentDocumentChanged(DocumentView *doc) {
   syncOutlineAction(doc);
+  syncPropertiesAction(doc);
   syncZoom(doc);
 
   if(!doc) {
@@ -680,6 +689,20 @@ void MainWindow::syncOutlineAction(DocumentView *doc) {
   if(doc)
     m_outlineConn = connect(doc, &DocumentView::outlineVisibilityChanged,
                             m_outlineAction, &QAction::setChecked);
+}
+
+void MainWindow::syncPropertiesAction(DocumentView *doc) {
+  disconnect(m_propertiesConn);
+  const auto show = [this, doc] {
+    const bool available = doc && doc->hasProperties();
+    m_propertiesAction->setEnabled(available);
+    const QSignalBlocker block(m_propertiesAction);
+    m_propertiesAction->setChecked(available && doc->propertiesVisible());
+  };
+  show();
+  if(doc)
+    m_propertiesConn =
+        connect(doc, &DocumentView::propertiesChanged, this, show);
 }
 
 void MainWindow::loadRecentFiles() {

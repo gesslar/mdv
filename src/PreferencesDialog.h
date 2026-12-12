@@ -113,4 +113,6 @@ private:
   QString m_proseDefaultShown;
   QString m_monoDefaultShown;
   QCheckBox *m_outlineDefault = nullptr;
+  QCheckBox *m_propertiesDefault = nullptr;
+  QCheckBox *m_propertiesExpanded = nullptr;
 };

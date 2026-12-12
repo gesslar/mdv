@@ -120,6 +120,10 @@ it just resolves to the exact color it would show over the page.
 | `table.header.foreground` | header-row text and underline           |
 | `hr.foreground`           | horizontal rule                         |
 
+The Properties panel (a document's front matter) has no keys of its own: its bar
+uses `code.background` and `text.foreground`, its keys `heading.foreground`, and
+its lines `table.border`.
+
 ## Syntax highlighting
 
 Code blocks are tokenized by KSyntaxHighlighting and colored from the

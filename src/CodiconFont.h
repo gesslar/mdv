@@ -21,6 +21,7 @@ constexpr char16_t NewFile = 0xEA7F;
 constexpr char16_t Trash = 0xEA81;
 constexpr char16_t FolderOpened = 0xEAF7;
 constexpr char16_t ListFlat = 0xEB84;
+constexpr char16_t ChevronDown = 0xEAB4;
 constexpr char16_t ChevronLeft = 0xEAB5;
 constexpr char16_t ChevronRight = 0xEAB6;
 constexpr char16_t ArrowDown = 0xEA9A;

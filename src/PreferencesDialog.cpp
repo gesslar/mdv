@@ -19,6 +19,7 @@
 #include <QSettings>
 #include <QSizePolicy>
 #include <QSpinBox>
+#include <QStyle>
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -194,6 +195,26 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
       tr("Newly opened documents start with the outline panel shown. Each "
          "document can still be toggled individually."));
   viewLayout->addWidget(m_outlineDefault);
+  m_propertiesDefault =
+      new QCheckBox(tr("Show properties by default"), viewGroup);
+  m_propertiesDefault->setToolTip(
+      tr("Newly opened documents show their front matter (title, date, tags "
+         "and so on) above the text. Each document can still be toggled "
+         "individually."));
+  viewLayout->addWidget(m_propertiesDefault);
+  // Indented under the setting it depends on.
+  m_propertiesExpanded = new QCheckBox(tr("Expanded"), viewGroup);
+  m_propertiesExpanded->setToolTip(
+      tr("Start with the properties listed, rather than as a single line to "
+         "click."));
+  auto *expandedRow = new QHBoxLayout;
+  expandedRow->addSpacing(
+      style()->pixelMetric(QStyle::PM_IndicatorWidth) +
+      style()->pixelMetric(QStyle::PM_CheckBoxLabelSpacing));
+  expandedRow->addWidget(m_propertiesExpanded);
+  viewLayout->addLayout(expandedRow);
+  connect(m_propertiesDefault, &QCheckBox::toggled, m_propertiesExpanded,
+          &QWidget::setEnabled);
   root->addWidget(viewGroup);
 
   root->addStretch();
@@ -279,6 +300,11 @@ void PreferencesDialog::reload() {
 
   m_outlineDefault->setChecked(
       s.value(QStringLiteral("outline/showByDefault"), false).toBool());
+  m_propertiesDefault->setChecked(
+      s.value(QStringLiteral("properties/showByDefault"), true).toBool());
+  m_propertiesExpanded->setChecked(
+      s.value(QStringLiteral("properties/expandByDefault"), false).toBool());
+  m_propertiesExpanded->setEnabled(m_propertiesDefault->isChecked());
 }
 
 void PreferencesDialog::saveThemeSelection() {
@@ -312,6 +338,10 @@ void PreferencesDialog::saveToSettings() {
   saveFont(QStringLiteral("fonts/mono"), m_monoFont, m_monoDefaultShown);
   s.setValue(QStringLiteral("outline/showByDefault"),
              m_outlineDefault->isChecked());
+  s.setValue(QStringLiteral("properties/showByDefault"),
+             m_propertiesDefault->isChecked());
+  s.setValue(QStringLiteral("properties/expandByDefault"),
+             m_propertiesExpanded->isChecked());
 }
 
 void PreferencesDialog::onApply() {

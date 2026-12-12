@@ -609,6 +609,14 @@ void EditorGroup::populateTabContextMenu(QMenu *menu, DocumentView *doc) {
   connect(outlineAction, &QAction::toggled, doc,
           &DocumentView::setOutlineVisible);
 
+  auto *propertiesAction = menu->addAction(tr("Show Prop&erties"));
+  propertiesAction->setCheckable(true);
+  propertiesAction->setEnabled(doc->hasProperties());
+  propertiesAction->setChecked(doc->hasProperties() &&
+                               doc->propertiesVisible());
+  connect(propertiesAction, &QAction::toggled, doc,
+          &DocumentView::setPropertiesVisible);
+
   menu->addSeparator();
 
   // "Split" entries open a fresh DocumentView for the same file in a
@@ -624,6 +632,9 @@ void EditorGroup::populateTabContextMenu(QMenu *menu, DocumentView *doc) {
     // after the split because both groups' widths change.
     const int anchor = doc->topAnchor();
     auto *clone = new DocumentView;
+    // The same page, so the same Properties panel: the anchor counts it.
+    clone->setPropertiesVisible(doc->propertiesVisible());
+    clone->setPropertiesExpanded(doc->propertiesExpanded());
     if(!clone->loadFile(doc->filePath())) {
       delete clone;
       return;
