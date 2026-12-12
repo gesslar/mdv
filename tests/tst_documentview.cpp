@@ -406,6 +406,114 @@ private slots:
     QCOMPARE(view->currentHeadingId(), QStringLiteral("section-5"));
   }
 
+  // Moving through the outline with the keys takes the page along, row by row.
+  void arrowKeysInTheOutlineScrollThePage() {
+    DocumentView *view = open(longDocument(10, 8));
+    view->setOutlineVisible(true);
+    QTest::qWait(60);
+    QTreeWidget *tree = outlineTreeOf(view);
+    tree->setFocus();
+    QCOMPARE(tree->currentItem()->text(0), QStringLiteral("Section 1"));
+
+    for(const char *section : {"Section 2", "Section 3", "Section 4"}) {
+      QTest::keyClick(tree, Qt::Key_Down);
+      QCOMPARE(tree->currentItem()->text(0), QLatin1String(section));
+      QCOMPARE(topBlockText(view), QLatin1String(section));
+    }
+    QTest::keyClick(tree, Qt::Key_Up);
+    QCOMPARE(tree->currentItem()->text(0), QStringLiteral("Section 3"));
+    QCOMPARE(topBlockText(view), QStringLiteral("Section 3"));
+
+    // Enter goes back to the heading after scrolling within its section.
+    vbarOf(view)->setValue(vbarOf(view)->value() + 60);
+    QCOMPARE(tree->currentItem()->text(0), QStringLiteral("Section 3"));
+    QTest::keyClick(tree, Qt::Key_Return);
+    QCOMPARE(topBlockText(view), QStringLiteral("Section 3"));
+  }
+
+  // Every other way of moving through the outline by key does the same.
+  void theOtherOutlineKeysScrollThePageToo() {
+    const QStringList names = {"Apple", "Birch",  "Cedar", "Dahlia", "Elm",
+                               "Fern",  "Gorse",  "Hazel", "Iris",   "Juniper",
+                               "Kale",  "Larch",  "Maple", "Nettle", "Oak",
+                               "Poppy", "Quince", "Rowan", "Sorrel", "Thyme"};
+    QByteArray md;
+    for(const QString &name : names) {
+      md += "## " + name.toUtf8() + "\n\n";
+      for(int i = 0; i < 25; ++i) md += "Some words.\n\n";
+    }
+    // Short enough that the outline itself has to scroll.
+    DocumentView *view = open(md, QStringLiteral("doc.md"), 900, 300);
+    view->setOutlineVisible(true);
+    QTest::qWait(60);
+    QTreeWidget *tree = outlineTreeOf(view);
+    QVERIFY(tree->verticalScrollBar()->maximum() > 0);
+    tree->setFocus();
+    const auto current = [tree] {
+      return tree->currentItem()->text(0);
+    };
+
+    QTest::keyClick(tree, Qt::Key_End);
+    QCOMPARE(current(), names.last());
+    QCOMPARE(topBlockText(view), names.last());
+    QTest::keyClick(tree, Qt::Key_Home);
+    QCOMPARE(current(), names.first());
+    QCOMPARE(topBlockText(view), names.first());
+
+    // How far a page goes depends on the row height; that the page follows
+    // doesn't.
+    QTest::keyClick(tree, Qt::Key_PageDown);
+    const QString paged = current();
+    QVERIFY(names.indexOf(paged) > 1);
+    QCOMPARE(topBlockText(view), paged);
+    QTest::keyClick(tree, Qt::Key_PageUp);
+    QVERIFY(names.indexOf(current()) < names.indexOf(paged));
+    QCOMPARE(topBlockText(view), current());
+
+    QTest::keyClicks(tree, QStringLiteral("ma"));
+    QCOMPARE(current(), QStringLiteral("Maple"));
+    QCOMPARE(topBlockText(view), QStringLiteral("Maple"));
+  }
+
+  // Rows the page can't scroll to the top are still reached one at a time:
+  // the scroll-spy must not pull the highlight elsewhere between keys.
+  void arrowKeysReachEveryRowAtTheEndOfThePage() {
+    QByteArray md = longDocument(3, 12);
+    for(const char *name : {"One", "Two", "Three", "Four"})
+      md += QByteArray("## ") + name + "\n\nShort.\n\n";
+    DocumentView *view = open(md);
+    view->setOutlineVisible(true);
+    QTest::qWait(60);
+    QTreeWidget *tree = outlineTreeOf(view);
+    tree->setFocus();
+    const int rows = tree->topLevelItemCount();
+    QCOMPARE(rows, 7);
+    for(int i = 1; i < rows; ++i) {
+      QTest::keyClick(tree, Qt::Key_Down);
+      QTest::qWait(20);
+      QCOMPARE(tree->indexOfTopLevelItem(tree->currentItem()), i);
+    }
+    for(int i = rows - 2; i >= 0; --i) {
+      QTest::keyClick(tree, Qt::Key_Up);
+      QTest::qWait(20);
+      QCOMPARE(tree->indexOfTopLevelItem(tree->currentItem()), i);
+    }
+  }
+
+  // Scrolling the page moves the highlight, and must not move the page back.
+  void scrollingThePageIsNotTakenForOutlineNavigation() {
+    DocumentView *view = open(longDocument(10, 8));
+    view->setOutlineVisible(true);
+    QTest::qWait(60);
+    QSignalSpy activated(outlineOf(view), &OutlinePanel::headingActivated);
+    vbarOf(view)->setValue(vbarOf(view)->maximum() / 2);
+    QTest::qWait(20);
+    QVERIFY(outlineTreeOf(view)->currentItem()->text(0) !=
+            QLatin1String("Section 1"));
+    QCOMPARE(activated.count(), 0);
+    QCOMPARE(vbarOf(view)->value(), vbarOf(view)->maximum() / 2);
+  }
+
   // Shaped like README's tail: long Usage and Theming sections, then a short
   // last section that can never scroll up to the top of the window.
   static QByteArray shortLastSection() {
