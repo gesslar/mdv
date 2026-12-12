@@ -119,6 +119,17 @@ void JumpScrollBar::sliderChange(SliderChange change) {
 }
 
 void JumpScrollBar::mousePressEvent(QMouseEvent *e) {
+  QStyleOptionSlider option;
+  initStyleOption(&option);
+  const QStyle::SubControl part = style()->hitTestComplexControl(
+      QStyle::CC_ScrollBar, &option, e->position().toPoint(), this);
+
+  // Taking hold of the handle stops it under the pointer.
+  if(part == QStyle::SC_ScrollBarSlider && isJumping()) {
+    m_glide->stop();
+    emit jumpInterrupted();
+  }
+
   // Where the platform has a track click go to the clicked place (KDE's
   // default, macOS's option, the middle button on Linux), Qt moves the handle
   // there at once and starts dragging it. Glide there; the drag still works,
@@ -132,18 +143,12 @@ void JumpScrollBar::mousePressEvent(QMouseEvent *e) {
        hint(QStyle::SH_ScrollBar_LeftClickAbsolutePosition)) ||
       (e->button() == Qt::MiddleButton &&
        hint(QStyle::SH_ScrollBar_MiddleClickAbsolutePosition));
-  if(absolute) {
-    QStyleOptionSlider option;
-    initStyleOption(&option);
-    const QStyle::SubControl part = style()->hitTestComplexControl(
-        QStyle::CC_ScrollBar, &option, e->position().toPoint(), this);
-    if(part == QStyle::SC_ScrollBarAddPage ||
-       part == QStyle::SC_ScrollBarSubPage) {
-      jumpBy([this, e] {
-        QScrollBar::mousePressEvent(e);
-      });
-      return;
-    }
+  if(absolute && (part == QStyle::SC_ScrollBarAddPage ||
+                  part == QStyle::SC_ScrollBarSubPage)) {
+    jumpBy([this, e] {
+      QScrollBar::mousePressEvent(e);
+    });
+    return;
   }
   QScrollBar::mousePressEvent(e);
 }

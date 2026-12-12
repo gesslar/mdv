@@ -11,6 +11,7 @@
 #include <QFontInfo>
 #include <QImage>
 #include <QSignalSpy>
+#include <QStyleOptionSlider>
 #include <QTextFragment>
 #include <QTextList>
 #include <QTimer>
@@ -1279,19 +1280,89 @@ private slots:
     QTRY_COMPARE(vbarOf(view)->value(), 3 * vbarOf(view)->pageStep());
   }
 
-  // The reader always wins: scrolling mid-glide stops it where they put it.
-  void scrollingTakesOverFromAJump() {
+  // Where the handle is drawn right now, for grabbing it.
+  static QPoint handleCenter(QScrollBar *bar) {
+    QStyleOptionSlider option;
+    option.initFrom(bar);
+    option.orientation = bar->orientation();
+    option.minimum = bar->minimum();
+    option.maximum = bar->maximum();
+    option.sliderPosition = bar->value();
+    option.sliderValue = bar->value();
+    option.singleStep = bar->singleStep();
+    option.pageStep = bar->pageStep();
+    option.subControls = QStyle::SC_All;
+    return bar->style()
+        ->subControlRect(QStyle::CC_ScrollBar, &option,
+                         QStyle::SC_ScrollBarSlider, bar)
+        .center();
+  }
+
+  static void dragTo(QScrollBar *bar, const QPoint &pos) {
+    QMouseEvent move(QEvent::MouseMove, QPointF(pos),
+                     bar->mapToGlobal(QPointF(pos)), Qt::NoButton,
+                     Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(bar, &move);
+  }
+
+  // The reader always wins: scrolling by hand acts at once, without a glide of
+  // its own, and one that is under way stops where they put the page.
+  void scrollingByHandIsDirectAndTakesOverFromAJump_data() {
+    using Input = std::function<void(DocumentView *)>;
+    QTest::addColumn<Input>("input");
+    QTest::newRow("wheel") << Input([](DocumentView *v) {
+      wheel(v, 120, Qt::NoModifier);
+    });
+    QTest::newRow("arrow key") << Input([](DocumentView *v) {
+      QTest::keyClick(browserOf(v), Qt::Key_Up);
+    });
+    QTest::newRow("handle") << Input([](DocumentView *v) {
+      QScrollBar *bar = vbarOf(v);
+      const QPoint at = handleCenter(bar);
+      QTest::mousePress(bar, Qt::LeftButton, Qt::NoModifier, at);
+      dragTo(bar, at - QPoint(0, 20));
+      QTest::mouseRelease(bar, Qt::LeftButton, Qt::NoModifier,
+                          at - QPoint(0, 20));
+    });
+  }
+  void scrollingByHandIsDirectAndTakesOverFromAJump() {
+    using Input = std::function<void(DocumentView *)>;
+    QFETCH(Input, input);
     setAnimations(true);
     DocumentView *view = open(longDocument());
-    QTest::keyClick(browserOf(view), Qt::Key_End, Qt::ControlModifier);
-    QTest::qWait(60);
-    QVERIFY(vbarOf(view)->value() > 0);
-    vbarOf(view)->setValue(vbarOf(view)->value() - 30);
-    const int here = vbarOf(view)->value();
-    QTest::qWait(300);
-    QCOMPARE(vbarOf(view)->value(), here);
+    QScrollBar *bar = vbarOf(view);
+    for(const bool midJump : {false, true}) {
+      bar->setValue(bar->maximum() / 2);
+      if(midJump) {
+        QTest::keyClick(browserOf(view), Qt::Key_End, Qt::ControlModifier);
+        QTRY_VERIFY(bar->value() > bar->maximum() / 2);
+      }
+      const int before = bar->value();
+      input(view);
+      const int here = bar->value();
+      QVERIFY2(here < before,
+               qPrintable(QStringLiteral("%1 → %2").arg(before).arg(here)));
+      QTest::qWait(300);
+      QCOMPARE(bar->value(), here);
+    }
     QCOMPARE(outlineTreeOf(view)->currentItem()->data(0, Qt::UserRole),
              QVariant(view->currentHeadingId()));
+  }
+
+  // Taking hold of the handle is enough to stop it, before any dragging.
+  void pressingTheHandleStopsAJump() {
+    setAnimations(true);
+    DocumentView *view = open(longDocument());
+    QScrollBar *bar = vbarOf(view);
+    QTest::keyClick(browserOf(view), Qt::Key_End, Qt::ControlModifier);
+    QTRY_VERIFY(bar->value() > 0);
+    const QPoint at = handleCenter(bar);
+    const int here = bar->value();
+    QTest::mousePress(bar, Qt::LeftButton, Qt::NoModifier, at);
+    QTest::qWait(300);
+    QCOMPARE(bar->value(), here);
+    QTest::mouseRelease(bar, Qt::LeftButton, Qt::NoModifier, at);
+    QCOMPARE(bar->value(), here);
   }
 
   // A click that goes to a spot also takes hold of the handle, as before.
@@ -1307,10 +1378,7 @@ private slots:
     QTest::qWait(300);
     const int middle = bar->value();
     QVERIFY(middle > 0);
-    QMouseEvent move(QEvent::MouseMove, QPointF(x, bar->height() * 0.7),
-                     bar->mapToGlobal(QPointF(x, bar->height() * 0.7)),
-                     Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(bar, &move);
+    dragTo(bar, QPoint(x, qRound(bar->height() * 0.7)));
     const int dragged = bar->value();
     QVERIFY(dragged > middle);
     QTest::mouseRelease(bar, Qt::LeftButton, Qt::NoModifier,
