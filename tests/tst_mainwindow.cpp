@@ -531,12 +531,19 @@ private slots:
     });
     QString title, text;
     bool hasGitHubButton = false;
+    bool websiteLinkOpens = false;
     QTimer::singleShot(200, window(), [&] {
       if(auto *dialog =
              qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
         title = dialog->windowTitle();
         for(QLabel *label : dialog->findChildren<QLabel *>())
           text += label->text();
+        if(auto *heading =
+               dialog->findChild<QLabel *>(QStringLiteral("aboutHeading")))
+          websiteLinkOpens =
+              heading->openExternalLinks() &&
+              heading->textInteractionFlags().testFlags(
+                  Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
         hasGitHubButton = dialog->findChild<QPushButton *>(
                               QStringLiteral("viewOnGitHub")) != nullptr;
         dialog->reject();
@@ -546,6 +553,7 @@ private slots:
     QTRY_COMPARE(title, QStringLiteral("About mdv"));
     QVERIFY(text.contains(QLatin1String("9.8.7-test")));
     QVERIFY(text.contains(QLatin1String("href=\"https://m-d-v.app\"")));
+    QVERIFY(websiteLinkOpens);
     QVERIFY(text.contains(QLatin1String("0BSD")));
     QVERIFY(text.contains(QLatin1String("Flatpak")));
     QVERIFY(hasGitHubButton);
