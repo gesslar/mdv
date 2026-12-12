@@ -160,7 +160,7 @@ jobs:
 
       # Kept out of the GitHub Release on purpose (see the release job): it
       # is unsigned until the Store signs it, so nobody could install it from
-      # there. Download it from the run page and upload it to Partner Center.
+      # there. The store job submits it to the Microsoft Store.
       - name: Upload MSIX
         uses: actions/upload-artifact@v7
         with:
@@ -434,7 +434,7 @@ jobs:
           set -euo pipefail
           # Everything except the Store package: the .msix is unsigned until
           # the Store signs it, so it would not install from a Release. It
-          # stays a run artifact, for uploading to Partner Center.
+          # stays a run artifact, which the store job submits.
           shopt -s nullglob extglob
           FILES=(artifacts/!(*.msix))
           shopt -u nullglob
@@ -462,6 +462,20 @@ jobs:
     uses: ./.github/workflows/Publish.yml
     with:
       tag: ${{ needs.tag.outputs.new_tag }}
+    secrets: inherit
+
+  # Submit this run's MSIX to the Microsoft Store (see Store.yml). Its own
+  # job, so a Store problem never holds up the Release or the repositories.
+  store:
+    name: Submit to the Microsoft Store
+    needs: [tag, release]
+    if: ${{ needs.tag.outputs.new_tag != '🙅🏻‍♂️' && !inputs.dry_run }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/Store.yml
+    with:
+      mode: submit
     secrets: inherit
 
   # Rebuild https://m-d-v.app, which reads its version, download links and
