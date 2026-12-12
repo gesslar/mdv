@@ -256,8 +256,12 @@ private slots:
     const ContentTheme t = loaded(themeJson("T", "dark"));
     QCOMPARE(t.renderedColor(QStringLiteral("fonts.prose")),
              QStringLiteral("sans-serif"));
-    QCOMPARE(t.renderedColor(QStringLiteral("fonts.mono")),
-             QStringLiteral("monospace"));
+#ifdef Q_OS_WIN
+    const QString mono = QStringLiteral("Consolas");
+#else
+    const QString mono = QStringLiteral("monospace");
+#endif
+    QCOMPARE(t.renderedColor(QStringLiteral("fonts.mono")), mono);
     QCOMPARE(t.renderedColor(QStringLiteral("fonts.prose.size")),
              QStringLiteral("14px"));
 
