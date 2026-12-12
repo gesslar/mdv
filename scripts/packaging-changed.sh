@@ -17,7 +17,7 @@ if [ -z "$BASE" ] || [ -z "${BASE//0/}" ] || ! git cat-file -e "$BASE^{commit}" 
 fi
 
 PATTERN='^(CMakeLists\.txt|cmake/|Makefile|docker/|scripts/|resources/dev\.gesslar\.mdv\.|dev\.gesslar\.mdv\.yml$|\.github/workflows/(Packages|Release)\.yml$)'
-CHANGED="$(git diff --name-only "$BASE" HEAD)"
+CHANGED="$(git diff --no-renames --name-only "$BASE" HEAD)"
 if printf '%s\n' "$CHANGED" | grep -qE "$PATTERN"; then
   printf '%s\n' "$CHANGED" | grep -E "$PATTERN" | sed 's/^/packaging change: /' >&2
   echo "run=true"
