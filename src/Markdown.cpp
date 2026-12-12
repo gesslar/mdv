@@ -241,7 +241,9 @@ QString markTaskListItems(const QString &html) {
 }  // namespace
 
 RenderResult renderMarkdown(const QString &markdown) {
-  const QByteArray utf8 = markdown.toUtf8();
+  const FrontMatter front = parseFrontMatter(markdown);
+  const QString body = markdown.sliced(front.bodyStart);
+  const QByteArray utf8 = body.toUtf8();
 
   // GFM dialect — tables, task lists, strikethrough, autolinks — matches
   // what Qt's setMarkdown was doing.
@@ -263,8 +265,9 @@ RenderResult renderMarkdown(const QString &markdown) {
   if(rc != 0) {
     qCWarning(lcMarkdown) << "md4c parse failed (rc=" << rc
                           << "), falling back to plain-text rendering";
-    return {.html =
-                QStringLiteral("<pre>%1</pre>").arg(markdown.toHtmlEscaped())};
+    return {.html = QStringLiteral("<pre>%1</pre>").arg(body.toHtmlEscaped()),
+            .headings = {},
+            .properties = front.properties};
   }
 
   // Heading ids are injected first, on the clean md4c output, so the same
@@ -273,6 +276,7 @@ RenderResult renderMarkdown(const QString &markdown) {
   // block highlighting runs last and still finds any <pre><code> nested
   // inside a wrapped quote.
   RenderResult result;
+  result.properties = front.properties;
   const QString withIds =
       injectHeadingIds(QString::fromUtf8(html), result.headings);
   result.html = highlightCodeBlocks(

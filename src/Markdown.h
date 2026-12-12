@@ -3,6 +3,8 @@
 #include <QList>
 #include <QString>
 
+#include "FrontMatter.h"
+
 // Markdown → HTML rendering helpers built on md4c-html.
 //
 // We don't use QTextDocument::setMarkdown because Qt's importer bakes
@@ -27,11 +29,13 @@ struct Heading {
 struct RenderResult {
   QString html;             // fragment suitable for QTextDocument::setHtml
   QList<Heading> headings;  // document order
+  // The document's front matter, which `html` leaves out. Empty if none.
+  QList<Property> properties;
 };
 
 // Convert GFM-flavored markdown to HTML and extract the heading outline.
 // Headings in the returned HTML carry a unique `id` matching the
-// corresponding Heading::id.
+// corresponding Heading::id. Front matter is split off into `properties`.
 RenderResult renderMarkdown(const QString &markdown);
 
 }  // namespace mdv

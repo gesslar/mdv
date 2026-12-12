@@ -79,6 +79,17 @@ public:
   void setOutlineVisible(bool on);
   void toggleOutline() { setOutlineVisible(!m_outlineVisible); }
 
+  // Properties panel: the document's front matter, drawn at the top of the
+  // page as a bar that expands to the list. Two independent states, both per
+  // document and both starting from their preference: whether the panel is
+  // there at all, and whether it is expanded. A document without front matter
+  // never shows one.
+  bool hasProperties() const { return !m_properties.isEmpty(); }
+  bool propertiesVisible() const { return m_propertiesVisible; }
+  void setPropertiesVisible(bool on);
+  bool propertiesExpanded() const { return m_propertiesExpanded; }
+  void setPropertiesExpanded(bool on);
+
   // Basename of the loaded file, or a placeholder if none.
   QString displayName() const;
 
@@ -125,6 +136,10 @@ signals:
   // the active document's state.
   void outlineVisibilityChanged(bool visible);
 
+  // What the Show Properties toggle reflects may have changed: the panel was
+  // shown or hidden, or a (re)load found or lost the front matter.
+  void propertiesChanged();
+
   // The zoom changed (Ctrl+wheel, zoomIn/zoomOut/resetZoom, or Preferences
   // resetting it); percent is zoomPercent().
   void zoomChanged(int percent);
@@ -165,6 +180,22 @@ private:
 
   QString m_filePath;
   QList<mdv::Heading> m_headings;
+
+  bool m_propertiesVisible = true;
+  bool m_propertiesExpanded = false;
+  QList<mdv::Property> m_properties;
+  // The page without its Properties panel, kept so the panel can change
+  // without re-reading the file. Only held when there is front matter.
+  QString m_bodyHtml;
+
+  // Put a rendered document, with its Properties panel, into the browser.
+  void showRendered(const mdv::RenderResult &rendered);
+  QString propertiesHtml() const;
+  // Character length of the Properties panel in the laid-out document.
+  int propertiesLength() const;
+  int m_propertiesLength = 0;  // the same, for the page as last drawn
+  // Redraw the page after the panel changed, with the reader kept in place.
+  void refreshProperties();
 
   // Scroll-spy cache: each heading anchor id paired with its laid-out y, in
   // document order. Rebuilt lazily (positions move on reflow/zoom) — dirtied

@@ -148,6 +148,46 @@ table.blockquote td {
   padding: @{spacing.block.pad};
 }
 
+/* The Properties panel: a document's front matter, drawn above the text (see
+ * DocumentView::propertiesHtml()). The bar is the header row, and the link in
+ * it is what expands and collapses the list. */
+table.properties {
+  margin: 0 0 @{spacing.paragraph} 0;
+}
+
+table.properties th {
+  background-color: @{code.background};
+  border: none;
+  padding: 0.4em 0.6em;
+  font-weight: normal;
+}
+
+table.properties th a {
+  color: @{text.foreground};
+  text-decoration: none;
+}
+
+table.properties td {
+  border-bottom: 1px dotted @{table.border};
+  padding: 0.3em 0.6em;
+}
+
+table.properties td.key {
+  color: @{heading.foreground};
+  white-space: nowrap;
+}
+
+/* Values keep their own line breaks (multi-line text, nested YAML). */
+table.properties p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+table.properties p.raw {
+  font-family: "@{fonts.mono}";
+  font-size: 0.92em;
+}
+
 /* Code-block token colors are applied as inline styles by the
  * KSyntaxHighlighting pass (see src/Highlighter.cpp), driven from the active
  * theme's syntax.* colors — so there are no class-based rules here. */

@@ -495,6 +495,32 @@ private slots:
     }
   }
 
+  void theTabMenuShowsAndHidesTheProperties() {
+    EditorGroup *g = area()->activeGroup();
+    DocumentView *plain = area()->openFile(file(QStringLiteral("a.md")));
+    QMenu plainMenu;
+    g->populateTabContextMenu(&plainMenu, plain);
+    QVERIFY(!actionNamed(plainMenu, QStringLiteral("Show Properties"))
+                 ->isEnabled());
+
+    DocumentView *doc = area()->openFile(
+        writeFile(m_dir, QStringLiteral("front.md"), "---\na: 1\n---\ntext\n"));
+    QMenu menu;
+    g->populateTabContextMenu(&menu, doc);
+    QAction *properties = actionNamed(menu, QStringLiteral("Show Properties"));
+    QVERIFY(properties->isEnabled());
+    QVERIFY(properties->isChecked());
+    properties->trigger();
+    QVERIFY(!doc->propertiesVisible());
+
+    // A split shows the same page, so it starts with the same panel.
+    actionNamed(menu, QStringLiteral("Split Right"))->trigger();
+    DocumentView *clone = area()->currentDocument();
+    QVERIFY(clone && clone != doc);
+    QCOMPARE(clone->filePath(), doc->filePath());
+    QVERIFY(!clone->propertiesVisible());
+  }
+
   // Bulk-close entries grey out when they would close nothing.
   void bulkCloseEntriesAreEnabledOnlyWhenTheyWouldCloseSomething() {
     EditorGroup *g = area()->activeGroup();

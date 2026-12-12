@@ -185,6 +185,97 @@ private slots:
              qPrintable(r.headings.isEmpty() ? QString() : r.headings[0].text));
   }
 
+  // --- Front matter ------------------------------------------------------
+
+  void frontMatterValuesReadAsAReaderSeesThem_data() {
+    QTest::addColumn<QString>("yaml");
+    QTest::addColumn<QString>("key");
+    QTest::addColumn<QString>("value");
+    QTest::addColumn<bool>("raw");
+    const auto row = [](const char *name, const char *yaml, const char *key,
+                        const char *value, bool raw = false) {
+      QTest::newRow(name) << QString::fromUtf8(yaml) << QString::fromUtf8(key)
+                          << QString::fromUtf8(value) << raw;
+    };
+    row("plain", "title: Harbour Lights", "title", "Harbour Lights");
+    row("colon in the value", "title: Lights: a guide", "title",
+        "Lights: a guide");
+    row("url", "link: https://example.com/a#b", "link",
+        "https://example.com/a#b");
+    row("colon in the key", "og:title: Lights", "og:title", "Lights");
+    row("spaces in the key", "date created: 2026", "date created", "2026");
+    row("quoted key", "\"my key\": x", "my key", "x");
+    row("no value", "subtitle:", "subtitle", "");
+    row("comment", "draft: false  # for now", "draft", "false");
+    row("double quotes", "t: \"a \\\"b\\\" # c\"", "t", "a \"b\" # c");
+    row("single quotes", "t: 'it''s'  # yes", "t", "it's");
+    row("inline list", "tags: [a, \"b, c\", 'd']", "tags", "a, b, c, d");
+    row("inline list over lines", "tags: [\n  a,\n  b\n]", "tags", "a, b");
+    row("empty inline list", "tags: []", "tags", "");
+    row("list", "tags:\n  - a\n  - 'b'\n", "tags", "a, b");
+    row("list at the margin", "tags:\n- a\n- b", "tags", "a, b");
+    row("literal text", "d: |\n  one\n  two\n", "d", "one\ntwo");
+    row("folded text", "d: >-\n  one\n  two\n", "d", "one two");
+    // Not flattened: shown as it was written.
+    row("nested map", "loc:\n    lat: 1\n    lon: 2", "loc", "lat: 1\nlon: 2",
+        true);
+    row("list of maps", "by:\n  - name: A\n  - name: B", "by",
+        "- name: A\n- name: B", true);
+    row("nested inline", "x: [a, [b]]", "x", "[a, [b]]", true);
+    row("inline map", "x: {a: 1}", "x", "{a: 1}", true);
+    row("unclosed quote", "x: \"abc", "x", "\"abc", true);
+  }
+  void frontMatterValuesReadAsAReaderSeesThem() {
+    QFETCH(QString, yaml);
+    const RenderResult r = renderMarkdown(QStringLiteral("---\n") + yaml +
+                                          QStringLiteral("\n---\n\n# Body\n"));
+    QCOMPARE(r.properties.size(), 1);
+    QTEST(r.properties[0].key, "key");
+    QTEST(r.properties[0].value, "value");
+    QTEST(r.properties[0].raw, "raw");
+    // And none of it is left in the document or its outline.
+    QCOMPARE(r.headings.size(), 1);
+    QVERIFY2(r.html.trimmed().startsWith(QLatin1String("<h1")),
+             qPrintable(r.html));
+  }
+
+  void frontMatterKeepsItsOrder() {
+    const RenderResult r = renderMarkdown(
+        QStringLiteral("---\nb: 1\n# note\n\na:\n  - x\nc: 3\n...\ntext\n"));
+    QCOMPARE(r.properties.size(), 3);
+    QCOMPARE(r.properties[0].key, QStringLiteral("b"));
+    QCOMPARE(r.properties[1].value, QStringLiteral("x"));
+    QCOMPARE(r.properties[2].key, QStringLiteral("c"));
+    QVERIFY(r.html.contains(QLatin1String("<p>text</p>")));
+  }
+
+  void windowsLineEndingsAndAByteOrderMarkAreFrontMatterToo() {
+    const RenderResult r = renderMarkdown(
+        QChar(0xFEFF) + QStringLiteral("---\r\na: 1\r\n---\r\ntext\r\n"));
+    QCOMPARE(r.properties.size(), 1);
+    QCOMPARE(r.properties[0].value, QStringLiteral("1"));
+  }
+
+  // A document that only looks a little like it must render untouched.
+  void otherDocumentsAreNotMistakenForFrontMatter_data() {
+    QTest::addColumn<QString>("markdown");
+    QTest::newRow("empty") << QString();
+    QTest::newRow("rule, then prose") << "---\n\nNote: hello\n\n---\n";
+    QTest::newRow("prose between rules") << "---\njust some words\n---\n";
+    QTest::newRow("a list between rules") << "---\n- a: 1\n---\n";
+    QTest::newRow("never closed") << "---\ntitle: x\n";
+    QTest::newRow("nothing in it") << "---\n---\n";
+    QTest::newRow("only a comment") << "---\n# Title\n---\n";
+    QTest::newRow("not on the first line") << "\n---\na: 1\n---\n";
+    QTest::newRow("a longer rule") << "----\na: 1\n----\n";
+    QTest::newRow("prose after a key") << "---\na: 1\nwords\n---\n";
+  }
+  void otherDocumentsAreNotMistakenForFrontMatter() {
+    QFETCH(QString, markdown);
+    QVERIFY(renderMarkdown(markdown).properties.isEmpty());
+    QCOMPARE(mdv::parseFrontMatter(markdown).bodyStart, 0);
+  }
+
   // --- GitHub-flavored features the README promises ----------------------
 
   void gfmTableRenders() {

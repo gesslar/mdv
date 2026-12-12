@@ -46,6 +46,9 @@ private slots:
   // Point the View ▸ Outline toggle at `doc`: reflect its outline state and
   // follow its later toggles, dropping the previous document's connection.
   void syncOutlineAction(DocumentView *doc);
+  // Same for View ▸ Show Properties, which is also disabled while the
+  // document has no front matter.
+  void syncPropertiesAction(DocumentView *doc);
   void syncZoom(DocumentView *doc);
   // Fix the zoom percentage's width to its widest three-digit value in the
   // current font, so the buttons beside it never move as the number changes.
@@ -91,6 +94,10 @@ private:
   // m_outlineConn follows that document's outlineVisibilityChanged.
   QAction *m_outlineAction = nullptr;
   QMetaObject::Connection m_outlineConn;
+
+  // View ▸ Show Properties, likewise.
+  QAction *m_propertiesAction = nullptr;
+  QMetaObject::Connection m_propertiesConn;
 
   // View ▸ Zoom In / Zoom Out / Reset Zoom, and their status-bar buttons on
   // the right (out, reset, in). The reset button shows the active document's
