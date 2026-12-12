@@ -803,6 +803,35 @@ private slots:
                                 .arg(expected)));
   }
 
+  // Zooming relays the document out; the scroll range must follow the new
+  // layout at every step, so zoom can't bring back the empty space either.
+  void zoomKeepsTheScrollRangeMatchingTheLayout() {
+    window()->resize(1500, 1000);
+    settle();
+    DocumentView *doc =
+        window()->openFile(fixture(QStringLiteral("long-code-tail.md")));
+    QVERIFY(doc);
+    settle();
+    QTextBrowser *b = browserOf(doc);
+    auto check = [&](const char *step) {
+      const qreal height =
+          b->document()->documentLayout()->documentSize().height();
+      const int expected = qMax(0, qCeil(height) - b->viewport()->height());
+      QTRY_VERIFY2(qAbs(b->verticalScrollBar()->maximum() - expected) <= 1,
+                   qPrintable(QStringLiteral("%1: scroll max %2, expected %3")
+                                  .arg(QLatin1String(step))
+                                  .arg(b->verticalScrollBar()->maximum())
+                                  .arg(expected)));
+    };
+    check("opened");
+    for(int i = 0; i < 4; ++i) doc->zoomIn();
+    check("zoomed in");
+    for(int i = 0; i < 8; ++i) doc->zoomOut();
+    check("zoomed out");
+    doc->resetZoom();
+    check("reset");
+  }
+
   // === Theme changes reach every open document ===========================
 
   void followingTheSystemReThemesOpenDocuments() {
