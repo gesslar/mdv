@@ -162,7 +162,7 @@ QT_QPA_PLATFORM=offscreen build/tests/tst_markdown slugs
 | `tst_markdown` | Markdown → HTML, heading ids, the outline list, front matter |
 | `tst_highlighter` | Syntax highlighting of code blocks |
 | `tst_contenttheme` | Themes: loading, colour rules, import/remove |
-| `tst_documentview` | One open document: rendering, links, properties panel, find, zoom, hot reload, copy button |
+| `tst_documentview` | One open document: rendering, links, properties panel, smooth jumping, find, zoom, hot reload, copy button |
 | `tst_editor` | Tabs, pinning, splits, dragging tabs between groups |
 | `tst_mainwindow` | Title/status bar, zoom buttons, recent files, menus, shortcuts |
 | `tst_preferences` | The Preferences dialog |
@@ -539,6 +539,7 @@ src/                        # the app
   EditorGroup.{h,cpp}       # one tabbed editor group (QTabWidget subclass)
   TabBar.{h,cpp}            # QTabBar with cross-group drag support
   DocumentView.{h,cpp}      # one tab: a QTextBrowser, its file, hot reload
+  JumpScrollBar.{h,cpp}     # the document scrollbar, which glides on jumps
   FindBar.{h,cpp}           # find-in-document bar
   OutlinePanel.{h,cpp}      # heading outline
   FrontMatter.{h,cpp}       # splits off and reads a document's front matter
@@ -578,7 +579,7 @@ Makefile.dist.windows
 ## Settings & state
 
 Preferences (theme selection, follow-system toggle, prose/mono fonts, outline
-and properties defaults) and recent files persist via `QSettings`:
+and properties defaults, smooth jumping) and recent files persist via `QSettings`:
 
 - **Linux**: `~/.config/gesslar/mdv.conf`
 - **Windows**: `HKEY_CURRENT_USER\Software\gesslar\mdv`

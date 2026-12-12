@@ -17,6 +17,7 @@
 #include <QMessageBox>
 #include <QPoint>
 #include <QPointF>
+#include <QProxyStyle>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QString>
@@ -101,6 +102,24 @@ inline void removeLeftovers() {
 #endif
 }
 
+// The platform's style with animations turned off, as in the system settings.
+// Every test runs with it, so a jump lands at once; a test about the animation
+// itself calls setAnimations(true).
+class TestStyle : public QProxyStyle {
+public:
+  static inline bool animations = false;
+  // Whether a click in a scrollbar's track goes to that spot, or by a page.
+  static inline bool trackClicksGoThere = false;
+  int styleHint(StyleHint hint, const QStyleOption *option,
+                const QWidget *widget, QStyleHintReturn *data) const override {
+    if(hint == SH_Widget_Animation_Duration) return animations ? 200 : 0;
+    if(hint == SH_ScrollBar_LeftClickAbsolutePosition)
+      return trackClicksGoThere ? 1 : 0;
+    return QProxyStyle::styleHint(hint, option, widget, data);
+  }
+};
+inline void setAnimations(bool on) { TestStyle::animations = on; }
+
 // Wipe persisted state between test cases: all settings, all imported themes,
 // and the active theme back to the default.
 inline void resetState() {
@@ -109,6 +128,8 @@ inline void resetState() {
   if(!g_previousHandler)
     g_previousHandler = qInstallMessageHandler(quietPlatformChatter);
   QSettings().clear();
+  setAnimations(false);
+  TestStyle::trackClicksGoThere = false;
   const QString themes = ContentTheme::userThemesDir();
   // Belt and braces: only ever delete inside a directory that is recognisably
   // the test sandbox.
@@ -241,6 +262,7 @@ inline void showSized(QWidget *w, int width = 900, int height = 600) {
   int main(int argc, char **argv) {                                            \
     mdvtest::prepareEnvironment(#TestClass);                                   \
     QApplication app(argc, argv);                                              \
+    QApplication::setStyle(new mdvtest::TestStyle);                            \
     TestClass tc;                                                              \
     const int result = QTest::qExec(&tc, argc, argv);                          \
     mdvtest::removeLeftovers();                                                \

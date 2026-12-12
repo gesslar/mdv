@@ -433,6 +433,8 @@ qt_add_library(mdv_core OBJECT
     src/ChromeStyle.h
     src/DocumentView.cpp
     src/DocumentView.h
+    src/JumpScrollBar.cpp
+    src/JumpScrollBar.h
     src/FindBar.cpp
     src/FindBar.h
     src/OutlinePanel.cpp

@@ -49,6 +49,7 @@
 #include "ContentTheme.h"
 #include "EditorGroup.h"
 #include "FindBar.h"
+#include "JumpScrollBar.h"
 #include "Markdown.h"
 #include "OutlinePanel.h"
 
@@ -68,6 +69,9 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   layout->setContentsMargins(0, 0, 0, 0);
 
   m_browser = new QTextBrowser(this);
+  m_vbar = new JumpScrollBar(Qt::Vertical, m_browser);
+  m_browser->setVerticalScrollBar(m_vbar);
+  applySmoothJumping();
   // Handle every link click ourselves. With openLinks left on, QTextBrowser
   // navigates the view onto the target (setSource) — which for a local file
   // wipes the rendered document. onAnchorClicked() classifies instead.
@@ -108,6 +112,13 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   // the cache when the document's layout resizes (width change, zoom, edit).
   connect(m_browser->verticalScrollBar(), &QAbstractSlider::valueChanged, this,
           &DocumentView::onScrolled);
+  // A jump is announced as it starts, for the place it is going to, so the
+  // outline goes straight there instead of running through every heading on
+  // the way. Cut short, the reader is wherever it stopped.
+  connect(m_vbar, &JumpScrollBar::jumpStarted, this,
+          &DocumentView::updateCurrentHeading);
+  connect(m_vbar, &JumpScrollBar::jumpInterrupted, this,
+          &DocumentView::updateCurrentHeading);
   connect(m_browser->document()->documentLayout(),
           &QAbstractTextDocumentLayout::documentSizeChanged, this,
           [this](const QSizeF &) {
@@ -153,7 +164,7 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   connect(m_outline, &OutlinePanel::headingActivated, this,
           [this](const QString &anchorId) {
             if(anchorId == propertiesOutlineId()) {
-              m_browser->verticalScrollBar()->setValue(0);
+              m_vbar->jumpTo(0);
             } else {
               if(!hasAnchor(anchorId)) return;
               scrollToHeading(anchorId);
@@ -362,6 +373,7 @@ void DocumentView::refresh() {
   applyDocumentFont();
   applyDocumentPalette();
   restyleCopyButton();
+  applySmoothJumping();
 
   if(m_filePath.isEmpty()) return;
 
@@ -374,6 +386,11 @@ void DocumentView::refresh() {
   // The re-render replaced the document content, invalidating match offsets;
   // rebuild against the new layout if the bar is open.
   if(m_findBar->isVisible()) runFind();
+}
+
+void DocumentView::applySmoothJumping() {
+  m_vbar->setSmooth(
+      QSettings().value(QStringLiteral("view/smoothJumping"), true).toBool());
 }
 
 void DocumentView::applyDocumentFont() {
@@ -636,7 +653,7 @@ void DocumentView::onAnchorClicked(const QUrl &url) {
   // In-document anchor (#heading). Only jump if the target exists: asked for
   // a name it can't find, QTextBrowser::scrollToAnchor scrolls to the top.
   if(url.path().isEmpty() && url.hasFragment()) {
-    if(hasAnchor(url.fragment())) m_browser->scrollToAnchor(url.fragment());
+    if(hasAnchor(url.fragment())) jumpToAnchor(url.fragment());
     return;
   }
 
@@ -673,7 +690,13 @@ void DocumentView::scrollToHeading(const QString &anchorId) {
   if(!hasAnchor(anchorId)) return;
   // Same path an in-document #anchor click takes; QTextBrowser brings the
   // named anchor to the top of the viewport.
-  m_browser->scrollToAnchor(anchorId);
+  jumpToAnchor(anchorId);
+}
+
+void DocumentView::jumpToAnchor(const QString &name) {
+  m_vbar->jumpBy([this, &name] {
+    m_browser->scrollToAnchor(name);
+  });
 }
 
 void DocumentView::rebuildHeadingPositions() const {
@@ -719,15 +742,16 @@ QString DocumentView::currentHeadingId() const {
   // The scrollbar value maps to document-y, but laid-out blocks start at the
   // document's top margin, so offset by that margin too (plus 1 so a heading
   // exactly at the line counts).
-  const QScrollBar *v = m_browser->verticalScrollBar();
+  //
+  // During a jump the reader is as good as at the far end of it.
   const qreal height = m_browser->viewport()->height();
   constexpr qreal kReadingLine = 0.25;
   // A document that overflows by less than a window has no middle: the line
   // goes straight from the top edge to the bottom edge across the scroll.
   // Otherwise it rises over the first quarter-window of scroll and falls
   // over the last three quarters, which never overlap.
-  const qreal value = v->value();
-  const qreal max = v->maximum();
+  const qreal value = m_vbar->destination();
+  const qreal max = m_vbar->maximum();
   const qreal quarter = height * kReadingLine;
   qreal line = 0;
   if(max > 0 && max < height) {
@@ -737,7 +761,7 @@ QString DocumentView::currentHeadingId() const {
            qMax<qreal>(0, value - (max - (height - quarter)));
   }
   const qreal probe =
-      v->value() + m_browser->document()->documentMargin() + 1.0 + line;
+      value + m_browser->document()->documentMargin() + 1.0 + line;
   QString current;
   for(const auto &[id, y] : m_headingY) {
     if(y > probe) break;
@@ -747,6 +771,10 @@ QString DocumentView::currentHeadingId() const {
 }
 
 void DocumentView::onScrolled() {
+  if(!m_vbar->isJumping()) updateCurrentHeading();
+}
+
+void DocumentView::updateCurrentHeading() {
   const QString id = currentHeadingId();
   if(id == m_lastHeadingId) return;
   m_lastHeadingId = id;
@@ -1319,10 +1347,11 @@ void DocumentView::revealMatch(int i) {
   // cursorRect is viewport-relative to the current scroll offset.
   const QRect r = m_browser->cursorRect(cur);
   const int viewH = m_browser->viewport()->height();
-  if(r.top() < 0 || r.bottom() > viewH) {
-    QScrollBar *vbar = m_browser->verticalScrollBar();
-    vbar->setValue(vbar->value() + r.top() - (viewH / 3));
-  }
+  // Judge it from where the page will be if it is still on its way somewhere.
+  const int top = m_vbar->value() + r.top();
+  const int bottom = m_vbar->value() + r.bottom();
+  const int shown = m_vbar->destination();
+  if(top < shown || bottom > shown + viewH) m_vbar->jumpTo(top - (viewH / 3));
 }
 
 void DocumentView::clearFind() {

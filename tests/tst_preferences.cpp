@@ -45,6 +45,7 @@ struct Controls {
   QCheckBox *outlineDefault = nullptr;
   QCheckBox *propertiesDefault = nullptr;
   QCheckBox *propertiesExpanded = nullptr;
+  QCheckBox *smoothJumping = nullptr;
   QComboBox *theme = nullptr;
   QComboBox *light = nullptr;
   QComboBox *dark = nullptr;
@@ -61,6 +62,7 @@ struct Controls {
       if(c->text().contains(QLatin1String("outline"))) outlineDefault = c;
       if(c->text().contains(QLatin1String("properties"))) propertiesDefault = c;
       if(c->text() == QLatin1String("Expanded")) propertiesExpanded = c;
+      if(c->text() == QLatin1String("Smooth jumping")) smoothJumping = c;
     }
     QList<QComboBox *> plain;
     for(QComboBox *c : d->findChildren<QComboBox *>()) {
@@ -85,8 +87,8 @@ struct Controls {
 
   bool complete() const {
     return followSystem && outlineDefault && propertiesDefault &&
-           propertiesExpanded && theme && light && dark && prose && mono &&
-           size && ok && apply && cancel;
+           propertiesExpanded && smoothJumping && theme && light && dark &&
+           prose && mono && size && ok && apply && cancel;
   }
 };
 
@@ -291,6 +293,17 @@ private slots:
     QVERIFY(!again.propertiesDefault->isChecked());
     QVERIFY(again.propertiesExpanded->isChecked());
     QVERIFY(!again.propertiesExpanded->isEnabled());
+  }
+
+  void smoothJumpingIsOnUntilSwitchedOff() {
+    const Controls c(dialog());
+    QVERIFY(c.smoothJumping->isChecked());
+    c.smoothJumping->setChecked(false);
+    c.ok->click();
+    QCOMPARE(QSettings().value(QStringLiteral("view/smoothJumping")).toBool(),
+             false);
+    reopen();
+    QVERIFY(!Controls(dialog()).smoothJumping->isChecked());
   }
 
   void applySavesAndStaysOpen() {
