@@ -1,6 +1,12 @@
-# Packages — build the Linux packages a release ships and start them, on every
-# pull request and push to main that touches packaging, so a package that
-# won't build or won't start shows up here instead of in Release.
+# Packages — build the Linux packages a release ships and start them, so a
+# package that won't build or won't start shows up on the pull request instead
+# of in Release.
+#
+# It runs on every pull request and push to main, so its jobs can be required
+# checks. scripts/packaging-changed.sh decides whether anything packaging-related
+# changed (CMake, Makefiles, docker/, scripts/, the manifest, the metainfo,
+# Packages.yml, Release.yml); when nothing did, each job skips its build and
+# test steps and passes in seconds. A manual run always does the full build.
 #
 #   appimage — docker/dist.sh appimage, then scripts/appimage-smoke.sh on
 #              Ubuntu 22.04 (AppRun uses the bundled glibc; AppImageHub tests
@@ -14,28 +20,8 @@ name: Packages
 
 on:
   pull_request:
-    paths:
-      - 'CMakeLists.txt'
-      - 'cmake/**'
-      - 'Makefile*'
-      - 'docker/**'
-      - 'scripts/**'
-      - 'resources/dev.gesslar.mdv.*'
-      - 'dev.gesslar.mdv.yml'
-      - '.github/workflows/Packages.yml'
-      - '.github/workflows/Release.yml'
   push:
     branches: [main]
-    paths:
-      - 'CMakeLists.txt'
-      - 'cmake/**'
-      - 'Makefile*'
-      - 'docker/**'
-      - 'scripts/**'
-      - 'resources/dev.gesslar.mdv.*'
-      - 'dev.gesslar.mdv.yml'
-      - '.github/workflows/Packages.yml'
-      - '.github/workflows/Release.yml'
   workflow_dispatch:
 
 permissions:
@@ -54,10 +40,16 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Check for packaging changes
+        id: changes
+        run: scripts/packaging-changed.sh "${{ github.event.pull_request.base.sha || github.event.before }}" >> "$GITHUB_OUTPUT"
+
       - name: Build the AppImage
+        if: steps.changes.outputs.run == 'true'
         run: ./docker/dist.sh appimage
 
       - name: Smoke-test the AppImage
+        if: steps.changes.outputs.run == 'true'
         run: |
           base=$(sed -nE 's/^BASE_RELEASE="\$\{BASE_RELEASE:-([0-9]+)\}".*/\1/p' docker/dist.sh)
           for image in ubuntu:22.04 "fedora:$base"; do
@@ -74,29 +66,38 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Check for packaging changes
+        id: changes
+        run: scripts/packaging-changed.sh "${{ github.event.pull_request.base.sha || github.event.before }}" >> "$GITHUB_OUTPUT"
+
       # The KDE runtime and SDK (~1.5 GB), keyed on the manifest's runtime
       # version so a runtime bump starts a fresh cache.
       - name: Read the runtime version
+        if: steps.changes.outputs.run == 'true'
         id: runtime
         run: |
           v=$(sed -nE "s/^runtime-version: *'?([0-9.]+)'?/\1/p" dev.gesslar.mdv.yml)
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
       - name: Cache the Flatpak KDE runtime
+        if: steps.changes.outputs.run == 'true'
         uses: actions/cache@v5
         with:
           path: ~/.cache/mdv-flatpak
           key: mdv-flatpak-kde-${{ steps.runtime.outputs.version }}-packages-${{ runner.os }}
 
       - name: Build the Flatpak
+        if: steps.changes.outputs.run == 'true'
         run: ./docker/dist.sh flatpak
 
       - name: Install Flatpak and Xvfb
+        if: steps.changes.outputs.run == 'true'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq flatpak xvfb x11-utils >/dev/null
 
       - name: Smoke-test the Flatpak
+        if: steps.changes.outputs.run == 'true'
         env:
           FLATPAK_USER_DIR: ${{ github.workspace }}/../mdv-flatpak-smoke
         run: |
@@ -109,6 +110,7 @@ jobs:
       # and screenshot URLs filled in). --no-deps: only the metainfo is
       # needed, not the runtime.
       - name: Run Flathub's linter
+        if: steps.changes.outputs.run == 'true'
         run: |
           meta=$(mktemp -d)
           FLATPAK_USER_DIR="$meta/inst" flatpak --user remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
