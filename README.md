@@ -22,8 +22,8 @@ opens like any other app.
 
 ### Linux
 
-- **AppImage** (recent distributions: glibc 2.43 or newer, e.g. Fedora 44+, Ubuntu
-26.04+). Download
+- **AppImage** (any x86_64 distribution: it carries its own libraries,
+glibc included). Download
 `mdv-<version>-x86_64.AppImage` from the
 [latest release](https://github.com/gesslar/mdv/releases/latest/), make it executable
 (`chmod +x`) and run it.

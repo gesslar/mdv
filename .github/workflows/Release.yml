@@ -211,6 +211,21 @@ jobs:
           GPG_PASSPHRASE: ${{ (matrix.format == 'flatpak' || matrix.format == 'appimage') && secrets.GPG_PASSPHRASE || '' }}
         run: ./docker/dist.sh ${{ matrix.format }}
 
+      # Start the AppImage on the oldest Ubuntu LTS still supported (what
+      # AppImageHub tests on; AppRun uses the bundled glibc there) and on the
+      # Fedora release it was built on (same glibc, so AppRun uses the
+      # host's), so a missing library or loader in either mode fails here
+      # instead of reaching a release.
+      - name: Smoke-test the AppImage
+        if: matrix.format == 'appimage'
+        run: |
+          base=$(sed -nE 's/^BASE_RELEASE="\$\{BASE_RELEASE:-([0-9]+)\}".*/\1/p' docker/dist.sh)
+          for image in ubuntu:22.04 "fedora:$base"; do
+            echo "== $image"
+            docker run --rm -v "$PWD:/w" -w /w "$image" \
+              bash scripts/appimage-smoke.sh dist/mdv-*-x86_64.AppImage
+          done
+
       # One artifact per matrix entry. dist/ on a fresh runner only contains
       # the file(s) THIS entry built, so the broad glob is fine: it picks up
       # mdv_*.deb on the deb entry, mdv-*.rpm on rpm, etc. The release job's

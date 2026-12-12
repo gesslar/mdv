@@ -273,19 +273,37 @@ The reason: patchelf — which linuxdeploy uses to stamp each bundled library wi
 an `$ORIGIN` RUNPATH — corrupts libraries carrying RELR relocations
 (`.relr.dyn`, which Fedora's toolchain emits by default), so a random lib
 segfaults in `_dl_init` before `main()`. Instead we copy the dependency closure
-**byte-pristine** and resolve it at runtime with a wrapper `AppRun` that sets
-`LD_LIBRARY_PATH` — no ELF is ever rewritten.
+**byte-pristine** and resolve it at runtime with a wrapper `AppRun` — no ELF is
+ever rewritten.
+
+The AppImage is self-contained: it bundles the whole library closure, glibc and
+its loader included, so it runs on distributions older than the Fedora build
+container; AppImageHub tests on the oldest supported Ubuntu LTS. Because the
+bundled glibc can't load the host's libraries, nothing is excluded.
+
+`AppRun` picks the C library at start, and runs mdv through a loader with
+`--library-path` (`ld-linux-x86-64.so.2 --library-path … usr/bin/mdv`):
+
+- **Host glibc at least as new as the bundled one:** the host's loader, glibc
+  and fontconfig. Fontconfig reads the host's `/etc/fonts`, and an older bundled
+  copy prints warnings about config it doesn't understand. A host without
+  fontconfig gets the bundled one.
+- **Older host, or no glibc:** the bundled loader, glibc and fontconfig, from
+  `usr/lib/glibc` and `usr/lib/fontconfig`.
+
+`MDV_APPIMAGE_LIBC=host` or `=bundled` forces one mode. The release workflow
+starts the AppImage in both modes (`scripts/appimage-smoke.sh`, on Ubuntu 22.04
+and on the base Fedora release).
 
 ```bash
 make appimage   # → dist/mdv-<version>-<arch>.AppImage
 ```
 
-**Tooling** (packaging dep, not a build dep): `appimagetool` on `PATH`. Bundled
-libraries exclude the host-provided set per `scripts/excludelist` (the upstream
-AppImage list, kept byte-identical and diffable) plus `scripts/excludelist.mdv`
-(our additions — the systemd/dbus/crypto/network libs Qt drags in that a local
-viewer never needs). `scripts/appdir-lint.sh` (also straight from the AppImage
-project) validates the AppDir against AppImageHub's rules.
+**Tooling** (packaging dep, not a build dep): `appimagetool` on `PATH`.
+`scripts/appdir-lint.sh` (straight from the AppImage project, with its
+`scripts/excludelist`) validates the AppDir against AppImageHub's rules. Its
+"Blacklisted file" warnings are expected: that list assumes the host's glibc,
+and this AppImage brings its own.
 
 ### All formats in a container (`make linux`)
 
@@ -332,9 +350,8 @@ flatpak-builder inside a container needs sandbox escape hatches (`--privileged`,
 the script handles all of it and caches the `org.kde.Platform` runtime under
 `~/.cache/mdv-flatpak`, so the ~1.5 GB pull happens only on the first run.
 
-> A Fedora base has the same recent glibc + RELR libs as the host, so the
-> AppImage's glibc floor is unchanged — the win is reproducibility/CI, not
-> old-distro portability. The AppImage stays patchelf-free in the container too.
+> The AppImage bundles its own glibc, so the Fedora base sets no floor for it.
+> It stays patchelf-free in the container too.
 
 ## Packaging (macOS)
 
@@ -536,7 +553,7 @@ resources/
   *.desktop, *.metainfo.xml.in  # Linux desktop entry and AppStream metadata
   mdv.rc                        # Windows exe icon and version resource
 cmake/                 # packaging (CPack, NSIS template, MSIX), uninstall
-scripts/               # AppImage build + lint, MSIX manifest and logos,
+scripts/               # AppImage build, lint + smoke test, MSIX manifest and logos,
                        # Windows stage check, macOS .dmg and its check
 docker/                # build images and dist.sh for the Linux packages
 dev.gesslar.mdv.yml    # Flatpak manifest
