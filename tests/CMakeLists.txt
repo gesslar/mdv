@@ -17,6 +17,9 @@ function(mdv_add_test name)
         MACOSX_BUNDLE OFF
     )
     target_link_libraries(${name} PRIVATE mdv_core Qt6::Test)
+    # Shape-specific documents in tests/fixtures/, opened in place.
+    target_compile_definitions(${name} PRIVATE
+        MDV_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
     add_test(NAME ${name} COMMAND ${name})
     # Headless: no display needed, and no windows flash up during a run.
     set_tests_properties(${name} PROPERTIES
