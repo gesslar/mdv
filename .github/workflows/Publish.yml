@@ -54,6 +54,7 @@ jobs:
     with:
       tag: ${{ inputs.tag }}
       site_url: https://fp.gesslar.dev
+      title: "Gesslar Extended Universe (GEU)"
       dry_run: ${{ inputs.dry_run }}
     secrets:
       GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
@@ -68,7 +69,7 @@ jobs:
     uses: gesslar/Maint/.github/workflows/PublishDeb.yaml@main
     with:
       tag: ${{ inputs.tag }}
-      origin: "Yes, Daddy!"
+      origin: "Gesslar Extended Universe (GEU)"
       description: "Gesslar's APT Repository (bitches)"
       dry_run: ${{ inputs.dry_run }}
     secrets:
