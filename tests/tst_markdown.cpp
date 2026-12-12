@@ -263,6 +263,9 @@ private slots:
     QTest::newRow("rule, then prose") << "---\n\nNote: hello\n\n---\n";
     QTest::newRow("prose between rules") << "---\njust some words\n---\n";
     QTest::newRow("a list between rules") << "---\n- a: 1\n---\n";
+    QTest::newRow("a list after a sentence")
+        << "---\nNote: hello\n- first point\n---\n";
+    QTest::newRow("a stray bracket") << "---\na: 1\n]\n---\n";
     QTest::newRow("never closed") << "---\ntitle: x\n";
     QTest::newRow("nothing in it") << "---\n---\n";
     QTest::newRow("only a comment") << "---\n# Title\n---\n";

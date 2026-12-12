@@ -1098,11 +1098,41 @@ private slots:
              QStringLiteral("text"));
   }
 
-  // The outline is the document's headings, and only those.
-  void frontMatterIsNotInTheOutline() {
+  // The metadata itself must not be taken for a heading.
+  void frontMatterIsNotAHeading() {
     DocumentView *view = open(withFrontMatter("# Title\n\n## Part\n"));
     QCOMPARE(view->headings().size(), 2);
     QCOMPARE(view->headings()[0].text, QStringLiteral("Title"));
+  }
+
+  // The panel scrolls away with the page, so the outline has a row to get back
+  // to it: first, highlighted while it's where the reader is, and only there
+  // while the panel is.
+  void theOutlineLeadsBackToTheProperties() {
+    DocumentView *view =
+        open(withFrontMatter("## Opening\n\n" + longDocument()));
+    view->setOutlineVisible(true);
+    QTest::qWait(60);
+    QTreeWidget *tree = outlineTreeOf(view);
+    QTreeWidgetItem *row = tree->topLevelItem(0);
+    QCOMPARE(row->text(0), QStringLiteral("Properties"));
+    QCOMPARE(row->childCount(), 0);
+    QCOMPARE(tree->topLevelItem(1)->text(0), QStringLiteral("Opening"));
+    QCOMPARE(tree->currentItem(), row);
+
+    view->scrollToHeading(QStringLiteral("section-6"));
+    QTest::qWait(60);
+    QVERIFY(tree->currentItem() != row);
+    tree->scrollToItem(row);
+    QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      tree->visualItemRect(row).center());
+    QCOMPARE(vbarOf(view)->value(), 0);
+    QCOMPARE(tree->currentItem(), row);
+
+    view->setPropertiesVisible(false);
+    QCOMPARE(tree->topLevelItem(0)->text(0), QStringLiteral("Opening"));
+    view->setPropertiesVisible(true);
+    QCOMPARE(tree->topLevelItem(0)->text(0), QStringLiteral("Properties"));
   }
 
   // The panel is above the text, so changing it must not move a reader who is
@@ -1153,6 +1183,23 @@ private slots:
     QCOMPARE(browserOf(view)->extraSelections().size(), 1);
     QCOMPARE(browserOf(view)->extraSelections()[0].cursor.selectedText(),
              QStringLiteral("Harbour"));
+  }
+
+  // ...but doesn't drag the reader back to a match they scrolled away from.
+  void anOpenSearchDoesNotMoveTheReaderWhenThePropertiesChange() {
+    DocumentView *view = open(withFrontMatter(longDocument()));
+    view->showFindBar();
+    findInputOf(view)->setText(QStringLiteral("Paragraph 2.1"));
+    view->scrollToHeading(QStringLiteral("section-8"));
+    QTest::qWait(50);
+    const QString top = topBlockText(view);
+    view->setPropertiesVisible(false);
+    QTest::qWait(50);
+    QCOMPARE(topBlockText(view), top);
+    view->setPropertiesVisible(true);
+    view->setPropertiesExpanded(true);
+    QTest::qWait(50);
+    QCOMPARE(topBlockText(view), top);
   }
 
   // Front matter can come and go as the file is edited.

@@ -54,6 +54,10 @@
 
 namespace {
 
+// The Properties panel's row in the outline. Heading ids are slugs, which never
+// contain a colon, so this can't clash with one.
+QString propertiesOutlineId() { return QStringLiteral("mdv:properties"); }
+
 // The link behind the Properties bar: clicking it expands or collapses.
 QUrl propertiesToggleUrl() { return {QStringLiteral("mdv:toggle-properties")}; }
 
@@ -148,8 +152,12 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   // against the row from before the click.
   connect(m_outline, &OutlinePanel::headingActivated, this,
           [this](const QString &anchorId) {
-            if(!hasAnchor(anchorId)) return;
-            scrollToHeading(anchorId);
+            if(anchorId == propertiesOutlineId()) {
+              m_browser->verticalScrollBar()->setValue(0);
+            } else {
+              if(!hasAnchor(anchorId)) return;
+              scrollToHeading(anchorId);
+            }
             m_lastHeadingId = anchorId;
             m_outline->setCurrentHeading(anchorId);
           });
@@ -159,17 +167,8 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   connect(m_outline, &OutlinePanel::moveToOtherSideRequested, this, [this] {
     toggleOutlineSide();
   });
-  connect(this, &DocumentView::headingsChanged, this, [this] {
-    m_outline->setHeadings(m_headings);
-    // Rebuilding the tree drops its highlight, and the scroll-spy has usually
-    // already announced the current heading for this content (during the
-    // setHtml that preceded this) — to a tree that didn't have the row yet.
-    // It won't announce the same id twice, so put the highlight back here;
-    // otherwise the outline stays unmarked until the reader scrolls into a
-    // different section.
-    m_lastHeadingId = currentHeadingId();
-    m_outline->setCurrentHeading(m_lastHeadingId);
-  });
+  connect(this, &DocumentView::headingsChanged, this,
+          &DocumentView::updateOutline);
   connect(this, &DocumentView::currentHeadingChanged, m_outline,
           &OutlinePanel::setCurrentHeading);
 
@@ -209,7 +208,9 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   // content-theme restyle hook here.
   m_findBar = new FindBar(m_browser);
   m_browser->installEventFilter(this);
-  connect(m_findBar, &FindBar::queryChanged, this, &DocumentView::runFind);
+  connect(m_findBar, &FindBar::queryChanged, this, [this] {
+    runFind();
+  });
   connect(m_findBar, &FindBar::findNext, this, [this] {
     stepMatch(+1);
   });
@@ -677,6 +678,9 @@ void DocumentView::scrollToHeading(const QString &anchorId) {
 
 void DocumentView::rebuildHeadingPositions() const {
   m_headingY.clear();
+  // The Properties panel opens the page, so it is what the reader is in until
+  // the first heading.
+  if(propertiesShown()) m_headingY.append({propertiesOutlineId(), 0});
   QTextDocument *doc = m_browser->document();
   QAbstractTextDocumentLayout *lay = doc->documentLayout();
 
@@ -804,8 +808,26 @@ void DocumentView::showRendered(const mdv::RenderResult &rendered) {
   m_propertiesLength = propertiesLength();
 }
 
+void DocumentView::updateOutline() {
+  QList<mdv::Heading> rows = m_headings;
+  // The panel scrolls away with the page, so it gets a row to come back by.
+  // Its level is deeper than any heading's, so that none nests under it.
+  if(propertiesShown())
+    rows.prepend(
+        {.level = 7, .text = tr("Properties"), .id = propertiesOutlineId()});
+  m_outline->setHeadings(rows);
+  // Rebuilding the tree drops its highlight, and the scroll-spy has usually
+  // already announced the current heading for this content (during the
+  // setHtml that preceded this) — to a tree that didn't have the row yet.
+  // It won't announce the same id twice, so put the highlight back here;
+  // otherwise the outline stays unmarked until the reader scrolls into a
+  // different section.
+  m_lastHeadingId = currentHeadingId();
+  m_outline->setCurrentHeading(m_lastHeadingId);
+}
+
 QString DocumentView::propertiesHtml() const {
-  if(m_properties.isEmpty() || !m_propertiesVisible) return {};
+  if(!propertiesShown()) return {};
 
   // Part of the page rather than a widget above it, so it scrolls away with
   // the text and follows the theme, the fonts and the zoom. Styled by
@@ -839,7 +861,7 @@ QString DocumentView::propertiesHtml() const {
 }
 
 int DocumentView::propertiesLength() const {
-  if(m_properties.isEmpty() || !m_propertiesVisible) return 0;
+  if(!propertiesShown()) return 0;
   const QList<QTextFrame *> frames =
       m_browser->document()->rootFrame()->childFrames();
   return frames.isEmpty() ? 0 : frames.first()->lastPosition() + 1;
@@ -879,14 +901,16 @@ void DocumentView::refreshProperties() {
   vbar->setValue(target);
   onScrolled();
 
-  // Match offsets moved too; rebuild if searching.
-  if(m_findBar->isVisible()) runFind();
+  // Match offsets moved too; rebuild if searching, without scrolling to a
+  // match the reader may have moved on from.
+  if(m_findBar->isVisible()) runFind(/*reveal=*/false);
 }
 
 void DocumentView::setPropertiesVisible(bool on) {
   if(m_propertiesVisible == on) return;
   m_propertiesVisible = on;
   refreshProperties();
+  if(hasProperties()) updateOutline();  // its row comes and goes with it
   emit propertiesChanged();
 }
 
@@ -1168,7 +1192,7 @@ void DocumentView::showFindBar() {
   runFind();
 }
 
-void DocumentView::runFind() {
+void DocumentView::runFind(bool reveal) {
   const QString text = m_findBar->query();
   m_matches.clear();
   m_currentMatch = -1;
@@ -1244,7 +1268,7 @@ void DocumentView::runFind() {
   applyFindHighlights();
   m_findBar->setMatchInfo(m_currentMatch + 1,
                           static_cast<int>(m_matches.size()));
-  revealMatch(m_currentMatch);
+  if(reveal) revealMatch(m_currentMatch);
 }
 
 void DocumentView::stepMatch(int delta) {

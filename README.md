@@ -28,7 +28,7 @@ The packages and repositories are signed with the key published at
   with offline-only viewing
 - **Front matter** — the `---` block of metadata some documents open with shows
   as a Properties panel above the text: a single line you can expand, or hide
-  from the View menu
+  from the View menu, with its own row in the outline
 - **Content themes** — swappable color/spacing themes for the rendered
   document; six bundled as three dark/light pairs, plus follow-the-system
   light/dark switching, and you can author your own

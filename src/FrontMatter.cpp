@@ -241,10 +241,14 @@ FrontMatter parseFrontMatter(const QString &text) {
       if(!result.properties.isEmpty()) result.bodyStart = pos;
       return result;
     }
+    // Below a key, an indented line carries on its value. At the margin only a
+    // list can, under a key with no value of its own, and the closing bracket
+    // of an inline collection.
+    const QString own = withoutComment(inlineValue);
     const bool continues = isBlank(*line) || line->at(0).isSpace() ||
-                           isListItem(*line) ||
-                           line->startsWith(QLatin1Char(']')) ||
-                           line->startsWith(QLatin1Char('}'));
+                           (isListItem(*line) && own.isEmpty()) ||
+                           (line->startsWith(u']') && own.startsWith(u'[')) ||
+                           (line->startsWith(u'}') && own.startsWith(u'{'));
     if(continues) {
       if(key.isEmpty() && !isBlank(*line)) return {};
       below << *line;

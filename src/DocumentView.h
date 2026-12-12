@@ -129,7 +129,8 @@ signals:
   void headingsChanged();
 
   // The section the reader is in changed as the document scrolled. Carries
-  // the anchor id of the current heading (empty above the first heading).
+  // the anchor id of the current heading (empty above the first heading, or
+  // the outline id of the Properties panel if the page opens with one).
   void currentHeadingChanged(const QString &anchorId);
 
   // This document's outline was shown/hidden. Lets the View-menu toggle track
@@ -191,6 +192,12 @@ private:
   // Put a rendered document, with its Properties panel, into the browser.
   void showRendered(const mdv::RenderResult &rendered);
   QString propertiesHtml() const;
+  bool propertiesShown() const {
+    return hasProperties() && m_propertiesVisible;
+  }
+  // Fill the outline: the headings, under a row for the Properties panel when
+  // it is shown.
+  void updateOutline();
   // Character length of the Properties panel in the laid-out document.
   int propertiesLength() const;
   int m_propertiesLength = 0;  // the same, for the page as last drawn
@@ -283,8 +290,9 @@ private:
   // Re-scan the document for the find bar's current query/flags, rebuild the
   // match list and highlights, pick the current match (nearest to the prior
   // one, else the first), and report the count back to the bar. Empty query or
-  // invalid regex clears everything.
-  void runFind();
+  // invalid regex clears everything. `reveal` scrolls to the current match;
+  // without it only the highlights and the count change.
+  void runFind(bool reveal = true);
 
   // Move the current match by delta (+1 next, -1 previous), wrapping around,
   // and reveal it. No-op with no matches.
