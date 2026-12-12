@@ -78,7 +78,7 @@ by prefix:
 `fonts.prose.size` maps to `fonts/prose.size` (group `fonts`, key `prose.size`)
 — matching where `PreferencesDialog` writes it. A `.size` value stored as a bare
 integer gets `px` appended. Fallbacks: `sans-serif` / `monospace`
-(`Consolas` on Windows) / `14px`.
+(`Consolas` on Windows, `Menlo` on macOS) / `14px`.
 
 Note the template sizes monospace as `font-size: 0.92em` (relative), so
 `Ctrl`+wheel zoom scales code alongside prose.
