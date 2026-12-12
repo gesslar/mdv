@@ -106,8 +106,8 @@ jobs:
         env:
           REPLACE_DRAFT: ${{ inputs.replace_draft }}
         run: |
-          set -o pipefail
-          msstore submission status "$MS_STORE_ID" | tee status.txt
+          # The CLI prints its messages on stderr.
+          msstore submission status "$MS_STORE_ID" 2>&1 | tee status.txt
           status=$(sed -E 's/\x1b\[[0-9;]*m//g' status.txt \
             | sed -nE 's/.*Submission Status = ([A-Za-z]+).*/\1/p' | head -1)
           echo "Status: ${status:-unknown}"
