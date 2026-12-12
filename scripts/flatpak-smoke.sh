@@ -33,6 +33,7 @@ TESTHOME="$(mktemp -d)"
 LOG="$(mktemp)"
 XVFB=
 cleanup() {
+  set +e # every step runs, even when an earlier one fails
   [ -n "$XVFB" ] && kill "$XVFB" 2>/dev/null
   flatpak --user uninstall -y --noninteractive "$APP" >/dev/null 2>&1
   rm -rf "$TESTHOME" "$LOG"
