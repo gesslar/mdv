@@ -634,6 +634,70 @@ private slots:
     QVERIFY(!outline->isChecked());
   }
 
+  // === View ▸ Zoom, and the zoom buttons in the status bar ================
+
+  void zoomActsOnTheCurrentDocumentAndShowsItsPercentage() {
+    QAction *zoomIn =
+        menuAction(QStringLiteral("View"), QStringLiteral("Zoom In"));
+    QAction *zoomOut =
+        menuAction(QStringLiteral("View"), QStringLiteral("Zoom Out"));
+    QAction *reset =
+        menuAction(QStringLiteral("View"), QStringLiteral("Reset Zoom"));
+    QVERIFY(zoomIn && zoomOut && reset);
+    auto *inButton =
+        window()->findChild<QAbstractButton *>(QStringLiteral("zoomIn"));
+    auto *outButton =
+        window()->findChild<QAbstractButton *>(QStringLiteral("zoomOut"));
+    auto *resetButton =
+        window()->findChild<QAbstractButton *>(QStringLiteral("zoomReset"));
+    QVERIFY(inButton && outButton && resetButton);
+
+    // Nothing open: everything disabled, showing 100%.
+    QVERIFY(!zoomIn->isEnabled());
+    QVERIFY(!inButton->isEnabled());
+    QCOMPARE(resetButton->text(), QStringLiteral("100%"));
+
+    // The buttons sit in the status bar's permanent (right-hand) area, in
+    // the order out, reset, in.
+    QVERIFY(outButton->x() < resetButton->x());
+    QVERIFY(resetButton->x() < inButton->x());
+
+    DocumentView *a = window()->openFile(file(QStringLiteral("a.md")));
+    QVERIFY(inButton->isEnabled() && resetButton->isEnabled());
+    QCOMPARE(a->zoomPercent(), 100);
+
+    inButton->click();
+    inButton->click();
+    const int zoomed = a->zoomPercent();
+    QVERIFY(zoomed > 100);
+    QCOMPARE(resetButton->text(), QStringLiteral("%1%").arg(zoomed));
+
+    // Another document keeps its own zoom, and the label follows the tab.
+    DocumentView *b = window()->openFile(file(QStringLiteral("b.md")));
+    QCOMPARE(b->zoomPercent(), 100);
+    QCOMPARE(resetButton->text(), QStringLiteral("100%"));
+    zoomOut->trigger();
+    QVERIFY(b->zoomPercent() < 100);
+    group()->setCurrentIndex(0);
+    QCOMPARE(resetButton->text(), QStringLiteral("%1%").arg(zoomed));
+
+    // Reset returns the current document to the Preferences size only.
+    resetButton->click();
+    QCOMPARE(a->zoomPercent(), 100);
+    QCOMPARE(resetButton->text(), QStringLiteral("100%"));
+    QVERIFY(b->zoomPercent() < 100);
+
+    // The keyboard shortcuts reach the same actions.
+    QCOMPARE(reset->shortcut(), QKeySequence(QStringLiteral("Ctrl+0")));
+    QVERIFY(zoomIn->shortcuts().contains(QKeySequence(QKeySequence::ZoomIn)));
+    QVERIFY(window()->actions().contains(zoomIn));
+
+    group()->closeAll();
+    settle();
+    QVERIFY(!zoomIn->isEnabled());
+    QCOMPARE(resetButton->text(), QStringLiteral("100%"));
+  }
+
   // === Theme changes reach every open document ===========================
 
   void followingTheSystemReThemesOpenDocuments() {

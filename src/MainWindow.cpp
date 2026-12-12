@@ -26,6 +26,7 @@
 
 #include "AboutDialog.h"
 #include "ChromeStyle.h"
+#include "CodiconFont.h"
 #include "ContentTheme.h"
 #include "DocumentView.h"
 #include "EditorArea.h"
@@ -340,6 +341,64 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     if(auto *doc = m_area->currentDocument()) doc->setOutlineVisible(on);
   });
   syncOutlineAction(m_area->currentDocument());
+
+  // Zoom acts on the active document, like Ctrl+wheel. The actions are also
+  // added to the window itself so their shortcuts work while the View menu
+  // (which lives in the custom title bar) is closed.
+  viewMenu->addSeparator();
+  m_zoomInAction = viewMenu->addAction(tr("Zoom &In"));
+  m_zoomInAction->setShortcuts(
+      {QKeySequence::ZoomIn, QKeySequence(tr("Ctrl+="))});
+  m_zoomOutAction = viewMenu->addAction(tr("Zoom &Out"));
+  m_zoomOutAction->setShortcut(QKeySequence::ZoomOut);
+  m_zoomResetAction = viewMenu->addAction(tr("&Reset Zoom"));
+  m_zoomResetAction->setShortcut(QKeySequence(tr("Ctrl+0")));
+  addAction(m_zoomInAction);
+  addAction(m_zoomOutAction);
+  addAction(m_zoomResetAction);
+  connect(m_zoomInAction, &QAction::triggered, this, [this]() {
+    if(auto *doc = m_area->currentDocument()) doc->zoomIn();
+  });
+  connect(m_zoomOutAction, &QAction::triggered, this, [this]() {
+    if(auto *doc = m_area->currentDocument()) doc->zoomOut();
+  });
+  connect(m_zoomResetAction, &QAction::triggered, this, [this]() {
+    if(auto *doc = m_area->currentDocument()) doc->resetZoom();
+  });
+
+  // Status-bar buttons on the right: zoom out, the zoom percentage (click to
+  // reset), zoom in. They trigger the actions above.
+  auto makeZoomButton = [this](const QString &objectName, QAction *action) {
+    auto *b = new QToolButton(this);
+    b->setObjectName(objectName);
+    b->setAutoRaise(true);
+    b->setFocusPolicy(Qt::NoFocus);
+    b->setCursor(Qt::PointingHandCursor);
+    b->setToolTip(QStringLiteral("%1 (%2)").arg(
+        action->text().remove(QLatin1Char('&')),
+        action->shortcut().toString(QKeySequence::NativeText)));
+    connect(b, &QToolButton::clicked, action, &QAction::trigger);
+    return b;
+  };
+  m_zoomOutButton = makeZoomButton(QStringLiteral("zoomOut"), m_zoomOutAction);
+  m_zoomResetButton =
+      makeZoomButton(QStringLiteral("zoomReset"), m_zoomResetAction);
+  m_zoomInButton = makeZoomButton(QStringLiteral("zoomIn"), m_zoomInAction);
+  if(const QString family = Codicon::family(); !family.isEmpty()) {
+    QFont glyphs(family);
+    glyphs.setPixelSize(14);
+    m_zoomOutButton->setFont(glyphs);
+    m_zoomOutButton->setText(QString(QChar(Codicon::ZoomOut)));
+    m_zoomInButton->setFont(glyphs);
+    m_zoomInButton->setText(QString(QChar(Codicon::ZoomIn)));
+  } else {
+    m_zoomOutButton->setText(QStringLiteral("\u2212"));
+    m_zoomInButton->setText(QStringLiteral("+"));
+  }
+  statusBar()->addPermanentWidget(m_zoomOutButton);
+  statusBar()->addPermanentWidget(m_zoomResetButton);
+  statusBar()->addPermanentWidget(m_zoomInButton);
+  syncZoom(m_area->currentDocument());
 }
 
 MainWindow::~MainWindow() = default;
@@ -516,6 +575,7 @@ void MainWindow::changeEvent(QEvent *e) {
 
 void MainWindow::onCurrentDocumentChanged(DocumentView *doc) {
   syncOutlineAction(doc);
+  syncZoom(doc);
 
   if(!doc) {
     setWindowTitle(tr("mdv"));
@@ -530,6 +590,23 @@ void MainWindow::onCurrentDocumentChanged(DocumentView *doc) {
   m_statusButton->setText(literalLabel(m_currentPath));
   m_statusButton->setToolTip(tr("Click to copy path"));
   m_statusButton->setEnabled(true);
+}
+
+void MainWindow::syncZoom(DocumentView *doc) {
+  // Constructed after the first currentDocumentChanged can fire; nothing to
+  // sync until the zoom controls exist.
+  if(!m_zoomResetButton) return;
+  disconnect(m_zoomConn);
+  for(QAction *a : {m_zoomInAction, m_zoomOutAction, m_zoomResetAction})
+    a->setEnabled(doc != nullptr);
+  for(QToolButton *b : {m_zoomOutButton, m_zoomResetButton, m_zoomInButton})
+    b->setEnabled(doc != nullptr);
+  auto showPercent = [this](int percent) {
+    m_zoomResetButton->setText(tr("%1%").arg(percent));
+  };
+  showPercent(doc ? doc->zoomPercent() : 100);
+  if(doc)
+    m_zoomConn = connect(doc, &DocumentView::zoomChanged, this, showPercent);
 }
 
 void MainWindow::syncOutlineAction(DocumentView *doc) {

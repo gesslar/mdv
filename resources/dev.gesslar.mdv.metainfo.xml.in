@@ -18,7 +18,8 @@
       <li>Swappable content themes for colors and spacing</li>
       <li>Tabs and split views; drag tabs between groups</li>
       <li>Drag-and-drop to open; live reload when a file changes on disk</li>
-      <li>Recent files, reopen-closed, and Ctrl+scroll zoom</li>
+      <li>Recent files and reopen-closed</li>
+      <li>Zoom with Ctrl+scroll, Ctrl+plus and minus, or the status-bar buttons</li>
     </ul>
   </description>
 

@@ -36,8 +36,16 @@ public:
   // Read fonts/prose and fonts/prose.size from QSettings and apply via
   // QTextDocument::setDefaultFont. Mono font/size live in the CSS
   // (font-family on pre/code, font-size: 0.92em relative). Called on
-  // construction and on Preferences-applied.
+  // construction and on Preferences-applied. Resets the zoom to 100%.
   void applyDocumentFont();
+
+  // Zoom: steps the document's prose size one point at a time, as Ctrl+wheel
+  // does. 100% is the size set in Preferences; resetZoom() returns to it.
+  // zoomPercent() is the current size relative to it, rounded.
+  void zoomIn() { zoomBy(1); }
+  void zoomOut() { zoomBy(-1); }
+  void resetZoom();
+  int zoomPercent() const;
 
   // Push text.background / text.foreground from the active theme into
   // the QTextBrowser's QPalette. The viewport background is the
@@ -117,6 +125,10 @@ signals:
   // the active document's state.
   void outlineVisibilityChanged(bool visible);
 
+  // The zoom changed (Ctrl+wheel, zoomIn/zoomOut/resetZoom, or Preferences
+  // resetting it); percent is zoomPercent().
+  void zoomChanged(int percent);
+
   // The pinned state changed — the owning EditorGroup repaints the tab's pin
   // sash and (next step) repositions it within the pinned cluster.
   void pinnedChanged(bool pinned);
@@ -166,6 +178,12 @@ private:
   // Banked Ctrl+wheel delta so sub-notch (<120) scroll events from trackpads
   // and hi-res mice accumulate into whole zoom steps instead of flooring to 0.
   int m_zoomAccum = 0;
+
+  // Prose point size from Preferences: the 100% zoom level.
+  int m_baseFontSize = 14;
+
+  // Step the document's prose size by `steps` points (never below 1).
+  void zoomBy(int steps);
 
   // Hot reload: m_watcher fires on external writes; m_reloadTimer debounces
   // the burst of events editors emit before we re-render in place.
