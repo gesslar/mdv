@@ -1037,6 +1037,185 @@ private slots:
     QCOMPARE(spy[1][0].toBool(), false);
   }
 
+  // === Properties panel ==================================================
+
+  static QByteArray withFrontMatter(const QByteArray &body) {
+    return "---\ntitle: Harbour <Lights>\ntags: [a, b]\n---\n" + body;
+  }
+
+  // A bar at the top of the page; clicking it lists the properties, and
+  // clicking again puts them away.
+  void clickingThePropertiesBarExpandsAndCollapsesIt() {
+    DocumentView *view = open(withFrontMatter("# Title\n\nbody\n"));
+    const auto text = [&] {
+      return browserOf(view)->toPlainText();
+    };
+    QVERIFY(view->hasProperties());
+    QVERIFY(text().contains(QLatin1String("Properties (2)")));
+    QVERIFY(!text().contains(QLatin1String("Harbour")));
+
+    QVERIFY(clickText(view, QStringLiteral("Properties (2)")));
+    QVERIFY(view->propertiesExpanded());
+    QVERIFY(text().contains(QLatin1String("Harbour <Lights>")));
+    QVERIFY(text().contains(QLatin1String("a, b")));
+
+    QVERIFY(clickText(view, QStringLiteral("Properties (2)")));
+    QVERIFY(!view->propertiesExpanded());
+    QVERIFY(!text().contains(QLatin1String("Harbour")));
+    QVERIFY(text().contains(QLatin1String("body")));
+  }
+
+  // Hidden means gone: no bar, and no raw metadata on the page either.
+  void hiddenPropertiesLeaveNoTrace() {
+    DocumentView *view = open(withFrontMatter("# Title\n\nbody\n"));
+    QSignalSpy changed(view, &DocumentView::propertiesChanged);
+    view->setPropertiesExpanded(true);
+    view->setPropertiesVisible(false);
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(browserOf(view)->toPlainText().trimmed(),
+             QStringLiteral("Title\nbody"));
+    QVERIFY(view->hasProperties());
+    view->setPropertiesVisible(true);
+    QVERIFY(view->propertiesExpanded());
+    QVERIFY(browserOf(view)->toPlainText().contains(QLatin1String("Harbour")));
+  }
+
+  void aDocumentWithoutFrontMatterHasNoPropertiesBar() {
+    DocumentView *view = open("# Title\n");
+    QVERIFY(!view->hasProperties());
+    QVERIFY(
+        !browserOf(view)->toPlainText().contains(QLatin1String("Properties")));
+  }
+
+  void thePropertiesPanelFollowsThePreferences() {
+    QSettings().setValue(QStringLiteral("properties/expandByDefault"), true);
+    DocumentView *open1 = open(withFrontMatter("text\n"));
+    QVERIFY(browserOf(open1)->toPlainText().contains(QLatin1String("Harbour")));
+    QSettings().setValue(QStringLiteral("properties/showByDefault"), false);
+    DocumentView *hidden = open(withFrontMatter("text\n"));
+    QVERIFY(!hidden->propertiesVisible());
+    QCOMPARE(browserOf(hidden)->toPlainText().trimmed(),
+             QStringLiteral("text"));
+  }
+
+  // The metadata itself must not be taken for a heading.
+  void frontMatterIsNotAHeading() {
+    DocumentView *view = open(withFrontMatter("# Title\n\n## Part\n"));
+    QCOMPARE(view->headings().size(), 2);
+    QCOMPARE(view->headings()[0].text, QStringLiteral("Title"));
+  }
+
+  // The panel scrolls away with the page, so the outline has a row to get back
+  // to it: first, highlighted while it's where the reader is, and only there
+  // while the panel is.
+  void theOutlineLeadsBackToTheProperties() {
+    DocumentView *view =
+        open(withFrontMatter("## Opening\n\n" + longDocument()));
+    view->setOutlineVisible(true);
+    QTest::qWait(60);
+    QTreeWidget *tree = outlineTreeOf(view);
+    QTreeWidgetItem *row = tree->topLevelItem(0);
+    QCOMPARE(row->text(0), QStringLiteral("Properties"));
+    QCOMPARE(row->childCount(), 0);
+    QCOMPARE(tree->topLevelItem(1)->text(0), QStringLiteral("Opening"));
+    QCOMPARE(tree->currentItem(), row);
+
+    view->scrollToHeading(QStringLiteral("section-6"));
+    QTest::qWait(60);
+    QVERIFY(tree->currentItem() != row);
+    tree->scrollToItem(row);
+    QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      tree->visualItemRect(row).center());
+    QCOMPARE(vbarOf(view)->value(), 0);
+    QCOMPARE(tree->currentItem(), row);
+
+    view->setPropertiesVisible(false);
+    QCOMPARE(tree->topLevelItem(0)->text(0), QStringLiteral("Opening"));
+    view->setPropertiesVisible(true);
+    QCOMPARE(tree->topLevelItem(0)->text(0), QStringLiteral("Properties"));
+  }
+
+  // The panel is above the text, so changing it must not move a reader who is
+  // further down the page.
+  void changingThePropertiesKeepsTheReadersPlace_data() {
+    QTest::addColumn<QByteArray>("opening");
+    QTest::newRow("text first") << QByteArray("Opening words.\n\n");
+    // Qt puts empty blocks of its own around tables at the start of a page.
+    QTest::newRow("code first") << QByteArray("```\ncode\n```\n\n");
+  }
+  void changingThePropertiesKeepsTheReadersPlace() {
+    QFETCH(QByteArray, opening);
+    DocumentView *view = open(withFrontMatter(opening + longDocument()));
+    view->scrollToHeading(QStringLiteral("section-6"));
+    QTest::qWait(50);
+    const QString top = topBlockText(view);
+    QVERIFY(!top.isEmpty());
+    view->setPropertiesExpanded(true);
+    QTest::qWait(400);
+    QCOMPARE(topBlockText(view), top);
+    view->setPropertiesVisible(false);
+    QTest::qWait(400);
+    QCOMPARE(topBlockText(view), top);
+    view->setPropertiesVisible(true);
+    QTest::qWait(400);
+    QCOMPARE(topBlockText(view), top);
+  }
+
+  void changingThePropertiesKeepsTheZoom() {
+    DocumentView *view = open(withFrontMatter("# Title\n\nbody\n"));
+    view->zoomIn();
+    const int percent = view->zoomPercent();
+    const qreal heading = headingPointSize(browserOf(view)->document(), 1);
+    view->setPropertiesExpanded(true);
+    QCOMPARE(view->zoomPercent(), percent);
+    QCOMPARE(headingPointSize(browserOf(view)->document(), 1), heading);
+  }
+
+  // An open search keeps finding the right text after the page has shifted.
+  void changingThePropertiesRefreshesAnOpenSearch() {
+    DocumentView *view = open(withFrontMatter("body\n"));
+    view->showFindBar();
+    findInputOf(view)->setText(QStringLiteral("Harbour"));
+    QCOMPARE(view->propertiesExpanded(), false);
+    const QString none = findReadoutOf(view);
+    view->setPropertiesExpanded(true);
+    QVERIFY(findReadoutOf(view) != none);
+    QCOMPARE(browserOf(view)->extraSelections().size(), 1);
+    QCOMPARE(browserOf(view)->extraSelections()[0].cursor.selectedText(),
+             QStringLiteral("Harbour"));
+  }
+
+  // ...but doesn't drag the reader back to a match they scrolled away from.
+  void anOpenSearchDoesNotMoveTheReaderWhenThePropertiesChange() {
+    DocumentView *view = open(withFrontMatter(longDocument()));
+    view->showFindBar();
+    findInputOf(view)->setText(QStringLiteral("Paragraph 2.1"));
+    view->scrollToHeading(QStringLiteral("section-8"));
+    QTest::qWait(50);
+    const QString top = topBlockText(view);
+    view->setPropertiesVisible(false);
+    QTest::qWait(50);
+    QCOMPARE(topBlockText(view), top);
+    view->setPropertiesVisible(true);
+    view->setPropertiesExpanded(true);
+    QTest::qWait(50);
+    QCOMPARE(topBlockText(view), top);
+  }
+
+  // Front matter can come and go as the file is edited.
+  void hotReloadUpdatesTheProperties() {
+    DocumentView *view = open("text\n");
+    QSignalSpy changed(view, &DocumentView::propertiesChanged);
+    writeFile(dir(), QStringLiteral("doc.md"), withFrontMatter("text\n"));
+    QTRY_VERIFY(view->hasProperties());
+    QVERIFY(changed.count() >= 1);
+    QVERIFY(browserOf(view)->toPlainText().contains(
+        QLatin1String("Properties (2)")));
+    writeFile(dir(), QStringLiteral("doc.md"), "text\n");
+    QTRY_VERIFY(!view->hasProperties());
+    QCOMPARE(browserOf(view)->toPlainText().trimmed(), QStringLiteral("text"));
+  }
+
   // === Hot reload =========================================================
 
   void anExternalEditReRendersInPlace() {

@@ -52,6 +52,17 @@
 #include "Markdown.h"
 #include "OutlinePanel.h"
 
+namespace {
+
+// The Properties panel's row in the outline. Heading ids are slugs, which never
+// contain a colon, so this can't clash with one.
+QString propertiesOutlineId() { return QStringLiteral("mdv:properties"); }
+
+// The link behind the Properties bar: clicking it expands or collapses.
+QUrl propertiesToggleUrl() { return {QStringLiteral("mdv:toggle-properties")}; }
+
+}  // namespace
+
 DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   auto *layout = new QVBoxLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);
@@ -122,6 +133,11 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   m_outlineWidth = s.value(QStringLiteral("outline/width"), 240).toInt();
   if(m_outlineWidth < 80) m_outlineWidth = 240;
 
+  m_propertiesVisible =
+      s.value(QStringLiteral("properties/showByDefault"), true).toBool();
+  m_propertiesExpanded =
+      s.value(QStringLiteral("properties/expandByDefault"), false).toBool();
+
   m_outline = new OutlinePanel(this);
   m_outline->setSide(m_outlineSide);
   m_splitter = new QSplitter(Qt::Horizontal, this);
@@ -136,8 +152,12 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   // against the row from before the click.
   connect(m_outline, &OutlinePanel::headingActivated, this,
           [this](const QString &anchorId) {
-            if(!hasAnchor(anchorId)) return;
-            scrollToHeading(anchorId);
+            if(anchorId == propertiesOutlineId()) {
+              m_browser->verticalScrollBar()->setValue(0);
+            } else {
+              if(!hasAnchor(anchorId)) return;
+              scrollToHeading(anchorId);
+            }
             m_lastHeadingId = anchorId;
             m_outline->setCurrentHeading(anchorId);
           });
@@ -147,17 +167,8 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   connect(m_outline, &OutlinePanel::moveToOtherSideRequested, this, [this] {
     toggleOutlineSide();
   });
-  connect(this, &DocumentView::headingsChanged, this, [this] {
-    m_outline->setHeadings(m_headings);
-    // Rebuilding the tree drops its highlight, and the scroll-spy has usually
-    // already announced the current heading for this content (during the
-    // setHtml that preceded this) — to a tree that didn't have the row yet.
-    // It won't announce the same id twice, so put the highlight back here;
-    // otherwise the outline stays unmarked until the reader scrolls into a
-    // different section.
-    m_lastHeadingId = currentHeadingId();
-    m_outline->setCurrentHeading(m_lastHeadingId);
-  });
+  connect(this, &DocumentView::headingsChanged, this,
+          &DocumentView::updateOutline);
   connect(this, &DocumentView::currentHeadingChanged, m_outline,
           &OutlinePanel::setCurrentHeading);
 
@@ -197,7 +208,9 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   // content-theme restyle hook here.
   m_findBar = new FindBar(m_browser);
   m_browser->installEventFilter(this);
-  connect(m_findBar, &FindBar::queryChanged, this, &DocumentView::runFind);
+  connect(m_findBar, &FindBar::queryChanged, this, [this] {
+    runFind();
+  });
   connect(m_findBar, &FindBar::findNext, this, [this] {
     stepMatch(+1);
   });
@@ -292,8 +305,7 @@ bool DocumentView::loadFile(const QString &path) {
   // would bypass CSS by baking in QTextCharFormats during import.
   const mdv::RenderResult rendered = mdv::renderMarkdown(in.readAll());
   hideCopyButton();
-  m_browser->setHtml(rendered.html);
-  applyHeadingSizes();
+  showRendered(rendered);
   m_zoomAccum = 0;  // new document; drop any banked sub-notch zoom scroll
   m_headings = rendered.headings;
   m_headingYDirty = true;
@@ -317,6 +329,7 @@ bool DocumentView::loadFile(const QString &path) {
   armWatch();
   emit fileLoaded(m_filePath);
   emit headingsChanged();
+  emit propertiesChanged();
   return true;
 }
 
@@ -595,6 +608,11 @@ bool DocumentView::eventFilter(QObject *watched, QEvent *event) {
 }
 
 void DocumentView::onAnchorClicked(const QUrl &url) {
+  if(url == propertiesToggleUrl()) {
+    setPropertiesExpanded(!m_propertiesExpanded);
+    return;
+  }
+
   const QString scheme = url.scheme();
 
 #ifdef Q_OS_WIN
@@ -660,6 +678,9 @@ void DocumentView::scrollToHeading(const QString &anchorId) {
 
 void DocumentView::rebuildHeadingPositions() const {
   m_headingY.clear();
+  // The Properties panel opens the page, so it is what the reader is in until
+  // the first heading.
+  if(propertiesShown()) m_headingY.append({propertiesOutlineId(), 0});
   QTextDocument *doc = m_browser->document();
   QAbstractTextDocumentLayout *lay = doc->documentLayout();
 
@@ -779,6 +800,126 @@ void DocumentView::toggleOutlineSide() {
                        m_outlineSide == OutlineSide::Right ? 1 : 0);
 }
 
+void DocumentView::showRendered(const mdv::RenderResult &rendered) {
+  m_properties = rendered.properties;
+  m_bodyHtml = m_properties.isEmpty() ? QString() : rendered.html;
+  m_browser->setHtml(propertiesHtml() + rendered.html);
+  applyHeadingSizes();
+  m_propertiesLength = propertiesLength();
+}
+
+void DocumentView::updateOutline() {
+  QList<mdv::Heading> rows = m_headings;
+  // The panel scrolls away with the page, so it gets a row to come back by.
+  // Its level is deeper than any heading's, so that none nests under it.
+  if(propertiesShown())
+    rows.prepend(
+        {.level = 7, .text = tr("Properties"), .id = propertiesOutlineId()});
+  m_outline->setHeadings(rows);
+  // Rebuilding the tree drops its highlight, and the scroll-spy has usually
+  // already announced the current heading for this content (during the
+  // setHtml that preceded this) — to a tree that didn't have the row yet.
+  // It won't announce the same id twice, so put the highlight back here;
+  // otherwise the outline stays unmarked until the reader scrolls into a
+  // different section.
+  m_lastHeadingId = currentHeadingId();
+  m_outline->setCurrentHeading(m_lastHeadingId);
+}
+
+QString DocumentView::propertiesHtml() const {
+  if(!propertiesShown()) return {};
+
+  // Part of the page rather than a widget above it, so it scrolls away with
+  // the text and follows the theme, the fonts and the zoom. Styled by
+  // table.properties in content.qss.template.
+  QString chevron;
+  if(const QString family = Codicon::family(); !family.isEmpty()) {
+    chevron =
+        QStringLiteral("<span style=\"font-family:'%1'\">%2</span>")
+            .arg(family, QChar(m_propertiesExpanded ? Codicon::ChevronDown
+                                                    : Codicon::ChevronRight));
+  } else {
+    chevron = m_propertiesExpanded ? QStringLiteral("\u25BE")
+                                   : QStringLiteral("\u25B8");
+  }
+  QString html =
+      QStringLiteral(
+          "<table class=\"properties\" width=\"100%\"><tr>"
+          "<th colspan=\"2\"><a href=\"%1\">%2&nbsp;%3</a></th></tr>")
+          .arg(propertiesToggleUrl().toString(), chevron,
+               tr("Properties (%1)").arg(m_properties.size()).toHtmlEscaped());
+  if(m_propertiesExpanded) {
+    for(const mdv::Property &p : m_properties) {
+      html +=
+          QStringLiteral("<tr><td class=\"key\">") + p.key.toHtmlEscaped() +
+          (p.raw ? QStringLiteral("</td><td class=\"value\"><p class=\"raw\">")
+                 : QStringLiteral("</td><td class=\"value\"><p>")) +
+          p.value.toHtmlEscaped() + QStringLiteral("</p></td></tr>");
+    }
+  }
+  return html + QStringLiteral("</table>");
+}
+
+int DocumentView::propertiesLength() const {
+  if(!propertiesShown()) return 0;
+  const QList<QTextFrame *> frames =
+      m_browser->document()->rootFrame()->childFrames();
+  return frames.isEmpty() ? 0 : frames.first()->lastPosition() + 1;
+}
+
+void DocumentView::refreshProperties() {
+  if(m_properties.isEmpty()) return;
+
+  // The panel sits above the text, so a reader further down is moved along by
+  // exactly as much as their text was. One who can still see the panel is at
+  // the top: leave the scroll alone and the bar stays under the pointer.
+  QTextDocument *doc = m_browser->document();
+  QAbstractTextDocumentLayout *lay = doc->documentLayout();
+  QScrollBar *vbar = m_browser->verticalScrollBar();
+  const auto blockY = [doc, lay](int position) {
+    return lay->blockBoundingRect(doc->findBlock(position)).y();
+  };
+  const int scroll = vbar->value();
+  const int anchor = topAnchor();
+  const bool inText = scroll > 0 && anchor >= m_propertiesLength;
+  // Characters from the end of the page, which the panel doesn't change.
+  const int fromEnd = doc->characterCount() - anchor;
+  const qreal offset = inText ? scroll - blockY(anchor) : 0;
+
+  hideCopyButton();
+  m_browser->setHtml(propertiesHtml() + m_bodyHtml);
+  applyHeadingSizes();
+  m_headingYDirty = true;
+  m_propertiesLength = propertiesLength();
+
+  const int target =
+      inText ? qRound(blockY(doc->characterCount() - fromEnd) + offset)
+             : scroll;
+  // Finish the layout and give the scrollbar its real range now, so the
+  // position isn't clamped to an estimate (see resyncScrollRange).
+  emit lay->documentSizeChanged(lay->documentSize());
+  vbar->setValue(target);
+  onScrolled();
+
+  // Match offsets moved too; rebuild if searching, without scrolling to a
+  // match the reader may have moved on from.
+  if(m_findBar->isVisible()) runFind(/*reveal=*/false);
+}
+
+void DocumentView::setPropertiesVisible(bool on) {
+  if(m_propertiesVisible == on) return;
+  m_propertiesVisible = on;
+  refreshProperties();
+  if(hasProperties()) updateOutline();  // its row comes and goes with it
+  emit propertiesChanged();
+}
+
+void DocumentView::setPropertiesExpanded(bool on) {
+  if(m_propertiesExpanded == on) return;
+  m_propertiesExpanded = on;
+  if(m_propertiesVisible) refreshProperties();
+}
+
 int DocumentView::topAnchor() const {
   // cursorForPosition uses viewport coordinates; (0, 0) is the top-left
   // of the visible area, so its position is the character offset where
@@ -855,8 +996,11 @@ bool DocumentView::tryApplyAnchor() {
 
 void DocumentView::onContextMenuRequested(const QPoint &pos) {
   // Start from QTextBrowser's standard menu (Copy / Select All / link
-  // commands if pos is over a link).
-  QMenu *menu = m_browser->createStandardContextMenu(pos);
+  // commands if pos is over a link). The Properties bar is a link only
+  // internally, so there it's the menu for plain text.
+  QMenu *menu = m_browser->anchorAt(pos) == propertiesToggleUrl().toString()
+                    ? m_browser->createStandardContextMenu()
+                    : m_browser->createStandardContextMenu(pos);
 
   // Walk up to find our containing group and let it append the same
   // Pin/Watch/Split/Close items the tab context menu shows.
@@ -978,8 +1122,7 @@ void DocumentView::reloadFromDisk() {
   // search paths can't silently break image loading on reload only.
   m_browser->setSearchPaths({QFileInfo(m_filePath).absolutePath()});
   hideCopyButton();
-  m_browser->setHtml(rendered.html);
-  applyHeadingSizes();
+  showRendered(rendered);
   m_zoomAccum = 0;  // content swap; drop any banked sub-notch zoom scroll
   m_headings = rendered.headings;
   m_headingYDirty = true;
@@ -987,6 +1130,7 @@ void DocumentView::reloadFromDisk() {
   // fresh current-heading instead of briefly clearing the outline selection.
   m_lastHeadingId.clear();
   emit headingsChanged();
+  emit propertiesChanged();
 
   const QString newText = m_browser->document()->toPlainText();
   scrollToAnchor(remapAnchor(anchor, oldText, newText));
@@ -1048,7 +1192,7 @@ void DocumentView::showFindBar() {
   runFind();
 }
 
-void DocumentView::runFind() {
+void DocumentView::runFind(bool reveal) {
   const QString text = m_findBar->query();
   m_matches.clear();
   m_currentMatch = -1;
@@ -1124,7 +1268,7 @@ void DocumentView::runFind() {
   applyFindHighlights();
   m_findBar->setMatchInfo(m_currentMatch + 1,
                           static_cast<int>(m_matches.size()));
-  revealMatch(m_currentMatch);
+  if(reveal) revealMatch(m_currentMatch);
 }
 
 void DocumentView::stepMatch(int delta) {

@@ -43,6 +43,8 @@ public slots:
 struct Controls {
   QCheckBox *followSystem = nullptr;
   QCheckBox *outlineDefault = nullptr;
+  QCheckBox *propertiesDefault = nullptr;
+  QCheckBox *propertiesExpanded = nullptr;
   QComboBox *theme = nullptr;
   QComboBox *light = nullptr;
   QComboBox *dark = nullptr;
@@ -57,6 +59,8 @@ struct Controls {
     for(QCheckBox *c : d->findChildren<QCheckBox *>()) {
       if(c->text().contains(QLatin1String("system"))) followSystem = c;
       if(c->text().contains(QLatin1String("outline"))) outlineDefault = c;
+      if(c->text().contains(QLatin1String("properties"))) propertiesDefault = c;
+      if(c->text() == QLatin1String("Expanded")) propertiesExpanded = c;
     }
     QList<QComboBox *> plain;
     for(QComboBox *c : d->findChildren<QComboBox *>()) {
@@ -80,8 +84,9 @@ struct Controls {
   }
 
   bool complete() const {
-    return followSystem && outlineDefault && theme && light && dark && prose &&
-           mono && size && ok && apply && cancel;
+    return followSystem && outlineDefault && propertiesDefault &&
+           propertiesExpanded && theme && light && dark && prose && mono &&
+           size && ok && apply && cancel;
   }
 };
 
@@ -262,6 +267,30 @@ private slots:
     QCOMPARE(applied.count(), 1);
     QVERIFY(!dialog()->isVisible());
     QCOMPARE(dialog()->result(), int(QDialog::Accepted));
+  }
+
+  // Shown but collapsed unless told otherwise; "Expanded" only means
+  // something while the panel is shown.
+  void thePropertiesSettingsAreSavedAndDependOnEachOther() {
+    const Controls c(dialog());
+    QVERIFY(c.propertiesDefault->isChecked());
+    QVERIFY(!c.propertiesExpanded->isChecked());
+    QVERIFY(c.propertiesExpanded->isEnabled());
+    c.propertiesExpanded->setChecked(true);
+    c.propertiesDefault->setChecked(false);
+    QVERIFY(!c.propertiesExpanded->isEnabled());
+    c.ok->click();
+
+    QSettings s;
+    QCOMPARE(s.value(QStringLiteral("properties/showByDefault")).toBool(),
+             false);
+    QCOMPARE(s.value(QStringLiteral("properties/expandByDefault")).toBool(),
+             true);
+    reopen();
+    const Controls again(dialog());
+    QVERIFY(!again.propertiesDefault->isChecked());
+    QVERIFY(again.propertiesExpanded->isChecked());
+    QVERIFY(!again.propertiesExpanded->isEnabled());
   }
 
   void applySavesAndStaysOpen() {

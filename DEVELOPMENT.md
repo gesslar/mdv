@@ -159,10 +159,10 @@ QT_QPA_PLATFORM=offscreen build/tests/tst_markdown slugs
 
 | File | Covers |
 | --- | --- |
-| `tst_markdown` | Markdown → HTML, heading ids, the outline list |
+| `tst_markdown` | Markdown → HTML, heading ids, the outline list, front matter |
 | `tst_highlighter` | Syntax highlighting of code blocks |
 | `tst_contenttheme` | Themes: loading, colour rules, import/remove |
-| `tst_documentview` | One open document: rendering, links, find, zoom, hot reload, copy button |
+| `tst_documentview` | One open document: rendering, links, properties panel, find, zoom, hot reload, copy button |
 | `tst_editor` | Tabs, pinning, splits, dragging tabs between groups |
 | `tst_mainwindow` | Title/status bar, zoom buttons, recent files, menus, shortcuts |
 | `tst_preferences` | The Preferences dialog |
@@ -541,6 +541,7 @@ src/                        # the app
   DocumentView.{h,cpp}      # one tab: a QTextBrowser, its file, hot reload
   FindBar.{h,cpp}           # find-in-document bar
   OutlinePanel.{h,cpp}      # heading outline
+  FrontMatter.{h,cpp}       # splits off and reads a document's front matter
   Markdown.{h,cpp}          # md4c → HTML, with code-block post-processing
   Highlighter.{h,cpp}       # KSyntaxHighlighting → themed inline-styled spans
   ContentTheme.{h,cpp}      # loads a bundled/imported theme JSON, resolves QSS
@@ -577,7 +578,7 @@ Makefile.dist.windows
 ## Settings & state
 
 Preferences (theme selection, follow-system toggle, prose/mono fonts, outline
-default) and recent files persist via `QSettings`:
+and properties defaults) and recent files persist via `QSettings`:
 
 - **Linux**: `~/.config/gesslar/mdv.conf`
 - **Windows**: `HKEY_CURRENT_USER\Software\gesslar\mdv`

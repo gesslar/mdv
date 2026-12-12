@@ -661,6 +661,36 @@ private slots:
     QVERIFY(!outline->isChecked());
   }
 
+  // === View ▸ Show Properties =============================================
+
+  void thePropertiesToggleTracksTheCurrentDocument() {
+    QAction *properties =
+        menuAction(QStringLiteral("View"), QStringLiteral("Show Properties"));
+    QVERIFY(properties);
+    QVERIFY(!properties->isEnabled());  // nothing open
+
+    const QString path = writeFile(m_dir, QStringLiteral("front.md"),
+                                   "---\ntitle: x\n---\n\ntext\n");
+    DocumentView *a = window()->openFile(path);
+    QVERIFY(properties->isEnabled());
+    QVERIFY(properties->isChecked());
+    properties->trigger();
+    QVERIFY(!a->propertiesVisible());
+
+    // A document without front matter has nothing to show.
+    DocumentView *b = window()->openFile(file(QStringLiteral("b.md")));
+    QVERIFY(!properties->isEnabled());
+    QVERIFY(!properties->isChecked());
+    QVERIFY(b->propertiesVisible());  // its own state is untouched
+
+    group()->setCurrentIndex(0);
+    QVERIFY(properties->isEnabled());
+    QVERIFY(!properties->isChecked());
+    // Toggled from elsewhere (the tab menu), the View menu keeps up.
+    a->setPropertiesVisible(true);
+    QVERIFY(properties->isChecked());
+  }
+
   // === View ▸ Zoom, and the zoom buttons in the status bar ================
 
   void zoomActsOnTheCurrentDocumentAndShowsItsPercentage() {

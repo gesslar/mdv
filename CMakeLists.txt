@@ -447,6 +447,8 @@ qt_add_library(mdv_core OBJECT
     src/Theme.h
     src/ContentTheme.cpp
     src/ContentTheme.h
+    src/FrontMatter.cpp
+    src/FrontMatter.h
     src/Markdown.cpp
     src/Markdown.h
     src/Highlighter.cpp
