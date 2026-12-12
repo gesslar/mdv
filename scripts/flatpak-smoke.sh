@@ -9,36 +9,51 @@
 # FLATPAK_USER_DIR picks the Flatpak installation to use. Point it at the
 # runtime cache docker/dist.sh builds with (~/.cache/mdv-flatpak) so the KDE
 # runtime is already there; unset, a throwaway installation is used and the
-# runtime is downloaded from Flathub. Either way the app is removed afterwards,
-# and your own Flatpak installation is never touched.
+# runtime is downloaded from Flathub, and the whole installation is deleted
+# afterwards. Either way the app is removed afterwards, and it runs with its own
+# home folder, so your Flatpak installation and mdv's settings and recent files
+# are never touched.
 set -euo pipefail
 
 BUNDLE="$(readlink -f "$1")"
 [ -f "$BUNDLE" ] || { echo "flatpak-smoke.sh: $1 not found" >&2; exit 1; }
 APP=dev.gesslar.mdv
 
+THROWAWAY=
 if [ -z "${FLATPAK_USER_DIR:-}" ]; then
   FLATPAK_USER_DIR="$(mktemp -d)"
+  THROWAWAY=$FLATPAK_USER_DIR
   echo "using a throwaway Flatpak installation; the KDE runtime is downloaded"
 fi
 export FLATPAK_USER_DIR
 
+# The app's home: Flatpak keeps an app's settings and data under
+# $HOME/.var/app/<id>, so a separate HOME keeps the test away from yours.
+TESTHOME="$(mktemp -d)"
+LOG="$(mktemp)"
+XVFB=
+cleanup() {
+  [ -n "$XVFB" ] && kill "$XVFB" 2>/dev/null
+  flatpak --user uninstall -y --noninteractive "$APP" >/dev/null 2>&1
+  rm -rf "$TESTHOME" "$LOG"
+  [ -n "$THROWAWAY" ] && rm -rf "$THROWAWAY"
+  return 0
+}
+trap cleanup EXIT
+
 flatpak --user remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
 flatpak --user install -y --noninteractive "$BUNDLE" >/dev/null
-trap 'flatpak --user uninstall -y --noninteractive "$APP" >/dev/null 2>&1 || true' EXIT
 echo "installed $(flatpak --user info "$APP" | sed -nE 's/^ *(Version|Runtime): */\1 /p' | tr '\n' ' ')"
 
 Xvfb :98 -screen 0 1000x700x24 >/dev/null 2>&1 &
 XVFB=$!
-trap 'kill "$XVFB" 2>/dev/null || true; flatpak --user uninstall -y --noninteractive "$APP" >/dev/null 2>&1 || true' EXIT
 sleep 2
 # Only the virtual X display: with a Wayland session in the environment, the
 # sandbox would open mdv there instead (the manifest prefers Wayland).
 unset WAYLAND_DISPLAY WAYLAND_SOCKET
 export DISPLAY=:98 XDG_SESSION_TYPE=x11
 
-LOG="$(mktemp)"
-flatpak --user run "$APP" "$PWD/README.md" >"$LOG" 2>&1 &
+HOME="$TESTHOME" flatpak --user run "$APP" "$PWD/README.md" >"$LOG" 2>&1 &
 PID=$!
 sleep 15
 
@@ -53,5 +68,5 @@ if ! xwininfo -root -tree | grep -q '("mdv" '; then
   head -40 "$LOG" >&2
   exit 1
 fi
-flatpak kill "$APP" 2>/dev/null || kill "$PID"
+HOME="$TESTHOME" flatpak kill "$APP" 2>/dev/null || kill "$PID"
 echo "mdv started and opened its window"
