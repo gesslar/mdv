@@ -431,6 +431,50 @@ private slots:
     QCOMPARE(topBlockText(view), QStringLiteral("Section 3"));
   }
 
+  // Every other way of moving through the outline by key does the same.
+  void theOtherOutlineKeysScrollThePageToo() {
+    const QStringList names = {"Apple", "Birch",  "Cedar", "Dahlia", "Elm",
+                               "Fern",  "Gorse",  "Hazel", "Iris",   "Juniper",
+                               "Kale",  "Larch",  "Maple", "Nettle", "Oak",
+                               "Poppy", "Quince", "Rowan", "Sorrel", "Thyme"};
+    QByteArray md;
+    for(const QString &name : names) {
+      md += "## " + name.toUtf8() + "\n\n";
+      for(int i = 0; i < 25; ++i) md += "Some words.\n\n";
+    }
+    // Short enough that the outline itself has to scroll.
+    DocumentView *view = open(md, QStringLiteral("doc.md"), 900, 300);
+    view->setOutlineVisible(true);
+    QTest::qWait(60);
+    QTreeWidget *tree = outlineTreeOf(view);
+    QVERIFY(tree->verticalScrollBar()->maximum() > 0);
+    tree->setFocus();
+    const auto current = [tree] {
+      return tree->currentItem()->text(0);
+    };
+
+    QTest::keyClick(tree, Qt::Key_End);
+    QCOMPARE(current(), names.last());
+    QCOMPARE(topBlockText(view), names.last());
+    QTest::keyClick(tree, Qt::Key_Home);
+    QCOMPARE(current(), names.first());
+    QCOMPARE(topBlockText(view), names.first());
+
+    // How far a page goes depends on the row height; that the page follows
+    // doesn't.
+    QTest::keyClick(tree, Qt::Key_PageDown);
+    const QString paged = current();
+    QVERIFY(names.indexOf(paged) > 1);
+    QCOMPARE(topBlockText(view), paged);
+    QTest::keyClick(tree, Qt::Key_PageUp);
+    QVERIFY(names.indexOf(current()) < names.indexOf(paged));
+    QCOMPARE(topBlockText(view), current());
+
+    QTest::keyClicks(tree, QStringLiteral("ma"));
+    QCOMPARE(current(), QStringLiteral("Maple"));
+    QCOMPARE(topBlockText(view), QStringLiteral("Maple"));
+  }
+
   // Rows the page can't scroll to the top are still reached one at a time:
   // the scroll-spy must not pull the highlight elsewhere between keys.
   void arrowKeysReachEveryRowAtTheEndOfThePage() {
