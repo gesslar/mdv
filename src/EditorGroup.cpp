@@ -18,6 +18,7 @@
 #include <QPalette>
 #include <QStyle>
 #include <QTabBar>
+#include <QTimer>
 #include <QUrl>
 
 #include "CodiconFont.h"
@@ -148,6 +149,16 @@ EditorGroup::EditorGroup(QWidget *parent) : QTabWidget(parent) {
           &EditorGroup::onTabCloseRequested);
   connect(this, &QTabWidget::currentChanged, this,
           &EditorGroup::onCurrentChanged);
+  // Clicking a tab focuses the tab bar, where the arrow and page keys do
+  // nothing. Hand focus on to the document the tab shows, so the keys move
+  // through it straight away. Queued: the click switches tabs after this
+  // signal. The group stays active, since that follows focus anywhere in it.
+  connect(this, &QTabWidget::tabBarClicked, this, [this] {
+    QTimer::singleShot(0, this, [this] {
+      if(DocumentView *doc = currentDocument())
+        doc->setFocus(Qt::MouseFocusReason);
+    });
+  });
 
   tabBar()->setContextMenuPolicy(Qt::CustomContextMenu);
   connect(tabBar(), &QWidget::customContextMenuRequested, this,
