@@ -12,4 +12,7 @@ public:
 
   // The repository the dialog links to and "View on GitHub" opens.
   static const char *repositoryUrl();
+
+  // mdv's website, linked under its description.
+  static const char *homePageUrl();
 };

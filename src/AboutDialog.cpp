@@ -14,6 +14,8 @@ const char *AboutDialog::repositoryUrl() {
   return "https://github.com/gesslar/mdv";
 }
 
+const char *AboutDialog::homePageUrl() { return "https://m-d-v.app"; }
+
 AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent) {
   setWindowTitle(tr("About mdv"));
 
@@ -24,14 +26,19 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent) {
       QIcon(QStringLiteral(":/icons/mdv.png")).pixmap(QSize(64, 64)));
   icon->setAlignment(Qt::AlignTop);
 
+  const QString link = QStringLiteral("<a href=\"%1\">%2</a>");
   auto *heading = new QLabel(
       QStringLiteral("<span style='font-size:large; font-weight:600'>mdv</span>"
-                     "<br>%1<br>%2")
+                     "<br>%1<br>%2<br>%3")
           .arg(tr("Version %1").arg(QCoreApplication::applicationVersion()),
-               tr("A fast, minimal desktop Markdown viewer.")),
+               tr("A fast, minimal desktop Markdown viewer."),
+               link.arg(QString::fromLatin1(homePageUrl()),
+                        QStringLiteral("m-d-v.app"))),
       this);
+  heading->setObjectName(QStringLiteral("aboutHeading"));
+  heading->setOpenExternalLinks(true);
+  heading->setTextInteractionFlags(Qt::TextBrowserInteraction);
 
-  const QString link = QStringLiteral("<a href=\"%1\">%2</a>");
   auto *details = new QLabel(
       QStringLiteral("<p>%1</p><p>%2</p><p>%3</p>")
           .arg(
