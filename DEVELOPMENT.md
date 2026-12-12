@@ -277,13 +277,23 @@ segfaults in `_dl_init` before `main()`. Instead we copy the dependency closure
 ever rewritten.
 
 The AppImage is self-contained: it bundles the whole library closure, glibc and
-its loader included, and `AppRun` starts mdv through the bundled loader
-(`ld-linux-x86-64.so.2 --library-path usr/lib usr/bin/mdv`). So it runs on
-distributions older than the Fedora build container; AppImageHub tests on the
-oldest supported Ubuntu LTS. Because the bundled glibc can't load the host's
-libraries, nothing is excluded. Side effect: on hosts with a newer fontconfig
-than the bundle's, fontconfig prints warnings about the host's config files to
-the terminal; fonts still render.
+its loader included, so it runs on distributions older than the Fedora build
+container; AppImageHub tests on the oldest supported Ubuntu LTS. Because the
+bundled glibc can't load the host's libraries, nothing is excluded.
+
+`AppRun` picks the C library at start, and runs mdv through a loader with
+`--library-path` (`ld-linux-x86-64.so.2 --library-path … usr/bin/mdv`):
+
+- **Host glibc at least as new as the bundled one:** the host's loader, glibc
+  and fontconfig. Fontconfig reads the host's `/etc/fonts`, and an older bundled
+  copy prints warnings about config it doesn't understand. A host without
+  fontconfig gets the bundled one.
+- **Older host, or no glibc:** the bundled loader, glibc and fontconfig, from
+  `usr/lib/glibc` and `usr/lib/fontconfig`.
+
+`MDV_APPIMAGE_LIBC=host` or `=bundled` forces one mode. The release workflow
+starts the AppImage in both modes (`scripts/appimage-smoke.sh`, on Ubuntu 22.04
+and on the base Fedora release).
 
 ```bash
 make appimage   # → dist/mdv-<version>-<arch>.AppImage

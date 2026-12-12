@@ -11,11 +11,18 @@
 # closure byte-pristine and resolve it at runtime via a wrapper AppRun that sets
 # LD_LIBRARY_PATH. (See git history / DEVELOPMENT.md for the full diagnosis.)
 #
-# Self-contained: the AppImage carries its own glibc and loader, and AppRun
-# starts mdv through that loader. Nothing is taken from the host, so it runs
-# on distributions older than the build container (AppImageHub tests on the
+# Self-contained: the AppImage carries its own glibc and loader, so it runs on
+# distributions older than the build container (AppImageHub tests on the
 # oldest supported Ubuntu LTS). Everything the bundled glibc loads must come
 # from the bundle too, so no library is excluded.
+#
+# AppRun picks the C library at start: on a host whose glibc is at least as new
+# as the bundled one it uses the host's glibc and fontconfig (fontconfig reads
+# the host's /etc/fonts, and an older bundled copy warns about config it does
+# not understand); on an older host it uses the bundled ones. They are kept in
+# usr/lib/glibc and usr/lib/fontconfig, apart from the rest, so the host mode
+# can leave them out (it still uses the bundled fontconfig on a host that has
+# none).
 #
 # Run from the repo root after `make release`. Needs: appimagetool on PATH and
 # qmake6 (for the Qt plugin dir).
@@ -62,18 +69,56 @@ done
 LOADER="$(ldd "$APPDIR/usr/bin/mdv" | awk '$1 ~ /^\// {print $1; exit}')"
 [ -n "$LOADER" ] || { echo "appimage.sh: mdv has no program interpreter" >&2; exit 1; }
 cp -L "$LOADER" "$APPDIR/usr/lib/$(basename "$LOADER")"
-echo "    bundled $(ls "$APPDIR/usr/lib" | wc -l) libs (pristine, glibc included)"
+# glibc's libraries go to usr/lib/glibc and fontconfig to usr/lib/fontconfig:
+# AppRun adds those directories only when it needs the bundled copies.
+mkdir -p "$APPDIR/usr/lib/glibc" "$APPDIR/usr/lib/fontconfig"
+for b in "$(basename "$LOADER")" libc.so.6 libm.so.6 libmvec.so.1 libresolv.so.2 \
+         libpthread.so.0 libdl.so.2 librt.so.1 libutil.so.1 libanl.so.1; do
+  if [ -e "$APPDIR/usr/lib/$b" ]; then mv "$APPDIR/usr/lib/$b" "$APPDIR/usr/lib/glibc/"; fi
+done
+mv "$APPDIR/usr/lib/libfontconfig.so.1" "$APPDIR/usr/lib/fontconfig/"
+BUNDLED_GLIBC="$(getconf GNU_LIBC_VERSION | sed -n 's/^glibc //p')"
+[ -n "$BUNDLED_GLIBC" ] || { echo "appimage.sh: could not read the glibc version" >&2; exit 1; }
+echo "    bundled $(find "$APPDIR/usr/lib" -type f | wc -l) libs (pristine, glibc $BUNDLED_GLIBC included)"
 
-# 4. Wrapper AppRun: runs mdv through the bundled loader, with the bundled libs
-#    as its only library path. No per-lib RUNPATH, so no ELF was rewritten and
-#    nothing is corrupted. --library-path applies to this process only, so
-#    programs mdv starts (a browser for a link) get the host's own libraries.
+# 4. Wrapper AppRun: runs mdv through a loader, with the bundled libs as its
+#    library path. No per-lib RUNPATH, so no ELF was rewritten and nothing is
+#    corrupted. --library-path applies to this process only, so programs mdv
+#    starts (a browser for a link) get the host's own libraries.
+#    The loader and glibc are the host's when its glibc is at least as new as
+#    the bundled one, and the bundled ones otherwise (or when getconf can't
+#    tell, as on a non-glibc host). MDV_APPIMAGE_LIBC=host|bundled forces one.
+#    With the host's glibc, fontconfig is the host's too, if it has one.
 cat > "$APPDIR/AppRun" <<EOF
 #!/bin/sh
 HERE="\$(dirname "\$(readlink -f "\$0")")"
 export QT_PLUGIN_PATH="\$HERE/usr/plugins"
 export QT_QPA_PLATFORM_PLUGIN_PATH="\$HERE/usr/plugins/platforms"
-exec "\$HERE/usr/lib/$(basename "$LOADER")" --library-path "\$HERE/usr/lib" "\$HERE/usr/bin/mdv" "\$@"
+
+BUNDLED=$BUNDLED_GLIBC
+HOST="\$(getconf GNU_LIBC_VERSION 2>/dev/null | sed -n 's/^glibc //p')"
+newer_or_same() { # \$1 >= \$2, comparing major.minor
+  a1=\${1%%.*}; a2=\${1#*.}; a2=\${a2%%.*}
+  b1=\${2%%.*}; b2=\${2#*.}; b2=\${b2%%.*}
+  case "\$a1\$a2\$b1\$b2" in *[!0-9]*|'') return 1 ;; esac
+  [ "\$a1" -gt "\$b1" ] || { [ "\$a1" -eq "\$b1" ] && [ "\$a2" -ge "\$b2" ]; }
+}
+LIBC=bundled
+[ -n "\$HOST" ] && [ -e $LOADER ] && newer_or_same "\$HOST" "\$BUNDLED" && LIBC=host
+case "\${MDV_APPIMAGE_LIBC:-}" in host|bundled) LIBC=\$MDV_APPIMAGE_LIBC ;; esac
+
+if [ "\$LIBC" = host ]; then
+  LIBS="\$HERE/usr/lib"
+  FC=
+  for d in /usr/lib64 /lib64 /usr/lib/x86_64-linux-gnu /lib/x86_64-linux-gnu /usr/lib; do
+    [ -e "\$d/libfontconfig.so.1" ] && FC=\$d && break
+  done
+  [ -n "\$FC" ] || LIBS="\$LIBS:\$HERE/usr/lib/fontconfig"
+  exec $LOADER --library-path "\$LIBS" "\$HERE/usr/bin/mdv" "\$@"
+fi
+exec "\$HERE/usr/lib/glibc/$(basename "$LOADER")" \\
+  --library-path "\$HERE/usr/lib/glibc:\$HERE/usr/lib/fontconfig:\$HERE/usr/lib" \\
+  "\$HERE/usr/bin/mdv" "\$@"
 EOF
 chmod +x "$APPDIR/AppRun"
 
