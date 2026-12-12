@@ -459,6 +459,57 @@ private slots:
     QCOMPARE(view->currentHeadingId(), QStringLiteral("last"));
   }
 
+  // Several short sections at the end: at the bottom, clicking the one above
+  // the last can't scroll, but it becomes the highlighted row, and a small
+  // scroll up afterwards moves the highlight on from it (here, back to the
+  // last section, which is still above the reading line).
+  void clickingAShortNextToLastSectionThenScrollingMovesTheHighlight() {
+    QByteArray md = "# Title\n\n";
+    for(int i = 0; i < 60; ++i)
+      md += "Paragraph " + QByteArray::number(i) + ".\n\n";
+    md += "## Credits\n\nShort.\n\n## License\n\nShort.\n";
+    DocumentView *view = open(md);
+    QScrollBar *v = vbarOf(view);
+    QTreeWidget *tree = outlineTreeOf(view);
+    v->setValue(v->maximum());
+    QTest::qWait(20);
+    QCOMPARE(tree->currentItem()->text(0), QStringLiteral("License"));
+    QTreeWidgetItem *credits = nullptr;
+    for(QTreeWidgetItemIterator it(tree); *it; ++it)
+      if((*it)->text(0) == QLatin1String("Credits")) credits = *it;
+    QVERIFY(credits);
+    view->setOutlineVisible(true);
+    QTest::qWait(20);
+    tree->scrollToItem(credits);
+    QTest::mouseClick(tree->viewport(), Qt::LeftButton, {},
+                      tree->visualItemRect(credits).center());
+    QTest::qWait(20);
+    QCOMPARE(v->value(), v->maximum());  // nothing to scroll
+    QCOMPARE(tree->currentItem()->text(0), QStringLiteral("Credits"));
+    v->setValue(v->maximum() - 5);
+    QTest::qWait(20);
+    QCOMPARE(view->currentHeadingId(), QStringLiteral("license"));
+    QCOMPARE(tree->currentItem()->text(0), QStringLiteral("License"));
+  }
+
+  // The reading line depends on the window's height, so a height-only resize
+  // can move a heading across it; the highlight follows without a scroll.
+  void resizingTheWindowUpdatesTheHighlight() {
+    DocumentView *view =
+        open(longDocument(10, 8), QStringLiteral("doc.md"), 900, 600);
+    QScrollBar *v = vbarOf(view);
+    QTreeWidget *tree = outlineTreeOf(view);
+    view->scrollToHeading(QStringLiteral("section-5"));
+    QTest::qWait(20);
+    // Section 5's heading 200px down: below a 600px window's quarter line.
+    v->setValue(v->value() - 200);
+    QTest::qWait(20);
+    QCOMPARE(tree->currentItem()->text(0), QStringLiteral("Section 4"));
+    // Taller window: the quarter line drops below the heading.
+    view->resize(900, 1400);
+    QTRY_COMPARE(tree->currentItem()->text(0), QStringLiteral("Section 5"));
+  }
+
   // A heading is current once it passes a reading line a quarter of the way
   // down the window, not only once it reaches the very top.
   void aHeadingNearTheTopIsCurrentBeforeItReachesTheEdge() {

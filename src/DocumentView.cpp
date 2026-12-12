@@ -126,8 +126,18 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   m_splitter->setHandleWidth(1);
 
   // The panel talks only to its own document — no MainWindow plumbing.
+  // A click in the outline scrolls there and makes that row the current one,
+  // even when the page can't scroll (a short section near the end, with the
+  // page already at the bottom). Recording it means the next scroll that
+  // changes the answer moves the highlight on, rather than being compared
+  // against the row from before the click.
   connect(m_outline, &OutlinePanel::headingActivated, this,
-          &DocumentView::scrollToHeading);
+          [this](const QString &anchorId) {
+            if(!hasAnchor(anchorId)) return;
+            scrollToHeading(anchorId);
+            m_lastHeadingId = anchorId;
+            m_outline->setCurrentHeading(anchorId);
+          });
   connect(m_outline, &OutlinePanel::hideRequested, this, [this] {
     setOutlineVisible(false);
   });
@@ -510,6 +520,13 @@ bool DocumentView::eventFilter(QObject *watched, QEvent *event) {
   if((watched == m_browser->viewport() || watched == m_copyButton) &&
      event->type() == QEvent::Leave) {
     updateCopyButtonFromCursor();
+    return false;
+  }
+  // The reading line is a share of the viewport's height, so a resize can
+  // move a heading across it without any scroll. Re-check once the scroll
+  // range has settled.
+  if(watched == m_browser->viewport() && event->type() == QEvent::Resize) {
+    QTimer::singleShot(0, this, &DocumentView::onScrolled);
     return false;
   }
   if(watched == m_browser->viewport() && event->type() == QEvent::Wheel) {
