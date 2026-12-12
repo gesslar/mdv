@@ -435,7 +435,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         sizeZoomLabel();
       },
       m_zoomResetButton));
-  statusBar()->setSizeGripEnabled(false);
   syncZoom(m_area->currentDocument());
 }
 
