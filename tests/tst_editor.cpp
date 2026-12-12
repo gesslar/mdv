@@ -237,6 +237,29 @@ private slots:
     Q_UNUSED(b);
   }
 
+  // Clicking a tab puts keyboard focus in that tab's document, not on the tab
+  // bar, so the arrow and page keys scroll it straight away.
+  void clickingATabFocusesItsDocumentForTheKeys() {
+    QByteArray md = "# Long\n\n";
+    for(int i = 0; i < 200; ++i) md += "Line " + QByteArray::number(i) + "\n\n";
+    DocumentView *a = area()->openFile(file(QStringLiteral("a.md"), md));
+    area()->openFile(file(QStringLiteral("b.md")));
+    m_window->activateWindow();
+    QTabBar *bar = area()->activeGroup()->tabBar();
+    QTest::mouseClick(bar, Qt::LeftButton, {}, bar->tabRect(0).center());
+    QTRY_VERIFY(QApplication::focusWidget() &&
+                a->isAncestorOf(QApplication::focusWidget()));
+    QCOMPARE(area()->currentDocument(), a);
+
+    QScrollBar *v = browserOf(a)->verticalScrollBar();
+    QCOMPARE(v->value(), 0);
+    QTest::keyClick(QApplication::focusWidget(), Qt::Key_PageDown);
+    QVERIFY(v->value() > 0);
+    const int afterPage = v->value();
+    QTest::keyClick(QApplication::focusWidget(), Qt::Key_Down);
+    QVERIFY(v->value() > afterPage);
+  }
+
   // === Closing ===========================================================
 
   void closingATabRemovesItAndFreesTheDocument() {

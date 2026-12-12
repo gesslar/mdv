@@ -95,6 +95,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   connect(openAction, &QAction::triggered, this, &MainWindow::onOpen);
 
   m_recentMenu = fileMenu->addMenu(tr("Open &Recent"));
+  // Reopen All lives in the Recent submenu, which is rebuilt on every show, so
+  // the action itself is made once here and added to the window as well: its
+  // shortcut then works whether or not the menu is open.
+  m_reopenAllAction = new QAction(tr("Reopen &All"), this);
+  m_reopenAllAction->setShortcut(QKeySequence(tr("Ctrl+Shift+O")));
+  connect(m_reopenAllAction, &QAction::triggered, this,
+          &MainWindow::reopenAllRecent);
+  addAction(m_reopenAllAction);
   // QMenu suppresses per-action tooltips by default; opt in so each entry's
   // full path tooltip actually shows.
   m_recentMenu->setToolTipsVisible(true);
@@ -648,6 +656,22 @@ void MainWindow::removeFromRecentFiles(const QString &path) {
   if(m_recentFiles.removeAll(path) > 0) saveRecentFiles();
 }
 
+void MainWindow::reopenAllRecent() {
+  // Snapshot before iterating; openFile() mutates m_recentFiles — prepending
+  // each file it opens (addToRecentFiles) and dropping any that are gone
+  // (removeFromRecentFiles). Walk in reverse (oldest → most-recent) so the
+  // most-recent file ends up as the last tab opened, and therefore the active
+  // one. Every entry goes through openFile() with no existence pre-check, so
+  // a missing file gets the same "Couldn't open" dialog and pruning that
+  // opening it from the list directly would — without the pre-check, Reopen
+  // All used to skip dead entries silently and leave them in the list
+  // forever.
+  const QStringList files = m_recentFiles;
+  for(auto it = files.rbegin(); it != files.rend(); ++it) {
+    openFile(*it);
+  }
+}
+
 void MainWindow::rebuildRecentMenu() {
   m_recentMenu->clear();
 
@@ -655,22 +679,7 @@ void MainWindow::rebuildRecentMenu() {
   // so there's nothing to populate here — no "(none)" placeholder needed.
   if(m_recentFiles.isEmpty()) return;
 
-  auto *reopenAllAction = m_recentMenu->addAction(tr("Reopen &All"));
-  connect(reopenAllAction, &QAction::triggered, this, [this]() {
-    // Snapshot before iterating; openFile() mutates m_recentFiles — prepending
-    // each file it opens (addToRecentFiles) and dropping any that are gone
-    // (removeFromRecentFiles). Walk in reverse (oldest → most-recent) so the
-    // most-recent file ends up as the last tab opened, and therefore the active
-    // one. Every entry goes through openFile() with no existence pre-check, so
-    // a missing file gets the same "Couldn't open" dialog and pruning that
-    // opening it from the list directly would — without the pre-check, Reopen
-    // All used to skip dead entries silently and leave them in the list
-    // forever.
-    const QStringList files = m_recentFiles;
-    for(auto it = files.rbegin(); it != files.rend(); ++it) {
-      openFile(*it);
-    }
-  });
+  m_recentMenu->addAction(m_reopenAllAction);
 
   m_recentMenu->addSeparator();
 

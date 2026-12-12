@@ -74,8 +74,9 @@ The packages and repositories are signed with the key published at
   drag tabs between groups
 - **Drag-and-drop** — drop markdown files onto the window to open them
 - **Recent files** — with reopen-last-closed and reopen-all
-- **Familiar shortcuts** — `Ctrl+W` close, `Ctrl+Shift+T` reopen, `Ctrl+\`
-  split, `Ctrl+PgUp`/`PgDn` to cycle tabs, and more
+- **Familiar shortcuts** — `Ctrl+W` close, `Ctrl+Shift+T` reopen,
+  `Ctrl+Shift+O` reopen all recent, `Ctrl+\` split, `Ctrl+PgUp`/`PgDn` to cycle
+  tabs, `Ctrl+Home`/`End` to jump to the top or bottom, and more
 - **Preferences** — pick or import content themes (or follow the system
   light/dark scheme), set the prose/monospace fonts
 - **Zoom** — `Ctrl`+scroll, `Ctrl`+`+`/`-` (`Ctrl`+`0` resets), or the zoom

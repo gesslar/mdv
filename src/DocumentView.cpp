@@ -17,6 +17,7 @@
 #include <QFont>
 #include <QFontMetricsF>
 #include <QGuiApplication>
+#include <QKeyEvent>
 #include <QKeySequence>
 #include <QMenu>
 #include <QMessageBox>
@@ -499,6 +500,18 @@ bool DocumentView::eventFilter(QObject *watched, QEvent *event) {
     // resizes (group split/resize, outline toggle).
     if(m_findBar && m_findBar->isVisible()) positionFindBar();
     return false;  // observe only
+  }
+  // Ctrl+Home / Ctrl+End jump to the top and bottom, like plain Home and End.
+  // The read-only text view maps only the unmodified keys to the scrollbar.
+  if(watched == m_browser && event->type() == QEvent::KeyPress) {
+    auto *key = static_cast<QKeyEvent *>(event);
+    if(key->modifiers() == Qt::ControlModifier &&
+       (key->key() == Qt::Key_Home || key->key() == Qt::Key_End)) {
+      m_browser->verticalScrollBar()->triggerAction(
+          key->key() == Qt::Key_Home ? QAbstractSlider::SliderToMinimum
+                                     : QAbstractSlider::SliderToMaximum);
+      return true;
+    }
   }
   // Copy button tracking — all observe-only. Moving over the viewport picks
   // the block; leaving the viewport or the button re-checks where the pointer

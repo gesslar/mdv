@@ -701,6 +701,28 @@ private slots:
              qPrintable(topBlockText(view)));
   }
 
+  // === Keyboard scrolling =================================================
+
+  // Home/End and Ctrl+Home/Ctrl+End jump to the top and bottom; the read-only
+  // text view only does the unmodified pair on its own.
+  void homeAndEndJumpWithOrWithoutCtrl() {
+    QByteArray md = "# Long\n\n";
+    for(int i = 0; i < 200; ++i) md += "Line " + QByteArray::number(i) + "\n\n";
+    DocumentView *view = open(md);
+    QTextBrowser *b = browserOf(view);
+    QScrollBar *v = b->verticalScrollBar();
+    QVERIFY(v->maximum() > 0);
+    for(Qt::KeyboardModifiers mods :
+        {Qt::KeyboardModifiers(Qt::NoModifier),
+         Qt::KeyboardModifiers(Qt::ControlModifier)}) {
+      v->setValue(0);
+      QTest::keyClick(b, Qt::Key_End, mods);
+      QCOMPARE(v->value(), v->maximum());
+      QTest::keyClick(b, Qt::Key_Home, mods);
+      QCOMPARE(v->value(), 0);
+    }
+  }
+
   // === Zoom ===============================================================
 
   void ctrlWheelZoomsTheTextAndTheHeadingsWithIt() {

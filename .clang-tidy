@@ -19,7 +19,13 @@ Checks: >
   -readability-magic-numbers,
   -readability-implicit-bool-conversion,
   -readability-function-cognitive-complexity,
-  -bugprone-easily-swappable-parameters
+  -bugprone-easily-swappable-parameters,
+  -readability-redundant-access-specifiers
+
+# readability-redundant-access-specifiers is off because it doesn't know Qt's
+# section keywords: it reads "private slots:" then "private:" as "private"
+# twice, and its fix would delete the "private:" and make the helpers below
+# it slots.
 
 # Don't fail the run on findings yet — report only. Set to a check pattern
 # (or '*') once the tree is clean and you want CI to enforce it.
