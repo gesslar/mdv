@@ -687,10 +687,26 @@ private slots:
     QCOMPARE(resetButton->text(), QStringLiteral("100%"));
     QVERIFY(b->zoomPercent() < 100);
 
-    // The keyboard shortcuts reach the same actions.
-    QCOMPARE(reset->shortcut(), QKeySequence(QStringLiteral("Ctrl+0")));
-    QVERIFY(zoomIn->shortcuts().contains(QKeySequence(QKeySequence::ZoomIn)));
-    QVERIFY(window()->actions().contains(zoomIn));
+    // The keys work with the View menu closed and the document focused:
+    // Ctrl++ and Ctrl+= zoom in, Ctrl+- zooms out, Ctrl+0 resets.
+    window()->activateWindow();
+    a->setFocus();
+    QTRY_VERIFY(QApplication::focusWidget() &&
+                a->isAncestorOf(QApplication::focusWidget()));
+    QTest::keySequence(window(), QKeySequence(QKeySequence::ZoomIn));
+    QVERIFY(a->zoomPercent() > 100);
+    QCOMPARE(resetButton->text(), QStringLiteral("%1%").arg(a->zoomPercent()));
+    const int afterPlus = a->zoomPercent();
+    QTest::keySequence(window(), QKeySequence(QStringLiteral("Ctrl+=")));
+    QVERIFY(a->zoomPercent() > afterPlus);
+    QTest::keySequence(window(), QKeySequence(QStringLiteral("Ctrl+0")));
+    QCOMPARE(a->zoomPercent(), 100);
+    QTest::keySequence(window(), QKeySequence(QKeySequence::ZoomOut));
+    QVERIFY(a->zoomPercent() < 100);
+    QCOMPARE(resetButton->text(), QStringLiteral("%1%").arg(a->zoomPercent()));
+    QTest::keySequence(window(), QKeySequence(QStringLiteral("Ctrl+0")));
+    QCOMPARE(a->zoomPercent(), 100);
+    QVERIFY(b->zoomPercent() < 100);
 
     group()->closeAll();
     settle();
