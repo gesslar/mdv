@@ -68,7 +68,7 @@ jobs:
       run:
         shell: bash
     env:
-      MODE: ${{ inputs.mode || 'check' }}
+      MODE: ${{ inputs.mode || 'draft' }}
       MS_STORE_ID: ${{ secrets.MS_STORE_ID }}
     steps:
       - name: Download the MSIX
@@ -77,7 +77,7 @@ jobs:
         with:
           name: store-msix
           path: msix
-          run-id: ${{ inputs.run_id || github.run_id }}
+          run-id: ${{ inputs.run_id || '48962418889' }}
           github-token: ${{ github.token }}
 
       # Pinned by commit: this step's tool is handed the Store credentials.
