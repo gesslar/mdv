@@ -41,24 +41,20 @@
     <release version="@PROJECT_VERSION@" date="@MDV_RELEASE_DATE@"/>
   </releases>
 
-  <!-- URLs resolve once screenshots/ lands on the default branch; pin to a
-       release tag instead of main before submitting to Flathub. -->
+  <!-- Pinned to this release's tag, so each release's catalog shows the
+       screenshots as they were at that release. -->
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/gesslar/mdv/main/screenshots/syntax-highlighting.png</image>
+      <image>https://raw.githubusercontent.com/gesslar/mdv/v@PROJECT_VERSION@/screenshots/syntax-highlighting.png</image>
       <caption>Syntax-highlighted code blocks, colored from the active theme</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/gesslar/mdv/main/screenshots/elements.png</image>
+      <image>https://raw.githubusercontent.com/gesslar/mdv/v@PROJECT_VERSION@/screenshots/elements.png</image>
       <caption>Tables, blockquotes, and inline versus block code</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/gesslar/mdv/main/screenshots/preferences.png</image>
+      <image>https://raw.githubusercontent.com/gesslar/mdv/v@PROJECT_VERSION@/screenshots/preferences.png</image>
       <caption>Choosing the content theme and prose/monospace fonts</caption>
-    </screenshot>
-    <screenshot>
-      <image>https://raw.githubusercontent.com/gesslar/mdv/main/screenshots/empty.png</image>
-      <caption>A fresh, empty window</caption>
     </screenshot>
   </screenshots>
 </component>

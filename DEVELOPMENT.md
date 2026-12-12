@@ -219,7 +219,7 @@ is built on Ubuntu 26.04 LTS — see `make linux` below.
 ### Flatpak
 
 A single-file `.flatpak` is built with `flatpak-builder` against the KDE runtime
-(`org.kde.Platform` 6.10), which already ships Qt 6 and KSyntaxHighlighting — so
+(`org.kde.Platform` 6.11), which already ships Qt 6 and KSyntaxHighlighting — so
 the only externals are md4c and QWindowKit, both compiled into mdv. The manifest
 `dev.gesslar.mdv.yml` builds straight from this checkout (no pushed tag required).
 
@@ -234,7 +234,7 @@ the flathub remote configured:
 - Debian/Ubuntu: `sudo apt install flatpak flatpak-builder`
 - `flatpak remote-add --if-not-exists --user flathub https://flathub.org/repo/flathub.flatpakrepo`
 
-The first `make flatpak` pulls `org.kde.Platform` / `org.kde.Sdk` 6.10 (a large
+The first `make flatpak` pulls `org.kde.Platform` / `org.kde.Sdk` 6.11 (a large
 one-time download). Install and run the bundle with:
 
 ```bash
