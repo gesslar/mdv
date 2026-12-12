@@ -155,7 +155,15 @@ QString ContentTheme::fontValue(const QString &key) const {
   }
 
   if(key == "fonts.prose") return QStringLiteral("sans-serif");
-  if(key == "fonts.mono") return QStringLiteral("monospace");
+  if(key == "fonts.mono") {
+    // Windows has no font called "monospace", and Qt would fall back to a
+    // proportional one (Tahoma).
+#ifdef Q_OS_WIN
+    return QStringLiteral("Consolas");
+#else
+    return QStringLiteral("monospace");
+#endif
+  }
   if(key == "fonts.prose.size") return QStringLiteral("14px");
   // fonts.mono.size is no longer referenced by the template (mono
   // inherits relative size in em) but keep the fallback in case any

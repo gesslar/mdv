@@ -5,6 +5,7 @@
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QFileSystemWatcher>
+#include <QFontInfo>
 #include <QImage>
 #include <QSignalSpy>
 #include <QTextFragment>
@@ -1618,6 +1619,27 @@ private slots:
     wheel(view, 360, Qt::ControlModifier);
     QVERIFY2(qAbs(xOf(0) - xOf(1)) <= slack,
              qPrintable(QStringLiteral("%1 vs %2").arg(xOf(0)).arg(xOf(1))));
+  }
+
+  // With no code font chosen, code still gets a fixed-width one: narrow and
+  // wide letters take the same room. A default the system doesn't have by
+  // name falls back to a proportional font instead.
+  void codeLinesUpInColumnsByDefault() {
+    QVERIFY(!QSettings().contains(QStringLiteral("fonts/mono")));
+    DocumentView *view = open("```\niiiiiiiiX\nMMMMMMMMX\n```\n");
+    QTextBrowser *browser = browserOf(view);
+    QTextCursor narrow = browser->document()->find(QStringLiteral("X"));
+    QTextCursor wide = browser->document()->find(QStringLiteral("X"), narrow);
+    const QString family = QFontInfo(narrow.charFormat().font()).family();
+    narrow.setPosition(narrow.selectionStart());
+    wide.setPosition(wide.selectionStart());
+    const int narrowX = browser->cursorRect(narrow).x();
+    const int wideX = browser->cursorRect(wide).x();
+    QVERIFY2(qAbs(narrowX - wideX) <= 1,
+             qPrintable(QStringLiteral("%1 vs %2 in %3")
+                            .arg(narrowX)
+                            .arg(wideX)
+                            .arg(family)));
   }
 
   void eachBlockCopiesItsOwnCode() {
