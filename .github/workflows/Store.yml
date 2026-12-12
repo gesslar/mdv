@@ -21,8 +21,6 @@
 name: Store
 
 on:
-  push:  # TEMP: test before merging
-    branches: [ci/store-publish]
   workflow_dispatch:
     inputs:
       mode:
@@ -68,7 +66,7 @@ jobs:
       run:
         shell: bash
     env:
-      MODE: ${{ inputs.mode || 'draft' }}
+      MODE: ${{ inputs.mode }}
       MS_STORE_ID: ${{ secrets.MS_STORE_ID }}
     steps:
       - name: Download the MSIX
@@ -77,7 +75,7 @@ jobs:
         with:
           name: store-msix
           path: msix
-          run-id: ${{ inputs.run_id || '48962418889' }}
+          run-id: ${{ inputs.run_id || github.run_id }}
           github-token: ${{ github.token }}
 
       # Pinned by commit: this step's tool is handed the Store credentials.

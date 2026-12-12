@@ -193,7 +193,7 @@ It uses these repository secrets:
 | Secret | What it is |
 |---|---|
 | `MS_TENANT_ID` | The Entra tenant linked to Partner Center. |
-| `MS_CLIENT_ID`, `MS_CLIENT_SECRET` | An Entra app with the Manager role in Partner Center. The client secret expires; renew it in Entra and update it here. |
+| `MS_CLIENT_ID`, `MS_CLIENT_SECRET` | An Entra app with the Manager role in Partner Center. The client secret expires on 12 December 2028; renew it in Entra (App registrations → the app → Certificates & secrets) and update it here. |
 | `MS_SELLER_ID` | The Partner Center seller ID. |
 | `MS_STORE_ID` | mdv's Store product ID. |
 
