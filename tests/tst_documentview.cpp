@@ -431,6 +431,34 @@ private slots:
              QStringLiteral("Title"));
   }
 
+  // A document that overflows the window by only a little still starts on its
+  // first heading, and ends on its last.
+  void aSlightlyOverflowingDocumentStartsOnItsFirstHeading() {
+    QByteArray md = "# Title\n\n";
+    for(int i = 0; i < 12; ++i) {
+      if(i == 6) md += "## Middle\n\n";
+      md += "Paragraph " + QByteArray::number(i) + ".\n\n";
+    }
+    md += "## Last\n\nEnd.\n";
+    DocumentView *view = open(md);
+    QTextBrowser *b = browserOf(view);
+    const int docHeight =
+        qCeil(b->document()->documentLayout()->documentSize().height());
+    // Size the view so the page overflows by about 50 pixels.
+    view->resize(view->width(),
+                 view->height() + (docHeight - b->viewport()->height()) - 50);
+    QTest::qWait(60);
+    QScrollBar *v = vbarOf(view);
+    QVERIFY(v->maximum() > 0);
+    QVERIFY(v->maximum() < b->viewport()->height());
+    v->setValue(0);
+    QTest::qWait(20);
+    QCOMPARE(view->currentHeadingId(), QStringLiteral("title"));
+    v->setValue(v->maximum());
+    QTest::qWait(20);
+    QCOMPARE(view->currentHeadingId(), QStringLiteral("last"));
+  }
+
   // A heading is current once it passes a reading line a quarter of the way
   // down the window, not only once it reaches the very top.
   void aHeadingNearTheTopIsCurrentBeforeItReachesTheEdge() {

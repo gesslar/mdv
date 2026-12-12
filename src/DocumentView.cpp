@@ -637,10 +637,19 @@ QString DocumentView::currentHeadingId() const {
   const QScrollBar *v = m_browser->verticalScrollBar();
   const qreal height = m_browser->viewport()->height();
   constexpr qreal kReadingLine = 0.25;
+  // A document that overflows by less than a window has no middle: the line
+  // goes straight from the top edge to the bottom edge across the scroll.
+  // Otherwise it rises over the first quarter-window of scroll and falls
+  // over the last three quarters, which never overlap.
+  const qreal value = v->value();
+  const qreal max = v->maximum();
+  const qreal quarter = height * kReadingLine;
   qreal line = 0;
-  if(v->maximum() > 0) {
-    line = qMin<qreal>(v->value(), height * kReadingLine);
-    line = qMax<qreal>(line, height - (v->maximum() - v->value()));
+  if(max > 0 && max < height) {
+    line = height * value / max;
+  } else if(max > 0) {
+    line = qMin(value, quarter) +
+           qMax<qreal>(0, value - (max - (height - quarter)));
   }
   const qreal probe =
       v->value() + m_browser->document()->documentMargin() + 1.0 + line;
