@@ -106,15 +106,20 @@ jobs:
       # Qt 6 + a matching MinGW (the toolchain DEVELOPMENT.md targets first).
       # `cache: true` keeps the ~2 GB Qt download out of the critical path on
       # subsequent runs.
-      # Install 6.10 to match the project's CMake floor. KSyntaxHighlighting
-      # v6.26 (fetched in-tree on Windows) only needs >= 6.9.0 — see
-      # _deps/ksyntaxhighlighting-src CMakeLists.txt :42 — so 6.10 clears it.
-      # 6.11 isn't an option matrix-wide: the Flatpak job's KDE runtime
-      # (org.kde.Platform) tops out at 6.10 on Flathub.
+      # Qt 6.11, the same as the Flatpak's KDE runtime (org.kde.Platform 6.11),
+      # so every package ships on the same Qt. The project's CMake floor stays
+      # 6.10 for distributions that package their own Qt. KSyntaxHighlighting
+      # v6.26 (fetched in-tree on Windows) only needs >= 6.9.0.
       - name: Install Qt 6 + MinGW
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.10.0'
+          version: '6.11.3'
+          # Qt 6.11 moved its Windows packages into per-compiler folders on
+          # Qt's server. aqtinstall supports that since PR #1000 (merged
+          # 2026-03-24), but the last release (3.3.0) predates it, so install
+          # aqtinstall from a pinned commit of its master branch. Go back to
+          # the default once a release newer than 3.3.0 is out.
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4'
           host: windows
           target: desktop
           arch: win64_mingw
@@ -182,7 +187,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Only the flatpak entry pulls org.kde.Platform/Sdk 6.10 (~1.5 GB);
+      # Only the flatpak entry pulls org.kde.Platform/Sdk 6.11 (~1.5 GB);
       # docker/dist.sh stores it under ~/.cache/mdv-flatpak. The other three
       # formats don't touch the KDE runtime at all, so the cache step is gated
       # on matrix.format to avoid a useless save/restore on those entries.
@@ -191,7 +196,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.cache/mdv-flatpak
-          key: mdv-flatpak-kde-6.10-${{ runner.os }}
+          key: mdv-flatpak-kde-6.11-${{ runner.os }}
 
       # Each matrix entry builds its own format inside a pinned container:
       # Fedora, except the deb entry, which uses the Ubuntu image. The rpm
@@ -255,12 +260,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      # The same Qt version as the Windows job, for the same reason (the
-      # Flatpak's KDE runtime caps the matrix at 6.10).
+      # The same Qt version as the Windows job, for the same reason (it
+      # matches the Flatpak's KDE runtime).
       - name: Install Qt 6
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.10.0'
+          version: '6.11.3'
           host: mac
           target: desktop
           arch: clang_64

@@ -111,11 +111,18 @@ jobs:
       # needed, not the runtime.
       - name: Run Flathub's linter
         if: steps.changes.outputs.run == 'true'
+        env:
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           meta=$(mktemp -d)
           FLATPAK_USER_DIR="$meta/inst" flatpak --user remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
           FLATPAK_USER_DIR="$meta/inst" flatpak --user install -y --noninteractive --no-deps dist/mdv-*-x86_64.flatpak >/dev/null
           cp "$meta"/inst/app/dev.gesslar.mdv/current/active/files/share/metainfo/dev.gesslar.mdv.metainfo.xml "$meta/"
+          # The screenshot URLs point at this release's tag, which exists only
+          # once the release is cut. Point them at the commit under test
+          # instead, so the linter still checks that each screenshot exists.
+          sed -i -E "s|/gesslar/mdv/v[0-9.]+/screenshots/|/gesslar/mdv/$SHA/screenshots/|" \
+            "$meta/dev.gesslar.mdv.metainfo.xml"
           docker run --rm -v "$PWD:/w" -w /w ghcr.io/flathub-infra/flatpak-builder-lint:latest \
             manifest dev.gesslar.mdv.yml
           docker run --rm -v "$meta:/m" ghcr.io/flathub-infra/flatpak-builder-lint:latest \
