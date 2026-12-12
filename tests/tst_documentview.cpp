@@ -12,6 +12,8 @@
 #include <QTimer>
 #include <QUrl>
 
+#include <QTreeWidgetItemIterator>
+
 #include "DocumentHarness.h"
 #include "TestSupport.h"
 
@@ -401,6 +403,100 @@ private slots:
     QTest::qWait(20);
     QCOMPARE(topBlockText(view), QStringLiteral("Section 5"));
     QCOMPARE(view->currentHeadingId(), QStringLiteral("section-5"));
+  }
+
+  // Shaped like README's tail: long Usage and Theming sections, then a short
+  // last section that can never scroll up to the top of the window.
+  static QByteArray shortLastSection() {
+    QByteArray md = "# Title\n\nIntro.\n\n";
+    for(const char *name : {"Usage", "Theming"}) {
+      md += QByteArray("## ") + name + "\n\n";
+      for(int i = 0; i < 40; ++i)
+        md += "Paragraph " + QByteArray::number(i) + " of " + name + ".\n\n";
+    }
+    md += "## License\n\nShort.\n";
+    return md;
+  }
+
+  // At the very top, the first heading is current even when the next one
+  // follows it closely (README: the title, one line, then "Install").
+  void atTheTopTheFirstHeadingIsCurrent() {
+    QByteArray md = "# Title\n\nOne line.\n\n## Install\n\n";
+    for(int i = 0; i < 60; ++i)
+      md += "Paragraph " + QByteArray::number(i) + ".\n\n";
+    DocumentView *view = open(md);
+    QCOMPARE(vbarOf(view)->value(), 0);
+    QCOMPARE(view->currentHeadingId(), QStringLiteral("title"));
+    QCOMPARE(outlineTreeOf(view)->currentItem()->text(0),
+             QStringLiteral("Title"));
+  }
+
+  // A heading is current once it passes a reading line a quarter of the way
+  // down the window, not only once it reaches the very top.
+  void aHeadingNearTheTopIsCurrentBeforeItReachesTheEdge() {
+    DocumentView *view = open(longDocument(10, 8));
+    QScrollBar *v = vbarOf(view);
+    view->scrollToHeading(QStringLiteral("section-5"));
+    QTest::qWait(20);
+    const int atHeading = v->value();
+    const int height = browserOf(view)->viewport()->height();
+    // Section 5's heading 10% of the way down: above the line, so current.
+    v->setValue(atHeading - height / 10);
+    QTest::qWait(20);
+    QCOMPARE(view->currentHeadingId(), QStringLiteral("section-5"));
+    // 40% of the way down: below the line, so section 4 is still current.
+    v->setValue(atHeading - height * 2 / 5);
+    QTest::qWait(20);
+    QCOMPARE(view->currentHeadingId(), QStringLiteral("section-4"));
+  }
+
+  // At the very bottom, the last heading on screen is current, even when its
+  // section is too short to reach the top of the window.
+  void atTheBottomTheLastVisibleHeadingIsCurrent() {
+    DocumentView *view = open(shortLastSection());
+    QScrollBar *v = vbarOf(view);
+    v->setValue(v->maximum());
+    QTest::qWait(20);
+    QCOMPARE(view->currentHeadingId(), QStringLiteral("license"));
+    QCOMPARE(outlineTreeOf(view)->currentItem()->text(0),
+             QStringLiteral("License"));
+  }
+
+  // Clicking an outline row the page can't scroll to still makes it the
+  // highlighted row, and scrolling afterwards moves the highlight on from it.
+  void theHighlightFollowsScrollingAfterAnOutlineClick() {
+    DocumentView *view = open(shortLastSection());
+    QScrollBar *v = vbarOf(view);
+    QTreeWidget *tree = outlineTreeOf(view);
+    v->setValue(v->maximum());
+    QTest::qWait(20);
+    QTreeWidgetItem *theming = nullptr;
+    for(QTreeWidgetItemIterator it(tree); *it; ++it)
+      if((*it)->text(0) == QLatin1String("Theming")) theming = *it;
+    QVERIFY(theming);
+    // Click Theming: the page is already as far down as it goes.
+    emit tree->itemClicked(theming, 0);
+    QTest::qWait(20);
+    QCOMPARE(tree->currentItem()->text(0), QStringLiteral("Theming"));
+
+    // Scroll up a little, back into the middle of Theming's section; then far
+    // enough that Usage is at the top. The highlight follows each time.
+    v->setValue(v->maximum() - 50);
+    QTest::qWait(20);
+    QCOMPARE(tree->currentItem()->text(0), QStringLiteral("Theming"));
+    view->scrollToHeading(QStringLiteral("usage"));
+    QTest::qWait(20);
+    QCOMPARE(tree->currentItem()->text(0), QStringLiteral("Usage"));
+
+    // Back at the bottom, License; click License; scroll up into Theming.
+    v->setValue(v->maximum());
+    QTest::qWait(20);
+    QCOMPARE(tree->currentItem()->text(0), QStringLiteral("License"));
+    emit tree->itemClicked(tree->currentItem(), 0);
+    QTest::qWait(20);
+    v->setValue(v->maximum() - 50);
+    QTest::qWait(20);
+    QCOMPARE(tree->currentItem()->text(0), QStringLiteral("Theming"));
   }
 
   void aDocumentStartingWithAHeadingIsInThatSectionAtTheTop() {

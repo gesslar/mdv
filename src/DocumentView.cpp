@@ -622,13 +622,28 @@ QString DocumentView::currentHeadingId() const {
   if(m_headingYDirty) rebuildHeadingPositions();
   if(m_headingY.isEmpty()) return {};
 
+  // The current section is the last heading above a reading line. In the
+  // middle of a document the line sits a quarter of the way down the window,
+  // so a heading takes over once its section is where the reader is looking.
+  // At the ends the line slides to the edge, so the first and last headings
+  // can be current even when the sections around them are too short to cross
+  // a fixed line: at the top it starts at the top edge and moves down as the
+  // page scrolls; near the end it moves down to the bottom edge as the
+  // remaining scroll runs out.
+  //
   // The scrollbar value maps to document-y, but laid-out blocks start at the
-  // document's top margin — so the first heading sits at y == documentMargin,
-  // not 0. Offset the probe by that margin (plus 1 for the exact-top case) so
-  // the first heading registers as current at scroll 0 instead of leaving the
-  // outline unhighlighted until the reader scrolls a little.
-  const qreal probe = m_browser->verticalScrollBar()->value() +
-                      m_browser->document()->documentMargin() + 1.0;
+  // document's top margin, so offset by that margin too (plus 1 so a heading
+  // exactly at the line counts).
+  const QScrollBar *v = m_browser->verticalScrollBar();
+  const qreal height = m_browser->viewport()->height();
+  constexpr qreal kReadingLine = 0.25;
+  qreal line = 0;
+  if(v->maximum() > 0) {
+    line = qMin<qreal>(v->value(), height * kReadingLine);
+    line = qMax<qreal>(line, height - (v->maximum() - v->value()));
+  }
+  const qreal probe =
+      v->value() + m_browser->document()->documentMargin() + 1.0 + line;
   QString current;
   for(const auto &[id, y] : m_headingY) {
     if(y > probe) break;
