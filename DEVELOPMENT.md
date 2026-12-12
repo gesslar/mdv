@@ -553,7 +553,7 @@ resources/
   *.desktop, *.metainfo.xml.in  # Linux desktop entry and AppStream metadata
   mdv.rc                        # Windows exe icon and version resource
 cmake/                 # packaging (CPack, NSIS template, MSIX), uninstall
-scripts/               # AppImage build, lint + smoke test, MSIX manifest and logos,
+scripts/               # AppImage build + lint, AppImage and Flatpak smoke tests, MSIX manifest and logos,
                        # Windows stage check, macOS .dmg and its check
 docker/                # build images and dist.sh for the Linux packages
 dev.gesslar.mdv.yml    # Flatpak manifest

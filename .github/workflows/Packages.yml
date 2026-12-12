@@ -1,0 +1,120 @@
+# Packages — build the Linux packages a release ships and start them, on every
+# pull request and push to main that touches packaging, so a package that
+# won't build or won't start shows up here instead of in Release.
+#
+#   appimage — docker/dist.sh appimage, then scripts/appimage-smoke.sh on
+#              Ubuntu 22.04 (AppRun uses the bundled glibc; AppImageHub tests
+#              there too) and on the base Fedora release (the host's glibc).
+#   flatpak  — docker/dist.sh flatpak, then scripts/flatpak-smoke.sh (install
+#              the bundle and start it under Xvfb), and Flathub's linter on the
+#              manifest and the installed AppStream metainfo.
+#
+# Unsigned builds: signing and publishing are Release's job.
+name: Packages
+
+on:
+  pull_request:
+    paths:
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - 'Makefile*'
+      - 'docker/**'
+      - 'scripts/**'
+      - 'resources/dev.gesslar.mdv.*'
+      - 'dev.gesslar.mdv.yml'
+      - '.github/workflows/Packages.yml'
+      - '.github/workflows/Release.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - 'Makefile*'
+      - 'docker/**'
+      - 'scripts/**'
+      - 'resources/dev.gesslar.mdv.*'
+      - 'dev.gesslar.mdv.yml'
+      - '.github/workflows/Packages.yml'
+      - '.github/workflows/Release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  appimage:
+    name: AppImage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Build the AppImage
+        run: ./docker/dist.sh appimage
+
+      - name: Smoke-test the AppImage
+        run: |
+          base=$(sed -nE 's/^BASE_RELEASE="\$\{BASE_RELEASE:-([0-9]+)\}".*/\1/p' docker/dist.sh)
+          for image in ubuntu:22.04 "fedora:$base"; do
+            echo "== $image"
+            docker run --rm -v "$PWD:/w" -w /w "$image" \
+              bash scripts/appimage-smoke.sh dist/mdv-*-x86_64.AppImage
+          done
+
+  flatpak:
+    name: Flatpak
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      # The KDE runtime and SDK (~1.5 GB), keyed on the manifest's runtime
+      # version so a runtime bump starts a fresh cache.
+      - name: Read the runtime version
+        id: runtime
+        run: |
+          v=$(sed -nE "s/^runtime-version: *'?([0-9.]+)'?/\1/p" dev.gesslar.mdv.yml)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the Flatpak KDE runtime
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/mdv-flatpak
+          key: mdv-flatpak-kde-${{ steps.runtime.outputs.version }}-packages-${{ runner.os }}
+
+      - name: Build the Flatpak
+        run: ./docker/dist.sh flatpak
+
+      - name: Install Flatpak and Xvfb
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq flatpak xvfb x11-utils >/dev/null
+
+      - name: Smoke-test the Flatpak
+        env:
+          FLATPAK_USER_DIR: ${{ github.workspace }}/../mdv-flatpak-smoke
+        run: |
+          # A copy of the cached installation, so the smoke test's install
+          # never ends up in the cache.
+          cp -a ~/.cache/mdv-flatpak "$FLATPAK_USER_DIR"
+          scripts/flatpak-smoke.sh dist/mdv-*-x86_64.flatpak
+
+      # The manifest, and the metainfo as installed (with its version, date
+      # and screenshot URLs filled in). --no-deps: only the metainfo is
+      # needed, not the runtime.
+      - name: Run Flathub's linter
+        run: |
+          meta=$(mktemp -d)
+          FLATPAK_USER_DIR="$meta/inst" flatpak --user remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          FLATPAK_USER_DIR="$meta/inst" flatpak --user install -y --noninteractive --no-deps dist/mdv-*-x86_64.flatpak >/dev/null
+          cp "$meta"/inst/app/dev.gesslar.mdv/current/active/files/share/metainfo/dev.gesslar.mdv.metainfo.xml "$meta/"
+          docker run --rm -v "$PWD:/w" -w /w ghcr.io/flathub-infra/flatpak-builder-lint:latest \
+            manifest dev.gesslar.mdv.yml
+          docker run --rm -v "$meta:/m" ghcr.io/flathub-infra/flatpak-builder-lint:latest \
+            appstream /m/dev.gesslar.mdv.metainfo.xml
