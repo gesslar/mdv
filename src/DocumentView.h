@@ -153,6 +153,8 @@ private slots:
   void onScrolled();
 
 private:
+  // Make the scrollbar match the finished layout (see the .cpp).
+  void resyncScrollRange();
   QTextBrowser *m_browser = nullptr;
   QSplitter *m_splitter = nullptr;
   OutlinePanel *m_outline = nullptr;
@@ -170,6 +172,8 @@ private:
   // debounces currentHeadingChanged() to actual transitions.
   mutable QList<QPair<QString, qreal>> m_headingY;
   mutable bool m_headingYDirty = true;
+  // True while a resyncScrollRange() check is queued.
+  bool m_resyncQueued = false;
   QString m_lastHeadingId;
 
   bool m_pinned = false;

@@ -18,6 +18,7 @@
 #include <QStyleHints>
 #include <QTabBar>
 #include <QTimer>
+#include <QtMath>
 
 #include "DocumentHarness.h"
 #include "EditorArea.h"
@@ -775,6 +776,49 @@ private slots:
     QVERIFY(reset->width() > width);
     QVERIFY(reset->width() >=
             QFontMetrics(bigger).horizontalAdvance(QStringLiteral("999%")));
+  }
+
+  // === Scrolling ==========================================================
+
+  // A long document whose last part is large code blocks with long lines: while
+  // Qt lays it out in steps, QTextEdit sizes the scrollbar by scaling the
+  // height so far by the share of characters laid out, and long unwrapped lines
+  // pack many characters into little height, so the estimate overshoots. The
+  // scrollbar must end up matching the finished layout, or the document ends in
+  // a screenful (or more) of empty space.
+  void scrollRangeMatchesTheFinishedLayout() {
+    QByteArray md;
+    for(int i = 0; i < 12; ++i) {
+      md += "## Section " + QByteArray::number(i) + "\n\n";
+      md += QByteArray("Some prose that wraps across the width of the window. ")
+                .repeated(6) +
+            "\n\n";
+      md += "```sh\nsudo dnf install -y something\n```\n\n";
+    }
+    for(int b = 0; b < 2; ++b) {
+      md += "## Long block " + QByteArray::number(b) + "\n\n```sh\n";
+      for(int i = 0; i < 60; ++i)
+        md += "printf \"%s\\n\" \"line " + QByteArray::number(i) + " " +
+              QByteArray("of a long command that runs past the edge ")
+                  .repeated(4) +
+              "\"\n";
+      md += "```\n\n";
+    }
+    md += "## End\n\nLast line.\n";
+
+    window()->resize(1500, 1000);
+    settle();
+    DocumentView *doc = window()->openFile(file(QStringLiteral("long.md"), md));
+    QVERIFY(doc);
+    settle();
+    QTextBrowser *b = browserOf(doc);
+    const qreal height =
+        b->document()->documentLayout()->documentSize().height();
+    const int expected = qMax(0, qCeil(height) - b->viewport()->height());
+    QTRY_VERIFY2(qAbs(b->verticalScrollBar()->maximum() - expected) <= 1,
+                 qPrintable(QStringLiteral("scroll max %1, expected %2")
+                                .arg(b->verticalScrollBar()->maximum())
+                                .arg(expected)));
   }
 
   // === Theme changes reach every open document ===========================
