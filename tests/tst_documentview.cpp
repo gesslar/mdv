@@ -703,6 +703,24 @@ private slots:
 
   // === Zoom ===============================================================
 
+  // Fast Ctrl+wheel moves (several notches in one event) reach the same zoom
+  // limits as single steps, rather than stopping short of them.
+  void multiNotchWheelZoomReachesTheLimits() {
+    DocumentView *view = open("# Big\n\nbody text\n");
+    for(int i = 0; i < 300; ++i) view->zoomIn();
+    const int top = view->zoomPercent();
+    for(int i = 0; i < 600; ++i) view->zoomOut();
+    const int bottom = view->zoomPercent();
+    QVERIFY(top <= 999);
+    QVERIFY(bottom > 0);
+
+    view->resetZoom();
+    for(int i = 0; i < 200; ++i) wheel(view, 3 * 120, Qt::ControlModifier);
+    QCOMPARE(view->zoomPercent(), top);
+    for(int i = 0; i < 200; ++i) wheel(view, -3 * 120, Qt::ControlModifier);
+    QCOMPARE(view->zoomPercent(), bottom);
+  }
+
   void ctrlWheelZoomsTheTextAndTheHeadingsWithIt() {
     DocumentView *view = open("# Big\n\nbody text\n");
     QTextDocument *doc = browserOf(view)->document();
