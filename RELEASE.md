@@ -61,6 +61,14 @@ it would change first). It uses the `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`,
 `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`, `SFTP_SERVER`, `SFTP_USERNAME`,
 `RPM_REPO`, `DEB_REPO` and `FP_REPO` secrets.
 
+The `site` job then starts the Release workflow in
+[gesslar/m-d-v.app](https://github.com/gesslar/m-d-v.app), so
+https://m-d-v.app shows the new version and download links. It uses the
+`SITE_DEPLOY_TOKEN` secret: a fine-grained personal access token limited to
+that repository, with **Actions: read and write**. Without the secret the job
+only warns; with an expired token it fails, which affects nothing else. The
+site also rebuilds itself daily.
+
 The tag is created only **after** every build passes, so a failed build never
 leaves a tag pointing at code that did not ship. It is pinned to the commit the
 run built (`github.sha`), so a push to `main` during the run can't move it.

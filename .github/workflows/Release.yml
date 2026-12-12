@@ -463,3 +463,25 @@ jobs:
     with:
       tag: ${{ needs.tag.outputs.new_tag }}
     secrets: inherit
+
+  # Rebuild https://m-d-v.app, which reads its version, download links and
+  # themes from the latest Release when it builds. Nothing waits on this job;
+  # the site also rebuilds daily, so a missed run catches up by itself.
+  site:
+    name: Rebuild m-d-v.app
+    needs: [tag, release]
+    if: ${{ needs.tag.outputs.new_tag != '🙅🏻‍♂️' && !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Start the site's Release workflow
+        env:
+          # This repository's own token can't start a workflow in another one.
+          GH_TOKEN: ${{ secrets.SITE_DEPLOY_TOKEN }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::warning title=Site not rebuilt::SITE_DEPLOY_TOKEN is not set; see RELEASE.md."
+            exit 0
+          fi
+
+          gh workflow run Release.yaml --repo gesslar/m-d-v.app --ref main
