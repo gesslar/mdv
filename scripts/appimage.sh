@@ -66,7 +66,9 @@ while [ -n "$queue" ]; do
   for f in $queue; do next="$next $(collect "$f")"; done
   queue="$next"
 done
-LOADER="$(ldd "$APPDIR/usr/bin/mdv" | awk '$1 ~ /^\// {print $1; exit}')"
+# awk reads to the end rather than exiting at the match: ldd still has lines to
+# write, and cut off it fails, which under pipefail ends this script silently.
+LOADER="$(ldd "$APPDIR/usr/bin/mdv" | awk '$1 ~ /^\// && !seen++ {print $1}')"
 [ -n "$LOADER" ] || { echo "appimage.sh: mdv has no program interpreter" >&2; exit 1; }
 cp -L "$LOADER" "$APPDIR/usr/lib/$(basename "$LOADER")"
 # glibc's libraries go to usr/lib/glibc and fontconfig to usr/lib/fontconfig:
