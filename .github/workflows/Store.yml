@@ -5,14 +5,16 @@
 # or to send the MSIX from an earlier Release run.
 #
 #   check    sign in and print the current submission's status; changes nothing
-#   draft    upload the package to a new submission and leave it unsubmitted,
-#            to review and submit in Partner Center
 #   submit   upload the package and submit it for certification
 #
 # A new submission starts as a copy of the last published one, so the listing,
 # price and screenshots carry over. Creating it DELETES any unfinished
 # submission, so this stops if one exists: always while one is being certified,
 # and for a draft unless replace_draft is set.
+#
+# There is no "upload and review first" mode: the Store swaps the package in
+# only when the submission is committed through its API, so until then Partner
+# Center still shows the old package.
 #
 # Repository secrets: MS_TENANT_ID, MS_CLIENT_ID and MS_CLIENT_SECRET (an
 # Entra app with the Manager role in Partner Center), MS_SELLER_ID, and
@@ -24,12 +26,12 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "check: sign in only. draft: upload, don't submit. submit: upload and submit."
+        description: "check: sign in and show the status. submit: upload and submit."
         type: choice
-        options: [check, draft, submit]
+        options: [check, submit]
         default: check
       run_id:
-        description: "Release run to take the MSIX from (the number in its URL); for draft and submit"
+        description: "Release run to take the MSIX from (the number in its URL); for submit"
         type: string
         default: ""
       replace_draft:
@@ -70,7 +72,7 @@ jobs:
       MS_STORE_ID: ${{ secrets.MS_STORE_ID }}
     steps:
       - name: Download the MSIX
-        if: env.MODE != 'check'
+        if: env.MODE == 'submit'
         uses: actions/download-artifact@v8
         with:
           name: store-msix
@@ -123,8 +125,8 @@ jobs:
               exit 1 ;;
           esac
 
-      - name: Upload the package
-        if: env.MODE != 'check'
+      - name: Submit the package
+        if: env.MODE == 'submit'
         run: |
           shopt -s nullglob
           files=(msix/*.msix)
@@ -132,6 +134,4 @@ jobs:
             echo "::error title=No single MSIX::Expected one .msix, found ${#files[@]}."
             exit 1
           fi
-          args=(--appId "$MS_STORE_ID" --uploadTimeout 600)
-          [[ "$MODE" == submit ]] || args+=(--noCommit)
-          msstore publish "${files[0]}" "${args[@]}"
+          msstore publish "${files[0]}" --appId "$MS_STORE_ID" --uploadTimeout 600

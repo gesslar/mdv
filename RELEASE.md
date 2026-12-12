@@ -185,8 +185,7 @@ The **Store** workflow also runs on its own (Actions → Store → Run workflow)
 | `mode` | Does |
 |---|---|
 | `check` | Signs in and prints the current submission's status. Changes nothing. |
-| `draft` | Uploads the MSIX from the Release run given in `run_id`, and leaves it unsubmitted for you to review in Partner Center. |
-| `submit` | The same, and submits it for certification. |
+| `submit` | Uploads the MSIX from the Release run given in `run_id`, and submits it for certification. |
 
 It uses these repository secrets:
 
