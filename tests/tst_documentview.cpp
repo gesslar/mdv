@@ -2,6 +2,9 @@
 // page contains, the outline and scroll-spy, links, scroll anchors, zoom, hot
 // reload, find, and the code-block copy button.
 
+#include <algorithm>
+#include <functional>
+
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QFileSystemWatcher>
@@ -1143,6 +1146,198 @@ private slots:
     QCOMPARE(spy.count(), 2);
     QCOMPARE(spy[0][0].toBool(), true);
     QCOMPARE(spy[1][0].toBool(), false);
+  }
+
+  // === Smooth jumping ====================================================
+
+  // Every position the page was shown at, from now on.
+  static QList<int> *trackScroll(DocumentView *view, QObject *context) {
+    auto *seen = new QList<int>;
+    connect(vbarOf(view), &QAbstractSlider::valueChanged, context,
+            [seen](int v) {
+              *seen << v;
+            });
+    return seen;
+  }
+
+  void jumpsGlideToExactlyWhereTheyWouldHaveLanded_data() {
+    using Jump = std::function<void(DocumentView *)>;
+    QTest::addColumn<Jump>("jump");
+    const auto key = [](Qt::Key k, Qt::KeyboardModifiers m = {}) {
+      return Jump([=](DocumentView *v) {
+        QTest::keyClick(browserOf(v), k, m);
+      });
+    };
+    QTest::newRow("outline click") << Jump([](DocumentView *v) {
+      QTreeWidget *tree = outlineTreeOf(v);
+      emit tree->itemClicked(tree->topLevelItem(7), 0);
+    });
+    QTest::newRow("outline key") << Jump([](DocumentView *v) {
+      QTest::keyClick(outlineTreeOf(v), Qt::Key_Down);
+    });
+    QTest::newRow("link") << Jump([](DocumentView *v) {
+      emit browserOf(v)->anchorClicked(QUrl(QStringLiteral("#section-9")));
+    });
+    QTest::newRow("find") << Jump([](DocumentView *v) {
+      v->showFindBar();
+      findInputOf(v)->setText(QStringLiteral("Paragraph 9.2"));
+    });
+    QTest::newRow("page down") << key(Qt::Key_PageDown);
+    QTest::newRow("page up") << key(Qt::Key_PageUp);
+    QTest::newRow("home") << key(Qt::Key_Home);
+    QTest::newRow("ctrl+end") << key(Qt::Key_End, Qt::ControlModifier);
+    for(const bool there : {false, true})
+      QTest::newRow(there ? "track click, to the spot" : "track click, by page")
+          << Jump([there](DocumentView *v) {
+               TestStyle::trackClicksGoThere = there;
+               clickTrack(v, 0.9);
+             });
+  }
+  void jumpsGlideToExactlyWhereTheyWouldHaveLanded() {
+    using Jump = std::function<void(DocumentView *)>;
+    QFETCH(Jump, jump);
+    // Once with animations off, to see where it lands...
+    const auto ready = [this] {
+      DocumentView *view = open(longDocument(12, 8));
+      view->setOutlineVisible(true);
+      QTest::qWait(60);
+      vbarOf(view)->setValue(2000);
+      return view;
+    };
+    DocumentView *instant = ready();
+    jump(instant);
+    const int landed = vbarOf(instant)->value();
+    QVERIFY(landed != 2000);
+
+    // ...then gliding there.
+    setAnimations(true);
+    DocumentView *view = ready();
+    QObject context;
+    const QScopedPointer<QList<int>> seen(trackScroll(view, &context));
+    jump(view);
+    QCOMPARE(vbarOf(view)->value(), 2000);  // not there yet
+    QTRY_COMPARE(vbarOf(view)->value(), landed);
+    QTest::qWait(50);
+    QCOMPARE(vbarOf(view)->value(), landed);
+    QVERIFY2(seen->size() > 2, "went there in one step");
+    QVERIFY(landed > 2000 ? std::is_sorted(seen->begin(), seen->end())
+                          : std::is_sorted(seen->rbegin(), seen->rend()));
+  }
+
+  // Press and release in the groove, `share` of the way down the track.
+  static void clickTrack(DocumentView *view, qreal share) {
+    QScrollBar *bar = vbarOf(view);
+    QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier,
+                      QPoint(bar->width() / 2, qRound(bar->height() * share)));
+  }
+
+  void switchedOffJumpsAreImmediate() {
+    setAnimations(true);
+    QSettings().setValue(QStringLiteral("view/smoothJumping"), false);
+    DocumentView *view = open(longDocument());
+    QTest::keyClick(browserOf(view), Qt::Key_End, Qt::ControlModifier);
+    QCOMPARE(vbarOf(view)->value(), vbarOf(view)->maximum());
+
+    // Applying the preference reaches a document that is already open.
+    QSettings().setValue(QStringLiteral("view/smoothJumping"), true);
+    view->refresh();
+    QTest::qWait(400);
+    QTest::keyClick(browserOf(view), Qt::Key_Home, Qt::ControlModifier);
+    QVERIFY(vbarOf(view)->value() > 0);
+    QTRY_COMPARE(vbarOf(view)->value(), 0);
+  }
+
+  // The outline marks the destination at once and stays on it.
+  void theOutlineDoesNotFlickerThroughTheHeadingsOnTheWay() {
+    setAnimations(true);
+    DocumentView *view = open(longDocument(12, 8));
+    view->setOutlineVisible(true);
+    QTest::qWait(60);
+    QSignalSpy headings(view, &DocumentView::currentHeadingChanged);
+    emit browserOf(view)->anchorClicked(QUrl(QStringLiteral("#section-9")));
+    QCOMPARE(outlineTreeOf(view)->currentItem()->text(0),
+             QStringLiteral("Section 9"));
+    QTRY_COMPARE(topBlockText(view), QStringLiteral("Section 9"));
+    QTest::qWait(50);
+    QCOMPARE(headings.count(), 1);
+
+    // A row the page can't bring to the top keeps the mark it was given.
+    QTreeWidget *tree = outlineTreeOf(view);
+    vbarOf(view)->setValue(vbarOf(view)->maximum());
+    tree->setFocus();
+    emit tree->itemClicked(tree->topLevelItem(10), 0);
+    QTest::qWait(300);
+    QCOMPARE(tree->currentItem()->text(0), QStringLiteral("Section 11"));
+  }
+
+  // Pages pressed in quick succession add up.
+  void quickPagePressesAddUp() {
+    setAnimations(true);
+    DocumentView *view = open(longDocument());
+    for(int i = 0; i < 3; ++i)
+      QTest::keyClick(browserOf(view), Qt::Key_PageDown);
+    QTRY_COMPARE(vbarOf(view)->value(), 3 * vbarOf(view)->pageStep());
+  }
+
+  // The reader always wins: scrolling mid-glide stops it where they put it.
+  void scrollingTakesOverFromAJump() {
+    setAnimations(true);
+    DocumentView *view = open(longDocument());
+    QTest::keyClick(browserOf(view), Qt::Key_End, Qt::ControlModifier);
+    QTest::qWait(60);
+    QVERIFY(vbarOf(view)->value() > 0);
+    vbarOf(view)->setValue(vbarOf(view)->value() - 30);
+    const int here = vbarOf(view)->value();
+    QTest::qWait(300);
+    QCOMPARE(vbarOf(view)->value(), here);
+    QCOMPARE(outlineTreeOf(view)->currentItem()->data(0, Qt::UserRole),
+             QVariant(view->currentHeadingId()));
+  }
+
+  // A click that goes to a spot also takes hold of the handle, as before.
+  void aTrackClickCanStillBecomeADrag() {
+    setAnimations(true);
+    TestStyle::trackClicksGoThere = true;
+    DocumentView *view = open(longDocument());
+    QScrollBar *bar = vbarOf(view);
+    const int x = bar->width() / 2;
+    QTest::mousePress(bar, Qt::LeftButton, Qt::NoModifier,
+                      QPoint(x, bar->height() / 2));
+    QVERIFY(bar->isSliderDown());
+    QTest::qWait(300);
+    const int middle = bar->value();
+    QVERIFY(middle > 0);
+    QMouseEvent move(QEvent::MouseMove, QPointF(x, bar->height() * 0.7),
+                     bar->mapToGlobal(QPointF(x, bar->height() * 0.7)),
+                     Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(bar, &move);
+    const int dragged = bar->value();
+    QVERIFY(dragged > middle);
+    QTest::mouseRelease(bar, Qt::LeftButton, Qt::NoModifier,
+                        QPoint(x, qRound(bar->height() * 0.7)));
+    QTest::qWait(250);
+    QCOMPARE(bar->value(), dragged);
+  }
+
+  // Holding the button down in the track pages along, and stops at the
+  // pointer like an ordinary scrollbar.
+  void holdingATrackClickStopsWhereAnOrdinaryScrollbarDoes() {
+    QList<int> stops;
+    for(const bool animated : {false, true}) {
+      setAnimations(animated);
+      DocumentView *view = open(longDocument(30, 8));
+      QScrollBar *bar = vbarOf(view);
+      const QPoint at(bar->width() / 2, bar->height() / 2);
+      QTest::mousePress(bar, Qt::LeftButton, Qt::NoModifier, at);
+      QTest::qWait(1800);
+      QTest::mouseRelease(bar, Qt::LeftButton, Qt::NoModifier, at);
+      QTest::qWait(300);
+      stops << bar->value();
+      QVERIFY(bar->value() > 0);
+    }
+    QVERIFY2(
+        qAbs(stops[0] - stops[1]) <= 2 * 600,
+        qPrintable(QStringLiteral("%1 vs %2").arg(stops[0]).arg(stops[1])));
   }
 
   // === Properties panel ==================================================

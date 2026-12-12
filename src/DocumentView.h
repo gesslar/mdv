@@ -10,6 +10,7 @@
 #include "OutlinePanel.h"  // OutlineSide
 
 class FindBar;
+class JumpScrollBar;
 class OutlinePanel;
 class QFileSystemWatcher;
 class QSplitter;
@@ -38,6 +39,10 @@ public:
   // (font-family on pre/code, font-size: 0.92em relative). Called on
   // construction and on Preferences-applied. Resets the zoom to 100%.
   void applyDocumentFont();
+
+  // Take up the "smooth jumping" preference: whether jumps (the outline,
+  // links, Find, Page Up/Down, track clicks) glide or cut to their target.
+  void applySmoothJumping();
 
   // Zoom: steps the document's prose size one point at a time, as Ctrl+wheel
   // does. 100% is the size set in Preferences; resetZoom() returns to it.
@@ -172,6 +177,8 @@ private:
   // Make the scrollbar match the finished layout (see the .cpp).
   void resyncScrollRange();
   QTextBrowser *m_browser = nullptr;
+  // The browser's vertical scrollbar, which glides when the page jumps.
+  JumpScrollBar *m_vbar = nullptr;
   QSplitter *m_splitter = nullptr;
   OutlinePanel *m_outline = nullptr;
   FindBar *m_findBar = nullptr;
@@ -245,6 +252,12 @@ private:
   class QTimer *m_pendingAnchorTimer = nullptr;
 
   bool tryApplyAnchor();
+
+  // Scroll to a named anchor, which must exist.
+  void jumpToAnchor(const QString &name);
+
+  // Announce the current heading if it has changed.
+  void updateCurrentHeading();
 
   // Walk the laid-out document and record (anchor id, y) for every heading
   // block, sorted by y. Fills m_headingY and clears m_headingYDirty.

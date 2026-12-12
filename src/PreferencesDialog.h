@@ -115,4 +115,5 @@ private:
   QCheckBox *m_outlineDefault = nullptr;
   QCheckBox *m_propertiesDefault = nullptr;
   QCheckBox *m_propertiesExpanded = nullptr;
+  QCheckBox *m_smoothJumping = nullptr;
 };

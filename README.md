@@ -43,6 +43,9 @@ The packages and repositories are signed with the key published at
 - **Preferences** — pick or import content themes (or follow the system
   light/dark scheme), set the prose/monospace fonts, and choose whether the
   outline and properties start shown
+- **Smooth jumping** — going somewhere else in a document (from the outline, a
+  link, Find, Page Up/Down or a click in the scrollbar) glides there; switch it
+  off in Preferences
 - **Zoom** — `Ctrl`+scroll, `Ctrl`+`+`/`-` (`Ctrl`+`0` resets), or the zoom
   buttons at the right of the status bar, which show the current percentage
 - **CLI** — pass one or more file paths: `mdv a.md b.md`

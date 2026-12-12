@@ -215,6 +215,13 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
   viewLayout->addLayout(expandedRow);
   connect(m_propertiesDefault, &QCheckBox::toggled, m_propertiesExpanded,
           &QWidget::setEnabled);
+  m_smoothJumping = new QCheckBox(tr("Smooth jumping"), viewGroup);
+  m_smoothJumping->setToolTip(
+      tr("Glide to a new place in the document (from the outline, a link, "
+         "Find, Page Up/Down or a click in the scrollbar) instead of "
+         "switching to it at once. Jumps are always immediate when "
+         "animations are turned off in the system settings."));
+  viewLayout->addWidget(m_smoothJumping);
   root->addWidget(viewGroup);
 
   root->addStretch();
@@ -305,6 +312,8 @@ void PreferencesDialog::reload() {
   m_propertiesExpanded->setChecked(
       s.value(QStringLiteral("properties/expandByDefault"), false).toBool());
   m_propertiesExpanded->setEnabled(m_propertiesDefault->isChecked());
+  m_smoothJumping->setChecked(
+      s.value(QStringLiteral("view/smoothJumping"), true).toBool());
 }
 
 void PreferencesDialog::saveThemeSelection() {
@@ -342,6 +351,8 @@ void PreferencesDialog::saveToSettings() {
              m_propertiesDefault->isChecked());
   s.setValue(QStringLiteral("properties/expandByDefault"),
              m_propertiesExpanded->isChecked());
+  s.setValue(QStringLiteral("view/smoothJumping"),
+             m_smoothJumping->isChecked());
 }
 
 void PreferencesDialog::onApply() {
