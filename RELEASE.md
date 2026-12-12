@@ -21,8 +21,8 @@ does anything when `VERSION` in `CMakeLists.txt` is ahead of the latest
 3. Start the workflow: Actions tab → **Release** → **Run workflow** → leave
    the **"Build + diagnose only"** box **unticked** → **Run workflow**.
 4. When it finishes, check the new entry on the Releases page.
-5. Publish to the Microsoft Store (see
-   [Microsoft Store](#microsoft-store-msix) below).
+5. Check the Store submission in Partner Center: the workflow submits it, and
+   certification follows (see [Microsoft Store](#microsoft-store-msix) below).
 
 If the version has not moved, the workflow ends green with a "nothing to
 release" notice and builds nothing.
@@ -168,13 +168,35 @@ the workflow run as an artifact named **`store-msix`**. It is deliberately not
 added to the GitHub Release: an unsigned `.msix` can't be installed, so it
 would only be a broken download there.
 
-After a release:
+After a release, the `store` job submits that package to the Store by itself
+(`.github/workflows/Store.yml`, using Microsoft's Store CLI). Certification
+follows; Partner Center shows its progress. The new submission starts as a
+copy of the last published one, so the listing, price and screenshots carry
+over.
 
-1. Open the workflow run and download the `store-msix` artifact.
-2. In Partner Center, start a new submission for mdv and upload the `.msix`.
-3. Submit.
+If the job stops because Partner Center already has a submission:
 
-Nothing needs editing by hand. The package is packed directly from the built
+- **In certification:** wait for it to finish, then run the job again.
+- **An unfinished draft:** submit or delete it there, then run the job again.
+  Submitting from here would delete the draft, listing edits included.
+
+The **Store** workflow also runs on its own (Actions → Store → Run workflow):
+
+| `mode` | Does |
+|---|---|
+| `check` | Signs in and prints the current submission's status. Changes nothing. |
+| `submit` | Uploads the MSIX from the Release run given in `run_id`, and submits it for certification. |
+
+It uses these repository secrets:
+
+| Secret | What it is |
+|---|---|
+| `MS_TENANT_ID` | The Entra tenant linked to Partner Center. |
+| `MS_CLIENT_ID`, `MS_CLIENT_SECRET` | An Entra app with the Manager role in Partner Center. The client secret expires on 12 December 2028; renew it in Entra (App registrations → the app → Certificates & secrets) and update it here. |
+| `MS_SELLER_ID` | The Partner Center seller ID. |
+| `MS_STORE_ID` | mdv's Store product ID. |
+
+The package is packed directly from the built
 files (not captured from the installer), with a manifest kept in
 `scripts/msix/`. See `DEVELOPMENT.md` for how it is built and how to try one
 locally.
@@ -193,6 +215,7 @@ Do **not** add `signtool` or certificate steps to either Windows build.
 | `linux` (matrix: deb / rpm / appimage / flatpak) | Each entry runs `docker/dist.sh <format>` in a pinned container and uploads what it built. The `rpm` entry builds one package per Fedora release, one after the other. The `appimage` entry then starts the AppImage under Xvfb in Ubuntu 22.04 and base-Fedora containers (`scripts/appimage-smoke.sh`), covering its bundled-glibc and host-glibc modes, and fails if it exits early. |
 | `tag` | Creates and pushes `v<version>`. Runs only if every build passed and it is not a dry run. |
 | `release` | Downloads the artifacts and creates the GitHub Release with generated notes, attaching everything except the Store `.msix`. |
+| `store` | Calls `Store.yml`, which submits the run's MSIX to the Microsoft Store. |
 
 The four `linux` entries, the `windows` job and the `macos` job run in parallel, so a run takes
 as long as its slowest job: about 6 minutes with a warm cache. The matrix uses
