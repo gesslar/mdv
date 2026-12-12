@@ -496,8 +496,10 @@ private slots:
   // The reading line depends on the window's height, so a height-only resize
   // can move a heading across it; the highlight follows without a scroll.
   void resizingTheWindowUpdatesTheHighlight() {
+    // Long enough that the taller window is still clear of the end, where the
+    // reading line slides down, even in a small or narrow font.
     DocumentView *view =
-        open(longDocument(10, 8), QStringLiteral("doc.md"), 900, 600);
+        open(longDocument(20, 8), QStringLiteral("doc.md"), 900, 600);
     QScrollBar *v = vbarOf(view);
     QTreeWidget *tree = outlineTreeOf(view);
     view->scrollToHeading(QStringLiteral("section-5"));
