@@ -355,6 +355,10 @@ void DocumentView::zoomBy(int steps) {
   QFont f = doc->defaultFont();
   const qreal size = f.pointSizeF() + steps;
   if(steps == 0 || size < 1) return;
+  // Cap at 999% so the status bar's percentage never needs a fourth digit.
+  if(steps > 0 && m_baseFontSize > 0 &&
+     qRound(size * 100.0 / m_baseFontSize) > 999)
+    return;
   f.setPointSizeF(size);
   doc->setDefaultFont(f);
   // Heading fragments carry absolute sizes that don't follow the default

@@ -1,5 +1,7 @@
 #include "MainWindow.h"
 
+#include <functional>
+
 #include <QAction>
 #include <QClipboard>
 #include <QDesktopServices>
@@ -9,7 +11,9 @@
 #include <QEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFontMetrics>
 #include <QGuiApplication>
+#include <QHBoxLayout>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMimeData>
@@ -41,6 +45,23 @@
 #include "TitleBar.h"
 
 namespace {
+
+// Calls a function when the watched widget's font changes.
+class FontChangeWatcher : public QObject {
+public:
+  FontChangeWatcher(std::function<void()> onChange, QObject *parent)
+      : QObject(parent), m_onChange(std::move(onChange)) {}
+
+protected:
+  bool eventFilter(QObject *watched, QEvent *e) override {
+    if(e->type() == QEvent::FontChange) m_onChange();
+    return QObject::eventFilter(watched, e);
+  }
+
+private:
+  std::function<void()> m_onChange;
+};
+
 constexpr int kRecentFilesLimit = 10;
 constexpr const char *kRecentFilesKey = "recentFiles";
 
@@ -395,9 +416,26 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     m_zoomOutButton->setText(QStringLiteral("\u2212"));
     m_zoomInButton->setText(QStringLiteral("+"));
   }
-  statusBar()->addPermanentWidget(m_zoomOutButton);
-  statusBar()->addPermanentWidget(m_zoomResetButton);
-  statusBar()->addPermanentWidget(m_zoomInButton);
+  // One container, no spacing inside, so the three read as one control; the
+  // status bar's own item spacing would otherwise apply between each of them.
+  auto *zoomBox = new QWidget(this);
+  zoomBox->setObjectName(QStringLiteral("zoomControls"));
+  auto *zoomLayout = new QHBoxLayout(zoomBox);
+  zoomLayout->setContentsMargins(0, 0, 0, 0);
+  zoomLayout->setSpacing(0);
+  zoomLayout->addWidget(m_zoomOutButton);
+  zoomLayout->addWidget(m_zoomResetButton);
+  zoomLayout->addWidget(m_zoomInButton);
+  statusBar()->addPermanentWidget(zoomBox);
+  sizeZoomLabel();
+  // Re-measure whenever the label's own font changes, however it arrives
+  // (system font, app font, a stylesheet).
+  m_zoomResetButton->installEventFilter(new FontChangeWatcher(
+      [this] {
+        sizeZoomLabel();
+      },
+      m_zoomResetButton));
+  statusBar()->setSizeGripEnabled(false);
   syncZoom(m_area->currentDocument());
 }
 
@@ -555,6 +593,7 @@ void MainWindow::refreshStatusBarStyle() {
           "QStatusBar::item { border: none; }"
           "QStatusBar QToolButton { border: none; background: transparent;"
           " color: %1; padding: 0px 8px 0px 4px; border-radius: 4px; }"
+          "QStatusBar #zoomControls QToolButton { padding: 0px 1px; }"
           "QStatusBar QToolButton:disabled { color: %2; }"
           "QStatusBar QToolButton:enabled:hover { background: %3; }"
           "QStatusBar QToolButton:enabled:pressed { background: %4; }")
@@ -590,6 +629,19 @@ void MainWindow::onCurrentDocumentChanged(DocumentView *doc) {
   m_statusButton->setText(literalLabel(m_currentPath));
   m_statusButton->setToolTip(tr("Click to copy path"));
   m_statusButton->setEnabled(true);
+}
+
+void MainWindow::sizeZoomLabel() {
+  if(!m_zoomResetButton) return;
+  // Widest digit in every position, since digits differ slightly in width in
+  // some fonts; "%" from the translation, as the label shows it.
+  const QFontMetrics fm(m_zoomResetButton->font());
+  QChar widest = QLatin1Char('0');
+  for(char c = '0'; c <= '9'; ++c)
+    if(fm.horizontalAdvance(QLatin1Char(c)) > fm.horizontalAdvance(widest))
+      widest = QLatin1Char(c);
+  const QString sample = tr("%1%").arg(QString(3, widest));
+  m_zoomResetButton->setFixedWidth(fm.horizontalAdvance(sample) + 8);
 }
 
 void MainWindow::syncZoom(DocumentView *doc) {

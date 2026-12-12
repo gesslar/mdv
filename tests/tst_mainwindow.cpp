@@ -714,6 +714,52 @@ private slots:
     QCOMPARE(resetButton->text(), QStringLiteral("100%"));
   }
 
+  // The percentage has a fixed width, so the buttons beside it stay put as the
+  // number changes, and it is re-measured when the font changes.
+  void zoomPercentageKeepsItsWidth() {
+    DocumentView *doc = window()->openFile(file(QStringLiteral("a.md")));
+    auto *reset =
+        window()->findChild<QToolButton *>(QStringLiteral("zoomReset"));
+    auto *zoomIn = window()->findChild<QToolButton *>(QStringLiteral("zoomIn"));
+    QVERIFY(reset && zoomIn);
+    settle();
+    const int width = reset->width();
+    const int inX = zoomIn->mapTo(window(), QPoint()).x();
+    for(int i = 0; i < 6; ++i) doc->zoomIn();
+    settle();
+    QVERIFY(reset->text() != QStringLiteral("100%"));
+    QCOMPARE(reset->width(), width);
+    QCOMPARE(zoomIn->mapTo(window(), QPoint()).x(), inX);
+    for(int i = 0; i < 12; ++i) doc->zoomOut();
+    settle();
+    QCOMPARE(reset->width(), width);
+    QCOMPARE(zoomIn->mapTo(window(), QPoint()).x(), inX);
+
+    // Zoom stops at 999%, so the label never needs a fourth digit.
+    for(int i = 0; i < 300; ++i) doc->zoomIn();
+    settle();
+    QVERIFY(doc->zoomPercent() <= 999);
+    QVERIFY(doc->zoomPercent() > 900);
+    QCOMPARE(reset->width(), width);
+    QCOMPARE(zoomIn->mapTo(window(), QPoint()).x(), inX);
+
+    // And it stops above 0%: the document font never goes below 1 point.
+    for(int i = 0; i < 600; ++i) doc->zoomOut();
+    settle();
+    QVERIFY(doc->zoomPercent() > 0);
+    QVERIFY(doc->zoomPercent() < 20);
+    QCOMPARE(reset->width(), width);
+
+    // A bigger font on the label (however it arrives) widens it to fit.
+    QFont bigger = reset->font();
+    bigger.setPointSizeF(bigger.pointSizeF() * 2);
+    reset->setFont(bigger);
+    settle();
+    QVERIFY(reset->width() > width);
+    QVERIFY(reset->width() >=
+            QFontMetrics(bigger).horizontalAdvance(QStringLiteral("999%")));
+  }
+
   // === Theme changes reach every open document ===========================
 
   void followingTheSystemReThemesOpenDocuments() {
