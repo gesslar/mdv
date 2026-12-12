@@ -4,51 +4,11 @@ A fast, minimal desktop Markdown viewer built with Qt 6 and C++.
 
 ## Install
 
-All latest and previous versions can be found on the
-**[Releases](https://github.com/gesslar/mdv/releases/)** page.
+mdv is available for Windows, Linux, and macOS. For installation instructions,
+see the [mdv website](https://m-d-v.app) or download from the
+[latest release](https://github.com/gesslar/mdv/releases/latest/).
 
-### Windows
-
-- **[Microsoft Store](https://apps.microsoft.com/detail/9mzc59706nbn)**: installs and
-  updates through the Store.
-
-### macOS
-
-- **Disk image** (Apple Silicon, macOS 13 or newer). Download
-`mdv-<version>-macos-arm64.dmg` from the
-[latest release](https://github.com/gesslar/mdv/releases/latest/), open it and drag
-mdv to Applications. It's signed with an Apple Developer ID and notarized, so it
-opens like any other app.
-
-### Linux
-
-- **AppImage** (any x86_64 distribution: it carries its own libraries,
-glibc included). Download
-`mdv-<version>-x86_64.AppImage` from the
-[latest release](https://github.com/gesslar/mdv/releases/latest/), make it executable
-(`chmod +x`) and run it.
-
-- **Flatpak** (any distribution).
-
-  ```sh
-  flatpak install https://fp.gesslar.dev/dev.gesslar.mdv.flatpakref
-  ```
-
-- **Fedora** (`.rpm`). Add the repository once, then install.
-
-  ```sh
-  curl -fsSL https://rpm.gesslar.dev/yes-daddy | sudo bash
-  sudo dnf install -y mdv
-  ```
-
-- **Debian and Ubuntu** (`.deb`; Ubuntu 26.04+ or Debian testing). Add the repository
-  once, then install.
-
-  ```sh
-  curl -fsSL https://deb.gesslar.dev/yes-daddy | sudo bash
-  sudo apt install -y mdv
-  ```
-
+### Authentic
 
 The packages and repositories are signed with the key published at
 [gesslar/Maint](https://github.com/gesslar/Maint/blob/main/keys/gesslar.dev.asc)
