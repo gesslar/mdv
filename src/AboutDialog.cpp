@@ -66,7 +66,7 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent) {
   auto *github =
       buttons->addButton(tr("View on &GitHub"), QDialogButtonBox::ActionRole);
   github->setObjectName(QStringLiteral("viewOnGitHub"));
-  connect(github, &QPushButton::clicked, this, [repo]() {
+  connect(github, &QPushButton::clicked, this, [repo] {
     QDesktopServices::openUrl(QUrl(repo));
   });
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
