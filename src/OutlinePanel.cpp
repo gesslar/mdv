@@ -1,11 +1,15 @@
 #include "OutlinePanel.h"
 
+#include <functional>
+#include <utility>
+
 #include <QAbstractItemView>
 #include <QEvent>
 #include <QFont>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHelpEvent>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
 #include <QPainter>
@@ -43,6 +47,28 @@ public:
       return;
     QProxyStyle::drawPrimitive(pe, opt, p, w);
   }
+};
+
+// Reports when a key press picks a row: the arrow keys, Home/End, Page Up/Down
+// and typing a heading's first letters move to another one, and Enter picks
+// the current one again. Watching the keys rather than the tree's
+// current-item signal keeps this apart from the scroll-spy, which moves the
+// current row as the page scrolls.
+class OutlineTree : public QTreeWidget {
+public:
+  OutlineTree(QWidget *parent, std::function<void()> rowPicked)
+      : QTreeWidget(parent), m_rowPicked(std::move(rowPicked)) {}
+
+protected:
+  void keyPressEvent(QKeyEvent *e) override {
+    const QTreeWidgetItem *before = currentItem();
+    QTreeWidget::keyPressEvent(e);
+    const bool enter = e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter;
+    if(currentItem() && (enter || currentItem() != before)) m_rowPicked();
+  }
+
+private:
+  std::function<void()> m_rowPicked;
 };
 
 }  // namespace
@@ -97,7 +123,9 @@ OutlinePanel::OutlinePanel(QWidget *parent) : QWidget(parent) {
             else if(chosen == hide) emit hideRequested();
           });
 
-  m_tree = new QTreeWidget(this);
+  m_tree = new OutlineTree(this, [this] {
+    activate(m_tree->currentItem());
+  });
   m_tree->setObjectName(QStringLiteral("outlineTree"));
   m_tree->setHeaderHidden(true);
   m_tree->setIndentation(12);
@@ -114,8 +142,7 @@ OutlinePanel::OutlinePanel(QWidget *parent) : QWidget(parent) {
   m_tree->viewport()->installEventFilter(this);
   connect(m_tree, &QTreeWidget::itemClicked, this,
           [this](QTreeWidgetItem *item, int /*column*/) {
-            const QString id = item->data(0, Qt::UserRole).toString();
-            if(!id.isEmpty()) emit headingActivated(id);
+            activate(item);
           });
 
   m_placeholder = new QLabel(tr("No headings"), this);
@@ -173,6 +200,11 @@ void OutlinePanel::setHeadings(const QList<mdv::Heading> &headings) {
   const bool empty = headings.isEmpty();
   m_tree->setVisible(!empty);
   m_placeholder->setVisible(empty);
+}
+
+void OutlinePanel::activate(const QTreeWidgetItem *item) {
+  const QString id = item->data(0, Qt::UserRole).toString();
+  if(!id.isEmpty()) emit headingActivated(id);
 }
 
 void OutlinePanel::setCurrentHeading(const QString &anchorId) {

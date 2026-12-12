@@ -36,6 +36,7 @@ public:
   void setSide(OutlineSide side);
 
 signals:
+  // The reader picked this row, by clicking it or moving to it with the keys.
   void headingActivated(const QString &anchorId);
   void hideRequested();
   void moveToOtherSideRequested();
@@ -50,6 +51,8 @@ protected:
 
 private:
   void refreshTheme();
+  // Report `item` as picked by the reader.
+  void activate(const QTreeWidgetItem *item);
 
   QLabel *m_title = nullptr;
   QToolButton *m_collapseButton = nullptr;
