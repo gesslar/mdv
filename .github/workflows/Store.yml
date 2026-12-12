@@ -1,0 +1,137 @@
+# Store: send a release's MSIX to the Microsoft Store.
+#
+# Called by the Release workflow after each new release (mode: submit), and
+# runs on its own (Actions → Store → Run workflow) to check the credentials
+# or to send the MSIX from an earlier Release run.
+#
+#   check    sign in and print the current submission's status; changes nothing
+#   draft    upload the package to a new submission and leave it unsubmitted,
+#            to review and submit in Partner Center
+#   submit   upload the package and submit it for certification
+#
+# A new submission starts as a copy of the last published one, so the listing,
+# price and screenshots carry over. Creating it DELETES any unfinished
+# submission, so this stops if one exists: always while one is being certified,
+# and for a draft unless replace_draft is set.
+#
+# Repository secrets: MS_TENANT_ID, MS_CLIENT_ID and MS_CLIENT_SECRET (an
+# Entra app with the Manager role in Partner Center), MS_SELLER_ID, and
+# MS_STORE_ID (the product's Store ID).
+
+name: Store
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check: sign in only. draft: upload, don't submit. submit: upload and submit."
+        type: choice
+        options: [check, draft, submit]
+        default: check
+      run_id:
+        description: "Release run to take the MSIX from (the number in its URL); for draft and submit"
+        type: string
+        default: ""
+      replace_draft:
+        description: "Delete an unfinished draft in Partner Center, if there is one"
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      mode:
+        type: string
+        default: submit
+      run_id:
+        type: string
+        default: ""
+      replace_draft:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read  # download the MSIX from another run
+
+# One at a time: two submissions would delete each other.
+concurrency:
+  group: microsoft-store
+  cancel-in-progress: false
+
+jobs:
+  store:
+    name: Microsoft Store
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      MODE: ${{ inputs.mode || 'check' }}
+      MS_STORE_ID: ${{ secrets.MS_STORE_ID }}
+    steps:
+      - name: Download the MSIX
+        if: env.MODE != 'check'
+        uses: actions/download-artifact@v8
+        with:
+          name: store-msix
+          path: msix
+          run-id: ${{ inputs.run_id || github.run_id }}
+          github-token: ${{ github.token }}
+
+      # Pinned by commit: this step's tool is handed the Store credentials.
+      - name: Install the Store CLI
+        uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0  # v1.4
+        with:
+          version: v0.4.5
+
+      - name: Sign in
+        env:
+          MS_TENANT_ID: ${{ secrets.MS_TENANT_ID }}
+          MS_SELLER_ID: ${{ secrets.MS_SELLER_ID }}
+          MS_CLIENT_ID: ${{ secrets.MS_CLIENT_ID }}
+          MS_CLIENT_SECRET: ${{ secrets.MS_CLIENT_SECRET }}
+        run: |
+          for name in MS_TENANT_ID MS_SELLER_ID MS_CLIENT_ID MS_CLIENT_SECRET MS_STORE_ID; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error title=Missing secret::$name is not set; see RELEASE.md."
+              exit 1
+            fi
+          done
+          msstore reconfigure --tenantId "$MS_TENANT_ID" --sellerId "$MS_SELLER_ID" \
+            --clientId "$MS_CLIENT_ID" --clientSecret "$MS_CLIENT_SECRET"
+
+      - name: Check the current submission
+        env:
+          REPLACE_DRAFT: ${{ inputs.replace_draft }}
+        run: |
+          set -o pipefail
+          msstore submission status "$MS_STORE_ID" | tee status.txt
+          status=$(sed -E 's/\x1b\[[0-9;]*m//g' status.txt \
+            | sed -nE 's/.*Submission Status = ([A-Za-z]+).*/\1/p' | head -1)
+          echo "Status: ${status:-unknown}"
+          [[ "$MODE" == check ]] && exit 0
+
+          case "$status" in
+            Published) ;;
+            PendingCommit|CommitFailed|Canceled)
+              if [[ "$REPLACE_DRAFT" != true ]]; then
+                echo "::error title=Unfinished submission::Partner Center has one ($status). Submit or delete it there, or run this again with replace_draft."
+                exit 1
+              fi ;;
+            *)
+              echo "::error title=Submission in progress::The current one is '${status:-unknown}'. Wait for it to finish, then run this again."
+              exit 1 ;;
+          esac
+
+      - name: Upload the package
+        if: env.MODE != 'check'
+        run: |
+          shopt -s nullglob
+          files=(msix/*.msix)
+          if [[ ${#files[@]} -ne 1 ]]; then
+            echo "::error title=No single MSIX::Expected one .msix, found ${#files[@]}."
+            exit 1
+          fi
+          args=(--appId "$MS_STORE_ID" --uploadTimeout 600)
+          [[ "$MODE" == submit ]] || args+=(--noCommit)
+          msstore publish "${files[0]}" "${args[@]}"
