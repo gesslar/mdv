@@ -45,6 +45,7 @@ private slots:
   // Point the View ▸ Outline toggle at `doc`: reflect its outline state and
   // follow its later toggles, dropping the previous document's connection.
   void syncOutlineAction(DocumentView *doc);
+  void syncZoom(DocumentView *doc);
   void rebuildRecentMenu();
   void onPreferences();
   void onPreferencesApplied();
@@ -83,4 +84,15 @@ private:
   // m_outlineConn follows that document's outlineVisibilityChanged.
   QAction *m_outlineAction = nullptr;
   QMetaObject::Connection m_outlineConn;
+
+  // View ▸ Zoom In / Zoom Out / Reset Zoom, and their status-bar buttons on
+  // the right (out, reset, in). The reset button shows the active document's
+  // zoom percentage; m_zoomConn follows that document's zoomChanged.
+  QAction *m_zoomInAction = nullptr;
+  QAction *m_zoomOutAction = nullptr;
+  QAction *m_zoomResetAction = nullptr;
+  QToolButton *m_zoomInButton = nullptr;
+  QToolButton *m_zoomOutButton = nullptr;
+  QToolButton *m_zoomResetButton = nullptr;
+  QMetaObject::Connection m_zoomConn;
 };

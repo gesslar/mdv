@@ -164,7 +164,7 @@ QT_QPA_PLATFORM=offscreen build/tests/tst_markdown slugs
 | `tst_contenttheme` | Themes: loading, colour rules, import/remove |
 | `tst_documentview` | One open document: rendering, links, find, zoom, hot reload, copy button |
 | `tst_editor` | Tabs, pinning, splits, dragging tabs between groups |
-| `tst_mainwindow` | Title/status bar, recent files, menus, shortcuts |
+| `tst_mainwindow` | Title/status bar, zoom buttons, recent files, menus, shortcuts |
 | `tst_preferences` | The Preferences dialog |
 
 **Known bugs.** A test that pins down a bug nobody has fixed yet is marked

@@ -339,9 +339,39 @@ void DocumentView::applyDocumentFont() {
   // Ctrl+wheel zoomIn/zoomOut — which works in points — scales it.
   const int size = s.value(QStringLiteral("fonts/prose.size"), 14).toInt();
   f.setPointSize(size);
+  m_baseFontSize = size;
 
   m_browser->document()->setDefaultFont(f);
   applyTabWidth();
+  emit zoomChanged(zoomPercent());
+}
+
+void DocumentView::zoomBy(int steps) {
+  // Step the DOCUMENT's font, one point per step. QTextEdit::zoomIn /
+  // zoomOut would step the widget's font instead and push that onto the
+  // document — replacing the prose family and size from Preferences with the
+  // UI font on the first step.
+  QTextDocument *doc = m_browser->document();
+  QFont f = doc->defaultFont();
+  const qreal size = f.pointSizeF() + steps;
+  if(steps == 0 || size < 1) return;
+  f.setPointSizeF(size);
+  doc->setDefaultFont(f);
+  // Heading fragments carry absolute sizes that don't follow the default
+  // font, so re-derive them.
+  applyHeadingSizes();
+  emit zoomChanged(zoomPercent());
+}
+
+void DocumentView::resetZoom() {
+  const qreal size = m_browser->document()->defaultFont().pointSizeF();
+  zoomBy(qRound(m_baseFontSize - size));
+}
+
+int DocumentView::zoomPercent() const {
+  if(m_baseFontSize <= 0) return 100;
+  return qRound(m_browser->document()->defaultFont().pointSizeF() * 100.0 /
+                m_baseFontSize);
 }
 
 void DocumentView::applyTabWidth() {
@@ -492,20 +522,7 @@ bool DocumentView::eventFilter(QObject *watched, QEvent *event) {
       const int steps = m_zoomAccum / 120;
       if(steps != 0) {
         m_zoomAccum -= steps * 120;
-        // Step the DOCUMENT's font, one point per notch. QTextEdit::zoomIn /
-        // zoomOut would step the widget's font instead and push that onto the
-        // document — replacing the prose family and size from Preferences
-        // with the UI font on the first notch.
-        QTextDocument *doc = m_browser->document();
-        QFont f = doc->defaultFont();
-        const qreal size = f.pointSizeF() + steps;
-        if(size >= 1) {
-          f.setPointSizeF(size);
-          doc->setDefaultFont(f);
-          // Heading fragments carry absolute sizes that don't follow the
-          // default font, so re-derive them.
-          applyHeadingSizes();
-        }
+        zoomBy(steps);
       }
       return true;  // consume — we own Ctrl+wheel zoom
     }

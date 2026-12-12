@@ -77,7 +77,9 @@ The packages and repositories are signed with the key published at
 - **Familiar shortcuts** — `Ctrl+W` close, `Ctrl+Shift+T` reopen, `Ctrl+\`
   split, `Ctrl+PgUp`/`PgDn` to cycle tabs, and more
 - **Preferences** — pick or import content themes (or follow the system
-  light/dark scheme), set the prose/monospace fonts; `Ctrl`+scroll to zoom
+  light/dark scheme), set the prose/monospace fonts
+- **Zoom** — `Ctrl`+scroll, `Ctrl`+`+`/`-` (`Ctrl`+`0` resets), or the zoom
+  buttons at the right of the status bar, which show the current percentage
 - **CLI** — pass one or more file paths: `mdv a.md b.md`
 
 ## Building
