@@ -354,9 +354,19 @@ void DocumentView::zoomBy(int steps) {
   // UI font on the first step.
   QTextDocument *doc = m_browser->document();
   QFont f = doc->defaultFont();
-  const qreal size = f.pointSizeF() + steps;
-  if(steps == 0 || size < 1) return;
-  f.setPointSizeF(size);
+  if(steps == 0) return;
+  // Limits: no smaller than 1pt, and no larger than shows as 999%, so the
+  // status bar's percentage never needs a fourth digit. A multi-step request
+  // (a fast Ctrl+wheel) goes as far as the limit allows rather than being
+  // dropped whole. Steps stay whole points from the current size.
+  const qreal current = f.pointSizeF();
+  int allowed = steps;
+  while(allowed < 0 && current + allowed < 1) ++allowed;
+  while(allowed > 0 && m_baseFontSize > 0 &&
+        qRound((current + allowed) * 100.0 / m_baseFontSize) > 999)
+    --allowed;
+  if(allowed == 0) return;
+  f.setPointSizeF(current + allowed);
   doc->setDefaultFont(f);
   // Heading fragments carry absolute sizes that don't follow the default
   // font, so re-derive them.

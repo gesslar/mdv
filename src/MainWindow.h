@@ -47,6 +47,9 @@ private slots:
   // follow its later toggles, dropping the previous document's connection.
   void syncOutlineAction(DocumentView *doc);
   void syncZoom(DocumentView *doc);
+  // Fix the zoom percentage's width to its widest three-digit value in the
+  // current font, so the buttons beside it never move as the number changes.
+  void sizeZoomLabel();
   void rebuildRecentMenu();
   void onPreferences();
   void onPreferencesApplied();
