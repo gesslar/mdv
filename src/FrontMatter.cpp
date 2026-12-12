@@ -242,13 +242,16 @@ FrontMatter parseFrontMatter(const QString &text) {
       return result;
     }
     // Below a key, an indented line carries on its value. At the margin only a
-    // list can, under a key with no value of its own, and the closing bracket
-    // of an inline collection.
+    // list can, under a key with no value of its own (an &anchor or !tag only
+    // labels the list), and the closing bracket of an inline collection.
+    static const QRegularExpression noValue(
+        QStringLiteral("^(?:[&!]\\S*(?:\\s+|$))*$"));
     const QString own = withoutComment(inlineValue);
-    const bool continues = isBlank(*line) || line->at(0).isSpace() ||
-                           (isListItem(*line) && own.isEmpty()) ||
-                           (line->startsWith(u']') && own.startsWith(u'[')) ||
-                           (line->startsWith(u'}') && own.startsWith(u'{'));
+    const bool continues =
+        isBlank(*line) || line->at(0).isSpace() ||
+        (isListItem(*line) && noValue.match(own).hasMatch()) ||
+        (line->startsWith(u']') && own.startsWith(u'[')) ||
+        (line->startsWith(u'}') && own.startsWith(u'{'));
     if(continues) {
       if(key.isEmpty() && !isBlank(*line)) return {};
       below << *line;

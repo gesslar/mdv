@@ -221,6 +221,7 @@ private slots:
         true);
     row("list of maps", "by:\n  - name: A\n  - name: B", "by",
         "- name: A\n- name: B", true);
+    row("labelled list", "tags: &t\n- a\n- b", "tags", "&t\n- a\n- b", true);
     row("nested inline", "x: [a, [b]]", "x", "[a, [b]]", true);
     row("inline map", "x: {a: 1}", "x", "{a: 1}", true);
     row("unclosed quote", "x: \"abc", "x", "\"abc", true);
