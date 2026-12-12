@@ -21,6 +21,8 @@
 name: Store
 
 on:
+  push:  # TEMP: test before merging
+    branches: [ci/store-publish]
   workflow_dispatch:
     inputs:
       mode:
