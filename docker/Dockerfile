@@ -9,19 +9,16 @@
 #
 #   make linux           # build the image (if needed) + run all formats as you
 #
-# Note: a Fedora base means the same recent glibc + RELR libs as the host, so the
-# AppImage's glibc floor is unchanged. The win is reproducibility + CI, not
-# old-distro portability. The AppImage stays patchelf-free (scripts/appimage.sh).
+# Note: the AppImage bundles its own glibc and loader, so this Fedora base sets
+# no glibc floor for it. It stays patchelf-free (scripts/appimage.sh).
 #
 # The Fedora release is a build argument (default below), so one Dockerfile
 # serves every release we package for. docker/dist.sh builds one image per
 # release (`--build-arg FEDORA=<n>`): the .rpm is built once per supported
 # release, everything else on the base release.
 #
-# About the base release and the AppImage: the AppImage bundles this base's libs
-# but loads host-provided ones (libselinux, glibc, ...) at run time; if the base
-# were OLDER than the run host, a host lib could demand symbols the bundled
-# (older) lib lacks and the app aborts.
+# About the base release and the AppImage: the AppImage bundles every lib it
+# loads, glibc included, from this base, so it does not depend on the host's.
 #
 # --platform=linux/amd64 pins the image to x86_64 regardless of build host: a
 # no-op on x86_64, and on an arm64 host it

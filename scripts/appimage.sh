@@ -11,8 +11,14 @@
 # closure byte-pristine and resolve it at runtime via a wrapper AppRun that sets
 # LD_LIBRARY_PATH. (See git history / DEVELOPMENT.md for the full diagnosis.)
 #
-# Run from the repo root after `make release`. Needs: appimagetool on PATH, the
-# two excludelists in scripts/, and qmake6 (for the Qt plugin dir).
+# Self-contained: the AppImage carries its own glibc and loader, and AppRun
+# starts mdv through that loader. Nothing is taken from the host, so it runs
+# on distributions older than the build container (AppImageHub tests on the
+# oldest supported Ubuntu LTS). Everything the bundled glibc loads must come
+# from the bundle too, so no library is excluded.
+#
+# Run from the repo root after `make release`. Needs: appimagetool on PATH and
+# qmake6 (for the Qt plugin dir).
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -38,14 +44,11 @@ for cat in platforms imageformats iconengines styles platformthemes generic; do
   [ -d "$QT_PLUGINS/$cat" ] && cp -rL "$QT_PLUGINS/$cat" "$APPDIR/usr/plugins/"
 done
 
-# 3. Copy the shared-library closure PRISTINE (recursive ldd), minus the
-#    host-provided excludelist (upstream AppImage list + scripts/excludelist.mdv).
-EXCL="$(cat scripts/excludelist scripts/excludelist.mdv \
-  | grep -vE '^[[:space:]]*#|^[[:space:]]*$' | sed 's/[[:space:]]*#.*//;s/[[:space:]]//g' | sort -u)"
+# 3. Copy the whole shared-library closure PRISTINE (recursive ldd), glibc
+#    included, plus the program interpreter (the loader) that AppRun runs.
 collect() {
   ldd "$1" 2>/dev/null | awk '/=> \// {print $3}' | while read -r so; do
     b="$(basename "$so")"
-    printf '%s\n' "$EXCL" | grep -qxF "$b" && continue
     [ -e "$APPDIR/usr/lib/$b" ] && continue
     cp -L "$so" "$APPDIR/usr/lib/$b" && echo "$APPDIR/usr/lib/$b"
   done
@@ -56,17 +59,21 @@ while [ -n "$queue" ]; do
   for f in $queue; do next="$next $(collect "$f")"; done
   queue="$next"
 done
-echo "    bundled $(ls "$APPDIR/usr/lib" | wc -l) libs (pristine)"
+LOADER="$(ldd "$APPDIR/usr/bin/mdv" | awk '$1 ~ /^\// {print $1; exit}')"
+[ -n "$LOADER" ] || { echo "appimage.sh: mdv has no program interpreter" >&2; exit 1; }
+cp -L "$LOADER" "$APPDIR/usr/lib/$(basename "$LOADER")"
+echo "    bundled $(ls "$APPDIR/usr/lib" | wc -l) libs (pristine, glibc included)"
 
-# 4. Wrapper AppRun: resolves the pristine libs via LD_LIBRARY_PATH — no per-lib
-#    RUNPATH, so no ELF was rewritten and nothing is corrupted.
-cat > "$APPDIR/AppRun" <<'EOF'
+# 4. Wrapper AppRun: runs mdv through the bundled loader, with the bundled libs
+#    as its only library path. No per-lib RUNPATH, so no ELF was rewritten and
+#    nothing is corrupted. --library-path applies to this process only, so
+#    programs mdv starts (a browser for a link) get the host's own libraries.
+cat > "$APPDIR/AppRun" <<EOF
 #!/bin/sh
-HERE="$(dirname "$(readlink -f "$0")")"
-export LD_LIBRARY_PATH="$HERE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-export QT_PLUGIN_PATH="$HERE/usr/plugins"
-export QT_QPA_PLATFORM_PLUGIN_PATH="$HERE/usr/plugins/platforms"
-exec "$HERE/usr/bin/mdv" "$@"
+HERE="\$(dirname "\$(readlink -f "\$0")")"
+export QT_PLUGIN_PATH="\$HERE/usr/plugins"
+export QT_QPA_PLATFORM_PLUGIN_PATH="\$HERE/usr/plugins/platforms"
+exec "\$HERE/usr/lib/$(basename "$LOADER")" --library-path "\$HERE/usr/lib" "\$HERE/usr/bin/mdv" "\$@"
 EOF
 chmod +x "$APPDIR/AppRun"
 
