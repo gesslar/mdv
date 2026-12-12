@@ -156,10 +156,12 @@ QString ContentTheme::fontValue(const QString &key) const {
 
   if(key == "fonts.prose") return QStringLiteral("sans-serif");
   if(key == "fonts.mono") {
-    // Windows has no font called "monospace", and Qt would fall back to a
-    // proportional one (Tahoma).
-#ifdef Q_OS_WIN
+    // Windows and macOS have no font called "monospace", and Qt would fall
+    // back to a proportional one, so name one that ships with the system.
+#if defined(Q_OS_WIN)
     return QStringLiteral("Consolas");
+#elif defined(Q_OS_MACOS)
+    return QStringLiteral("Menlo");
 #else
     return QStringLiteral("monospace");
 #endif
