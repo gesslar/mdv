@@ -18,6 +18,7 @@
 #include <QStyleHints>
 #include <QTabBar>
 #include <QTimer>
+#include <QtMath>
 
 #include "DocumentHarness.h"
 #include "EditorArea.h"
@@ -775,6 +776,60 @@ private slots:
     QVERIFY(reset->width() > width);
     QVERIFY(reset->width() >=
             QFontMetrics(bigger).horizontalAdvance(QStringLiteral("999%")));
+  }
+
+  // === Scrolling ==========================================================
+
+  // tests/fixtures/long-code-tail.md: a long document whose last part is large
+  // code blocks with long lines. While Qt lays it out in steps, QTextEdit sizes
+  // the scrollbar by scaling the height so far by the share of characters laid
+  // out, and long unwrapped lines pack many characters into little height, so
+  // the estimate overshoots. The scrollbar must end up matching the finished
+  // layout, or the document ends in a screenful (or more) of empty space.
+  void scrollRangeMatchesTheFinishedLayout() {
+    window()->resize(1500, 1000);
+    settle();
+    DocumentView *doc =
+        window()->openFile(fixture(QStringLiteral("long-code-tail.md")));
+    QVERIFY(doc);
+    settle();
+    QTextBrowser *b = browserOf(doc);
+    const qreal height =
+        b->document()->documentLayout()->documentSize().height();
+    const int expected = qMax(0, qCeil(height) - b->viewport()->height());
+    QTRY_VERIFY2(qAbs(b->verticalScrollBar()->maximum() - expected) <= 1,
+                 qPrintable(QStringLiteral("scroll max %1, expected %2")
+                                .arg(b->verticalScrollBar()->maximum())
+                                .arg(expected)));
+  }
+
+  // Zooming relays the document out; the scroll range must follow the new
+  // layout at every step, so zoom can't bring back the empty space either.
+  void zoomKeepsTheScrollRangeMatchingTheLayout() {
+    window()->resize(1500, 1000);
+    settle();
+    DocumentView *doc =
+        window()->openFile(fixture(QStringLiteral("long-code-tail.md")));
+    QVERIFY(doc);
+    settle();
+    QTextBrowser *b = browserOf(doc);
+    auto check = [&](const char *step) {
+      const qreal height =
+          b->document()->documentLayout()->documentSize().height();
+      const int expected = qMax(0, qCeil(height) - b->viewport()->height());
+      QTRY_VERIFY2(qAbs(b->verticalScrollBar()->maximum() - expected) <= 1,
+                   qPrintable(QStringLiteral("%1: scroll max %2, expected %3")
+                                  .arg(QLatin1String(step))
+                                  .arg(b->verticalScrollBar()->maximum())
+                                  .arg(expected)));
+    };
+    check("opened");
+    for(int i = 0; i < 4; ++i) doc->zoomIn();
+    check("zoomed in");
+    for(int i = 0; i < 8; ++i) doc->zoomOut();
+    check("zoomed out");
+    doc->resetZoom();
+    check("reset");
   }
 
   // === Theme changes reach every open document ===========================

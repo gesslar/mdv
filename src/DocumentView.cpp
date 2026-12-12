@@ -43,6 +43,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWheelEvent>
+#include <QtMath>
 
 #include "CodiconFont.h"
 #include "ContentTheme.h"
@@ -105,6 +106,7 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
             onScrolled();
             // Code blocks moved too; re-seat the copy button under the pointer.
             updateCopyButtonFromCursor();
+            resyncScrollRange();
           });
 
   // Each document carries its own outline panel beside the browser, so split
@@ -316,6 +318,28 @@ bool DocumentView::loadFile(const QString &path) {
   emit fileLoaded(m_filePath);
   emit headingsChanged();
   return true;
+}
+
+// Qt lays a long document out in steps, and while it does, QTextEdit sizes its
+// scrollbars from an estimate: the height so far, scaled up by the share of
+// characters laid out. Code blocks with long unwrapped lines pack many
+// characters into little height, so when they come late the estimate
+// overshoots, by over a screenful on some documents. The size-changed handler
+// above asks for heading positions, which finishes the layout on the spot, and
+// that path never reports the final size, so the estimate stuck and the
+// document ended in empty space. Once the size settles, report the real one.
+void DocumentView::resyncScrollRange() {
+  if(m_resyncQueued) return;
+  m_resyncQueued = true;
+  QTimer::singleShot(0, this, [this] {
+    m_resyncQueued = false;
+    QAbstractTextDocumentLayout *lay = m_browser->document()->documentLayout();
+    const QSizeF real = lay->documentSize();
+    const int expected =
+        qMax(0, qCeil(real.height()) - m_browser->viewport()->height());
+    if(qAbs(m_browser->verticalScrollBar()->maximum() - expected) > 1)
+      emit lay->documentSizeChanged(real);
+  });
 }
 
 void DocumentView::refresh() {

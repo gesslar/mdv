@@ -126,6 +126,14 @@ inline QPointF dragPos(const QPoint &p) { return QPointF(p); }
 inline QPoint dragPos(const QPoint &p) { return p; }
 #endif
 
+// Absolute path of a document in tests/fixtures/ (see its README). Fails the
+// run at once if the file is missing, rather than letting a test open nothing.
+inline QString fixture(const QString &name) {
+  const QString path = QDir(QStringLiteral(MDV_FIXTURES_DIR)).filePath(name);
+  if(!QFileInfo::exists(path)) qFatal("missing fixture %s", qPrintable(path));
+  return path;
+}
+
 // Write a UTF-8 text file and return its absolute path.
 inline QString writeFile(const QString &dir, const QString &name,
                          const QByteArray &content) {

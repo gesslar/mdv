@@ -167,6 +167,11 @@ QT_QPA_PLATFORM=offscreen build/tests/tst_markdown slugs
 | `tst_mainwindow` | Title/status bar, zoom buttons, recent files, menus, shortcuts |
 | `tst_preferences` | The Preferences dialog |
 
+**Fixtures.** Most tests write their Markdown inline. Documents whose shape
+matters, or that are worth opening by hand, live in `tests/fixtures/` and are
+opened with `fixture("name.md")`; its README lists each one and what it is for.
+`build/mdv tests/fixtures/long-code-tail.md` shows one in the app.
+
 **Known bugs.** A test that pins down a bug nobody has fixed yet is marked
 `QEXPECT_FAIL("", "KNOWN BUG: …")`. It shows as `XFAIL` in verbose output and
 does not fail the run. `rg "KNOWN BUG" tests/` lists them all. When you fix one,
