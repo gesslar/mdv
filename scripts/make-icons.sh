@@ -8,7 +8,8 @@
 # installer icon), plus resources/icons/catalog/{64x64,128x128}/mdv.png, the
 # icons the Flatpak's AppStream catalog carries so app stores can show mdv
 # before it is installed (scripts/flatpak-catalog.sh), and resources/icons/mdv.icns,
-# the macOS app bundle icon. Each size is downscaled from one 2048 px render,
+# the macOS app bundle icon, and resources/icons/mdv-watermark.png, the shape an
+# empty window shows (from mdv-watermark.svg). Each size is downscaled from one 2048 px render,
 # so small sizes stay sharp. Run scripts/msix/make-assets.sh afterwards for the
 # Store logos.
 set -euo pipefail
@@ -62,6 +63,11 @@ body = b"".join(t.encode() + struct.pack(">I", len(png[s]) + 8) + png[s]
 open(out, "wb").write(b"icns" + struct.pack(">I", len(body) + 8) + body)
 PY
 
+# 800 px: mdv draws it up to 200 px wide, so it stays sharp at 400% scaling.
+magick -background none -density 384 "$DIR/mdv-watermark.svg" \
+  -filter Lanczos -resize 800x800 -strip "PNG32:$DIR/mdv-watermark.png"
+
+echo "==> $DIR/mdv-watermark.png"
 echo "==> $DIR/mdv.png"
 echo "==> $DIR/mdv.ico (${sizes[*]})"
 echo "==> $DIR/catalog/{64x64,128x128}/mdv.png"
