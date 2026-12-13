@@ -384,6 +384,12 @@ library it loads must be inside the bundle or part of macOS, it must start
 build must pass Gatekeeper (`spctl`). The release workflow runs it with its
 own Qt moved out of the way, so the app can't quietly load Qt from there.
 
+Clicking a Markdown file in Finder works through two pieces: the file types in
+`resources/Info.plist.in` put mdv on the list of apps for it, and `main.cpp`
+opens the file macOS then sends as an event, since it isn't on the command line.
+`scripts/check-macos-open.sh <mdv.app>` tries both. It runs on every pull
+request, and on the finished `.dmg`.
+
 The `.dmg` is arm64 only (the release workflow builds on Apple Silicon), and
 runs on macOS 13 or newer (`CMAKE_OSX_DEPLOYMENT_TARGET` in CMakeLists.txt).
 
@@ -551,6 +557,7 @@ resources/
   branding/                     # GitHub social preview card
   *.desktop, *.metainfo.xml.in  # Linux desktop entry and AppStream metadata
   mdv.rc                        # Windows exe icon and version resource
+  Info.plist.in                 # macOS app bundle: identity and file types
 cmake/                 # packaging (CPack, NSIS template, MSIX), uninstall
 scripts/               # AppImage build + lint, AppImage and Flatpak smoke tests, MSIX manifest and logos,
                        # Windows stage check, macOS .dmg and its check

@@ -14,7 +14,8 @@
 #   2. Start it with --version, then open a document in it and check it is
 #      still running. Hide the build machine's Qt first (the release workflow
 #      does), or the binary could quietly load Qt from there instead.
-#   3. If it carries a Developer ID signature, ask Gatekeeper (spctl) whether
+#   3. Open a document the way Finder does (check-macos-open.sh).
+#   4. If it carries a Developer ID signature, ask Gatekeeper (spctl) whether
 #      it would let the app run, as on a user's Mac.
 set -euo pipefail
 
@@ -75,6 +76,8 @@ else
   echo "mdv exited (status $rc) within 8 seconds of opening a document" >&2
   exit 1
 fi
+
+"$(dirname "$0")/check-macos-open.sh" "$app"
 
 # An ad hoc build has nothing for Gatekeeper to accept. Only the verdict and
 # its source are printed (--verbose=1): higher levels name the certificate's
