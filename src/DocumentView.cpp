@@ -62,13 +62,81 @@ QString propertiesOutlineId() { return QStringLiteral("mdv:properties"); }
 // The link behind the Properties bar: clicking it expands or collapses.
 QUrl propertiesToggleUrl() { return {QStringLiteral("mdv:toggle-properties")}; }
 
+// The text view. Its one change to QTextBrowser is what a double-click and drag
+// selects: Qt grows that selection only while the pointer is on a word, so the
+// closing paren or full stop at the end of a line could never be reached.
+class DocumentBrowser : public QTextBrowser {
+public:
+  using QTextBrowser::QTextBrowser;
+
+protected:
+  void mousePressEvent(QMouseEvent *e) override {
+    m_word = QTextCursor();
+    QTextBrowser::mousePressEvent(e);
+  }
+
+  void mouseDoubleClickEvent(QMouseEvent *e) override {
+    QTextBrowser::mouseDoubleClickEvent(e);
+    m_word = e->button() == Qt::LeftButton ? textCursor() : QTextCursor();
+  }
+
+  void mouseReleaseEvent(QMouseEvent *e) override {
+    m_word = QTextCursor();
+    QTextBrowser::mouseReleaseEvent(e);
+  }
+
+  // Auto-scrolling past the edge of the view comes through here as well.
+  void mouseMoveEvent(QMouseEvent *e) override {
+    QTextBrowser::mouseMoveEvent(e);
+    if((e->buttons() & Qt::LeftButton) && m_word.hasSelection())
+      extendPastWords(e->position().toPoint());
+  }
+
+private:
+  // Inside a word, Qt has already taken the word. Anywhere else (punctuation,
+  // a space, the end of a line) select exactly as far as the pointer.
+  void extendPastWords(const QPoint &pos) {
+    const int at = cursorForPosition(pos).position();
+    const int start = m_word.selectionStart();
+    const int end = m_word.selectionEnd();
+    if(at >= start && at <= end) return;
+
+    QTextCursor word(document());
+    word.setPosition(at);
+    word.select(QTextCursor::WordUnderCursor);
+    if(word.selectionStart() < at && at < word.selectionEnd()) return;
+
+    QTextCursor selection = textCursor();
+    selection.setPosition(at < start ? end : start);
+    selection.setPosition(at, QTextCursor::KeepAnchor);
+    if(selection.anchor() == textCursor().anchor() &&
+       selection.position() == textCursor().position())
+      return;
+    // Setting the cursor also scrolls it into view. A drag leaves the page
+    // where it is; only auto-scrolling moves it.
+    const int x = horizontalScrollBar()->value();
+    const int y = verticalScrollBar()->value();
+    setTextCursor(selection);
+    horizontalScrollBar()->setValue(x);
+    verticalScrollBar()->setValue(y);
+    // Qt offers only its own selections for middle-click paste (Linux).
+    QClipboard *clipboard = QGuiApplication::clipboard();
+    if(clipboard->supportsSelection())
+      clipboard->setMimeData(createMimeDataFromSelection(),
+                             QClipboard::Selection);
+  }
+
+  // The double-clicked word, while its button is still held.
+  QTextCursor m_word;
+};
+
 }  // namespace
 
 DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   auto *layout = new QVBoxLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);
 
-  m_browser = new QTextBrowser(this);
+  m_browser = new DocumentBrowser(this);
   m_vbar = new JumpScrollBar(Qt::Vertical, m_browser);
   m_browser->setVerticalScrollBar(m_vbar);
   applySmoothJumping();
