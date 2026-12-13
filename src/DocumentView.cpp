@@ -25,6 +25,7 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPalette>
+#include <QPointer>
 #include <QRect>
 #include <QRegularExpression>
 #include <QScopedValueRollback>
@@ -967,7 +968,7 @@ void DocumentView::showRendered(const mdv::RenderResult &rendered) {
   // Put together out of sight and then swapped in, so that it is laid out once.
   // Changed in place, the page is laid out again for each step: as it is
   // filled, when the tab width is set, and when the headings are sized.
-  const QTextDocument *old = m_browser->document();
+  const QPointer<QTextDocument> old = m_browser->document();
   auto *doc = new QTextDocument(m_browser);
   doc->setUndoRedoEnabled(false);
   doc->setDefaultStyleSheet(old->defaultStyleSheet());
@@ -976,7 +977,9 @@ void DocumentView::showRendered(const mdv::RenderResult &rendered) {
   doc->setDefaultTextOption(old->defaultTextOption());
   doc->setHtml(propertiesHtml() + rendered.html);
   applyHeadingSizes(doc);
-  m_browser->setDocument(doc);  // deletes the old one
+  m_browser->setExtraSelections({});  // Find's, which point into the old one
+  m_browser->setDocument(doc);
+  delete old;  // Qt only does this for the one the browser came with
   watchLayout();
   m_propertiesLength = propertiesLength();
 }

@@ -2121,6 +2121,71 @@ private slots:
                              3000);
   }
 
+  // Each redraw makes a new document; the one it replaces must go, or a file
+  // that keeps changing fills up the memory.
+  void replacedPagesAreNotKept() {
+    DocumentView *view = open("# Start\n");
+    QList<QPointer<QTextDocument>> pages;
+    for(int i = 0; i < 5; ++i) {
+      pages << browserOf(view)->document();
+      reloadWith(view, "# Page " + QByteArray::number(i) + "\n", false);
+      if(QTest::currentTestFailed()) return;
+    }
+    pages << browserOf(view)->document();
+    view->refresh();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    for(const QPointer<QTextDocument> &page : std::as_const(pages))
+      QVERIFY(page.isNull());
+    QCOMPARE(view->findChildren<QTextDocument *>().size(), 1);
+  }
+
+  // The page can change under a drag that started on the one before.
+  void aReloadInTheMiddleOfADragIsHarmless_data() {
+    QTest::addColumn<int>("clicks");
+    QTest::newRow("by letter") << 1;
+    QTest::newRow("by word") << 2;
+    QTest::newRow("by paragraph") << 3;
+  }
+
+  void aReloadInTheMiddleOfADragIsHarmless() {
+    QFETCH(int, clicks);
+    DocumentView *view = open("alpha bravo charlie delta\n\necho foxtrot\n");
+    QTextBrowser *b = browserOf(view);
+    QWidget *vp = b->viewport();
+    const auto at = [b](int position) {
+      QTextCursor c(b->document());
+      c.setPosition(position);
+      return b->cursorRect(c).center() + QPoint(2, 0);
+    };
+    const QPoint from = at(8);
+    if(clicks > 1) QTest::mouseDClick(vp, Qt::LeftButton, {}, from);
+    const auto send = [vp](QEvent::Type type, const QPoint &pos) {
+      QMouseEvent e(type, QPointF(pos), QPointF(vp->mapToGlobal(pos)),
+                    type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+                    type == QEvent::MouseButtonRelease ? Qt::NoButton
+                                                       : Qt::LeftButton,
+                    Qt::NoModifier);
+      QApplication::sendEvent(vp, &e);
+    };
+    // A double click ends with its second press still held.
+    send(clicks == 2 ? QEvent::MouseButtonDblClick : QEvent::MouseButtonPress,
+         from);
+    send(QEvent::MouseMove, at(14));
+    reloadWith(view, "alpha bravo charlie delta\n\necho foxtrot golf\n", false);
+    if(QTest::currentTestFailed()) return;
+    for(int position : {15, 8, 9, 2, 20, 30}) {
+      send(QEvent::MouseMove, at(position));
+      QCOMPARE(b->textCursor().document(), b->document());
+    }
+    send(QEvent::MouseButtonRelease, at(20));
+    b->copy();
+
+    // The next selection works as ever.
+    QTest::qWait(QApplication::doubleClickInterval() + 50);
+    QTest::mouseDClick(vp, Qt::LeftButton, {}, at(8));
+    QCOMPARE(b->textCursor().selectedText(), QStringLiteral("bravo"));
+  }
+
   // Saved again while the page is being redrawn for the save before.
   void aSaveDuringTheRedrawIsNotMissed_data() {
     QTest::addColumn<bool>("opening");
@@ -2672,6 +2737,7 @@ private slots:
     writeFile(dir(), QStringLiteral("doc.md"), "# v2\n\nbody\n");
     QTRY_VERIFY_WITH_TIMEOUT(
         browserOf(view)->toPlainText().contains(QStringLiteral("v2")), 3000);
+    doc = browserOf(view)->document();  // a reload makes a new one
     QCOMPARE(doc->defaultFont().pointSizeF(), zoomed);
     QCOMPARE(headingPointSize(doc, 1), h1);
   }
