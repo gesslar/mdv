@@ -12,6 +12,7 @@
 class FindBar;
 class JumpScrollBar;
 class OutlinePanel;
+class QFile;
 class QFileSystemWatcher;
 class QSplitter;
 class QTextBrowser;
@@ -128,6 +129,9 @@ public:
   // Start/stop watching the file on disk. While watching, an external write
   // triggers an in-place reload that preserves zoom and scroll position.
   void setWatching(bool on);
+
+  // Read the file again now, watched or not. Says so if it can't be read.
+  void reload();
 
 signals:
   void fileLoaded(const QString &canonicalPath);
@@ -283,6 +287,9 @@ private:
   // Re-render the file in place, preserving zoom (the font is left untouched)
   // and scroll position (remapped across the edit via remapAnchor).
   void reloadFromDisk();
+  // Show what `file` (this document's, opened again) holds now, keeping the
+  // reader's place and zoom.
+  void showNewContent(QFile &file);
 
   // Size <h1>..<h6> from the document's default font. Qt's HTML importer
   // stamps a relative FontSizeAdjustment on headings that overrides any

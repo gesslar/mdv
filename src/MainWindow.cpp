@@ -209,6 +209,15 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
   auto *viewMenu = new QMenu(tr("&View"), this);
 
+  m_reloadAction = viewMenu->addAction(tr("Re&load"));
+  m_reloadAction->setShortcuts(
+      {QKeySequence(Qt::CTRL | Qt::Key_R), QKeySequence(Qt::Key_F5)});
+  m_reloadAction->setEnabled(false);
+  connect(m_reloadAction, &QAction::triggered, this, [this] {
+    if(auto *doc = m_area->currentDocument()) doc->reload();
+  });
+  viewMenu->addSeparator();
+
   auto *splitRightAction = viewMenu->addAction(tr("Split &Right"));
   splitRightAction->setShortcut(QKeySequence(tr("Ctrl+\\")));
   connect(splitRightAction, &QAction::triggered, this,
@@ -596,6 +605,7 @@ void MainWindow::changeEvent(QEvent *e) {
 }
 
 void MainWindow::onCurrentDocumentChanged(DocumentView *doc) {
+  m_reloadAction->setEnabled(doc != nullptr);
   syncOutlineAction(doc);
   syncPropertiesAction(doc);
   syncZoom(doc);
