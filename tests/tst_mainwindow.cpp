@@ -362,7 +362,7 @@ private slots:
   }
 
   // Ctrl+Shift+T does the same with the menus closed, after a fresh start.
-  void ctrlShiftOReopensEveryRecentFile() {
+  void ctrlShiftTReopensEveryRecentFile() {
     window()->openFile(file(QStringLiteral("a.md")));
     window()->openFile(file(QStringLiteral("b.md")));
     relaunch();
