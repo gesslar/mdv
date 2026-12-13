@@ -543,6 +543,7 @@ src/                        # the app
   JumpScrollBar.{h,cpp}     # the document scrollbar, which glides on jumps
   FindBar.{h,cpp}           # find-in-document bar
   OutlinePanel.{h,cpp}      # heading outline
+  Watermark.{h,cpp}         # logo and shortcuts shown by an empty group
   FrontMatter.{h,cpp}       # splits off and reads a document's front matter
   Markdown.{h,cpp}          # md4c → HTML, with code-block post-processing
   Highlighter.{h,cpp}       # KSyntaxHighlighting → themed inline-styled spans
@@ -557,7 +558,8 @@ resources/
   themes/*.content.json         # bundled content themes (3 dark/light pairs)
   icons/, fonts/                # app icon (mdv.svg is the source; scripts/make-icons.sh
                                 # renders mdv.png, mdv.ico, mdv.icns and the
-                                # Flatpak catalog icons in catalog/), icon font,
+                                # Flatpak catalog icons in catalog/, and
+                                # mdv-watermark.svg to .png), icon font,
                                 # emoji font (from scripts/make-emoji-font.sh)
   branding/                     # GitHub social preview card
   *.desktop, *.metainfo.xml.in  # Linux desktop entry and AppStream metadata

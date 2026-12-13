@@ -2,6 +2,8 @@
 
 #include <QWidget>
 
+#include "Watermark.h"
+
 class DocumentView;
 class EditorGroup;
 class QSplitter;
@@ -51,6 +53,9 @@ public:
 
   // True if any group holds at least one unpinned (bulk-closeable) tab.
   bool hasUnpinnedTabs() const;
+  // The commands every group shows while it is empty, groups added later too.
+  void setHints(const QList<Watermark::Hint> &hints);
+
   // How many documents are open, over all groups.
   int documentCount() const;
 
@@ -111,4 +116,7 @@ private:
   // Most-recently-closed-first list of file paths, fed by every group's
   // tabClosed signal. Capped to keep memory bounded.
   QStringList m_closedStack;
+
+  // What an empty group shows; see setHints().
+  QList<Watermark::Hint> m_hints;
 };
