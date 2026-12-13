@@ -2,6 +2,9 @@
 #include <QCommandLineParser>
 #include <QIcon>
 
+#ifndef Q_OS_MACOS
+#include "EmojiFont.h"
+#endif
 #include "MainWindow.h"
 #include "WindowsChrome.h"
 
@@ -30,6 +33,10 @@ int main(int argc, char *argv[]) {
   // window, whose QWindowKit chrome otherwise swallows the palette-change
   // propagation (no-op off Windows).
   installChromeThemeTracker();
+
+#ifndef Q_OS_MACOS
+  EmojiFont::install();
+#endif
 
   QCommandLineParser parser;
   parser.setApplicationDescription("An offline Markdown viewer.");

@@ -166,6 +166,7 @@ QT_QPA_PLATFORM=offscreen build/tests/tst_markdown slugs
 | `tst_editor` | Tabs, pinning, splits, dragging tabs between groups |
 | `tst_mainwindow` | Title/status bar, zoom buttons, recent files, menus, shortcuts |
 | `tst_preferences` | The Preferences dialog |
+| `tst_emoji` | The bundled emoji font (not built on macOS) |
 
 **Fixtures.** Most tests write their Markdown inline. Documents whose shape
 matters, or that are worth opening by hand, live in `tests/fixtures/` and are
@@ -548,6 +549,7 @@ src/                        # the app
   ContentTheme.{h,cpp}      # loads a bundled/imported theme JSON, resolves QSS
   Theme.{h,cpp}             # app (chrome) palette
   CodiconFont.{h,cpp}       # bundled icon font
+  EmojiFont.{h,cpp}         # bundled emoji font (Windows and Linux)
   PreferencesDialog.{h,cpp} # theme picker/import + follow-system + font settings
 tests/                      # Qt Test suite (`make test`)
 resources/
@@ -555,7 +557,8 @@ resources/
   themes/*.content.json         # bundled content themes (3 dark/light pairs)
   icons/, fonts/                # app icon (mdv.svg is the source; scripts/make-icons.sh
                                 # renders mdv.png, mdv.ico, mdv.icns and the
-                                # Flatpak catalog icons in catalog/), icon font
+                                # Flatpak catalog icons in catalog/), icon font,
+                                # emoji font (from scripts/make-emoji-font.sh)
   branding/                     # GitHub social preview card
   *.desktop, *.metainfo.xml.in  # Linux desktop entry and AppStream metadata
   mdv.rc                        # Windows exe icon and version resource

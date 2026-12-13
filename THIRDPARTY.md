@@ -22,6 +22,7 @@ distribution or with the KDE runtime.
 | Component | Where | License | Copyright |
 | --- | --- | --- | --- |
 | [QWindowKit](https://github.com/stdware/qwindowkit) | Windows and Linux: the title bar and window frame | [Apache-2.0](https://github.com/stdware/qwindowkit/blob/main/LICENSE) | © 2023–2024 Stdware Collections, © 2021–2023 wangwenx190 (Yuhang Zhao) |
+| [Twemoji](https://github.com/jdecked/twemoji) | Windows and Linux: emoji. Converted to a font for mdv by `scripts/make-emoji-font.sh` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | © Twitter, Inc and other contributors |
 | [GCC](https://gcc.gnu.org/) and [MinGW-w64](https://www.mingw-w64.org/) runtime libraries | Windows | [GPL-3.0 with the GCC Runtime Library Exception](https://www.gnu.org/licenses/gcc-exception-3.1.html); MinGW-w64's [own terms](https://github.com/mingw-w64/mingw-w64/blob/master/COPYING.MinGW-w64-runtime/COPYING.MinGW-w64-runtime.txt) | Free Software Foundation, the MinGW-w64 project |
 | The system libraries mdv and Qt depend on, the C library included | AppImage, copied unmodified from Fedora | Each library's own | Their authors |
 
@@ -32,4 +33,5 @@ These help build and package mdv. They are not part of the app.
 | Component | Where | License |
 | --- | --- | --- |
 | [extra-cmake-modules](https://invent.kde.org/frameworks/extra-cmake-modules) | Downloaded to build KSyntaxHighlighting on Windows and macOS | [BSD-3-Clause](https://invent.kde.org/frameworks/extra-cmake-modules/-/tree/master/LICENSES) |
+| [nanoemoji](https://github.com/googlefonts/nanoemoji) | Run by `scripts/make-emoji-font.sh` to build the emoji font | [Apache-2.0](https://github.com/googlefonts/nanoemoji/blob/main/LICENSE) |
 | [pkg2appimage](https://github.com/AppImageCommunity/pkg2appimage) | `scripts/appdir-lint.sh` and `scripts/excludelist` | [MIT](https://github.com/AppImageCommunity/pkg2appimage/blob/master/LICENSE) |

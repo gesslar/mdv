@@ -460,6 +460,15 @@ qt_add_library(mdv_core OBJECT
     resources/resources.qrc
 )
 
+# The emoji font mdv ships (see src/EmojiFont.h). macOS keeps its own emoji.
+if(NOT APPLE)
+    target_sources(mdv_core PRIVATE
+        src/EmojiFont.cpp
+        src/EmojiFont.h
+        resources/emoji.qrc
+    )
+endif()
+
 target_link_libraries(mdv_core PUBLIC Qt6::Widgets ${MD4C} ${KSH} ${MDV_QWK})
 
 target_include_directories(mdv_core PUBLIC src)
