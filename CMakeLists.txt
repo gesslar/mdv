@@ -16,7 +16,7 @@ project(mdv
 # Compile through ccache when it is installed. Ninja only skips work inside one
 # build directory; ccache also reuses results across build/ and build-release/,
 # after `make clean` or `make distclean`, across branch switches, and for the
-# fetched dependencies (KSyntaxHighlighting, QWindowKit, md4c), which are
+# fetched dependencies (KSyntaxHighlighting, md4c), which are
 # rebuilt from scratch whenever their build directory is. Set before any
 # FetchContent call so those targets pick it up too. Off with
 # -DMDV_USE_CCACHE=OFF; a launcher passed on the command line (or by a
@@ -68,29 +68,13 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
 endif()
 
-# The *Private components are pulled in for QWindowKit (below): its frameless
-# contexts compile against Qt's private/QPA headers. QWindowKit finds those
-# private targets inside a function scope (via qmsetup), so the imported
-# Qt6::*Private targets aren't visible when Qt finalizes the mdv target — which
-# prints "<X>Private ... mentioned as a dependency ... but not declared"
-# warnings (and potentially incomplete linking) as it walks QWKCore's /
-# QWindowKit::Widgets's link interface. Declaring them here at top level makes
-# the targets exist project-wide. (On Linux these need qt6-qtbase-private-devel;
-# see DEVELOPMENT.md.)
-#
-# Depending on private Qt API is unavoidable with QWindowKit and is its
-# maintainers' burden to track across Qt versions; we knowingly accept it, so
-# suppress Qt's per-module "you are using a private module" advisory rather than
-# have it fire three times on every configure.
-set(QT_NO_PRIVATE_MODULE_WARNING ON)
 # Qt6Gui's exported config does find_dependency(WrapVulkanHeaders), which prints
 # a "Could NOT find WrapVulkanHeaders" warning on boxes without the Vulkan SDK
 # even though Qt builds & runs fine without it (it's an optional Vulkan-QPA
 # integration). We never touch Qt's Vulkan path, so skip the find_package
 # probe — the warning goes away and Qt links exactly the same.
 set(CMAKE_DISABLE_FIND_PACKAGE_WrapVulkanHeaders ON)
-find_package(Qt6 6.10 REQUIRED
-    COMPONENTS Widgets CorePrivate GuiPrivate WidgetsPrivate)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Widgets)
 
 # --- Non-Qt dependencies ------------------------------------------------------
 #
@@ -376,43 +360,6 @@ else()
     set(KSH KF6::SyntaxHighlighting)
 endif()
 
-# QWindowKit — frameless-window scaffolding (custom titlebar + correct snap
-# layouts / resize zones / system buttons). No system package on any platform,
-# so we FetchContent it. QWINDOWKIT_INSTALL=OFF keeps its install rules from
-# leaking into the .deb/.rpm; on Windows the install() override above would
-# already gate them, but the off-switch is cleaner.
-#
-# Not on macOS: there mdv keeps the native window and menu bar (see
-# MainWindow.cpp), so nothing uses it.
-if(NOT APPLE)
-    include(FetchContent)
-    set(QWINDOWKIT_BUILD_STATIC ON  CACHE BOOL "" FORCE)
-    set(QWINDOWKIT_INSTALL      OFF CACHE BOOL "" FORCE)
-    set(QWINDOWKIT_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-    FetchContent_Declare(
-        QWindowKit
-        GIT_REPOSITORY https://github.com/stdware/qwindowkit.git
-        GIT_TAG 1.5.0
-        GIT_SHALLOW TRUE
-    )
-    FetchContent_MakeAvailable(QWindowKit)
-
-    # Quiet the two -Wdeprecated-declarations from QWKCore's win32windowcontext.cpp
-    # (QSurface::RasterGLSurface — Qt 6.11 deprecated it in favour of RasterSurface).
-    # Upstream QWindowKit hasn't tracked the rename in 1.5.0; we don't touch the
-    # source ourselves, so just suppress the warning on the third-party targets
-    # instead of patching the FetchContent'd tree. Drop this once we move to a
-    # QWindowKit release that retires RasterGLSurface.
-    foreach(_qwk_tgt QWKCore QWKWidgets)
-        if(TARGET ${_qwk_tgt})
-            target_compile_options(${_qwk_tgt} PRIVATE
-                $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wno-deprecated-declarations>
-                $<$<CXX_COMPILER_ID:MSVC>:/wd4996>)
-        endif()
-    endforeach()
-    set(MDV_QWK QWindowKit::Widgets)
-endif()
-
 qt_standard_project_setup()
 
 # Everything except main.cpp lives in an object library so the app and the test
@@ -424,8 +371,6 @@ qt_add_library(mdv_core OBJECT
     src/MainWindow.cpp
     src/AboutDialog.cpp
     src/MainWindow.h
-    src/TitleBar.cpp
-    src/TitleBar.h
     src/WindowsChrome.cpp
     src/WindowsChrome.h
     src/CodiconFont.cpp
@@ -471,7 +416,7 @@ if(NOT APPLE)
     )
 endif()
 
-target_link_libraries(mdv_core PUBLIC Qt6::Widgets ${MD4C} ${KSH} ${MDV_QWK})
+target_link_libraries(mdv_core PUBLIC Qt6::Widgets ${MD4C} ${KSH})
 
 target_include_directories(mdv_core PUBLIC src)
 

@@ -3,10 +3,10 @@
 #
 # Self-contained: the `mdv` module builds straight from THIS repo's working tree
 # (type: dir, path: .) — no presumed pushed tag or sibling directory. The KDE
-# runtime already ships Qt 6 and KSyntaxHighlighting (KF6), so the external
-# sources we supply alongside mdv are md4c and QWindowKit — both pre-fetched on
-# the mdv module (see the notes there), since the in-sandbox build has no
-# network for CMake's FetchContent to fetch them itself.
+# runtime already ships Qt 6 and KSyntaxHighlighting (KF6), so the only
+# external source we supply alongside mdv is md4c, pre-fetched on the mdv module
+# (see the notes there), since the in-sandbox build has no network for CMake's
+# FetchContent to fetch it itself.
 #
 # For a Flathub submission, swap the mdv source to a pinned remote
 # (type: git with url + tag + commit) — Flathub builds from a published ref,
@@ -86,29 +86,15 @@ modules:
       - -DCMAKE_BUILD_TYPE=Release
       # flatpak-builder has its own --ccache switch; keep CMake out of it.
       - -DMDV_USE_CCACHE=OFF
-      # QWindowKit (frameless-window scaffolding) is FetchContent'd by our
-      # CMakeLists at configure time. flatpak-builder runs the build in a
-      # network-isolated sandbox, so that clone fails with "Could not resolve
-      # host: github.com". Instead we pre-fetch QWindowKit as a source below
-      # (downloaded — with its qmsetup submodule — during flatpak-builder's
+      # md4c is FetchContent'd by our CMakeLists at configure time.
+      # flatpak-builder runs the build in a network-isolated sandbox, so that
+      # clone fails with "Could not resolve host: github.com". Instead we
+      # pre-fetch md4c as a source below (downloaded during flatpak-builder's
       # network-enabled download phase) and point FetchContent at that checkout
       # so it skips the clone. /run/build/<module-name> is flatpak-builder's
       # fixed in-sandbox build dir, so this absolute path is stable; its final
       # component must match the source's `dest` below.
-      - -DFETCHCONTENT_SOURCE_DIR_QWINDOWKIT=/run/build/mdv/qwindowkit
-      # md4c is FetchContent'd the same way (our CMakeLists compiles a pinned
-      # commit into mdv), so it gets the same treatment: pre-fetched as a
-      # source below, and FetchContent pointed at that checkout.
       - -DFETCHCONTENT_SOURCE_DIR_MD4C=/run/build/mdv/md4c
-      # QWindowKit configure-time-builds its qmsetup dependency into a private
-      # tree, then find_package()s it back from <prefix>/${CMAKE_INSTALL_LIBDIR}.
-      # flatpak-builder forces CMAKE_INSTALL_LIBDIR=lib on this module, but that
-      # qmsetup sub-build is a separate cmake run flatpak-builder doesn't touch,
-      # so its GNUInstallDirs picks the non-debian 64-bit default (lib64) and
-      # installs there — the find_package then misses under lib. Pin the module
-      # to lib64 so both halves agree. Harmless: mdv installs only to bin/ and
-      # share/ (never libdir), so nothing else moves.
-      - -DCMAKE_INSTALL_LIBDIR=lib64
     sources:
       - type: dir
         path: .
@@ -121,17 +107,8 @@ modules:
           - build-release
           - dist
           - .flatpak-builder
-      # QWindowKit, pre-fetched for the offline in-sandbox build (see the
-      # FETCHCONTENT_SOURCE_DIR_QWINDOWKIT config-opt above). flatpak-builder
-      # clones this — and its qmsetup submodule, whose relative URL resolves
-      # against this repo — while it still has network. Pinned by tag + commit. `dest` lands it at /run/build/mdv/qwindowkit, matching the
-      # config-opt path.
-      - type: git
-        url: https://github.com/stdware/qwindowkit.git
-        tag: 1.5.0
-        commit: 35e88f3655720ed0537c7dd1dde243bf4a70c94c
-        dest: qwindowkit
-      # md4c, pre-fetched for the same reason. Keep this commit in step with
+      # md4c, pre-fetched for the offline in-sandbox build (see the
+      # FETCHCONTENT_SOURCE_DIR_MD4C config-opt above). Keep this commit in step with
       # GIT_TAG in CMakeLists.txt's FetchContent_Declare(md4c ...).
       - type: git
         url: https://github.com/mity/md4c.git

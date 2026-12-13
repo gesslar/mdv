@@ -13,18 +13,18 @@
 > CMake fetches and builds it in-tree (plus extra-cmake-modules) — nothing to
 > install beyond Qt + a C++ toolchain. The per-platform steps are below.
 >
-> **md4c** (the CommonMark + GFM markdown parser) and **QWindowKit** are not
-> installed at all: CMake downloads a pinned commit of each at configure time
-> and compiles it into mdv, on every platform. md4c is pinned because the fix
-> that keeps tabs in code blocks isn't in a release yet (see the comment in
-> `CMakeLists.txt`). The first configure therefore needs `git` and network.
+> **md4c** (the CommonMark + GFM markdown parser) is not installed at all:
+> CMake downloads a pinned commit of it at configure time and compiles it into
+> mdv, on every platform. It is pinned because the fix that keeps tabs in code
+> blocks isn't in a release yet (see the comment in `CMakeLists.txt`). The first
+> configure therefore needs `git` and network.
 
 ## Installing dependencies
 
 ### Fedora
 
 ```bash
-sudo dnf install qt6-qtbase-devel qt6-qtbase-private-devel kf6-syntax-highlighting-devel cmake ninja-build gcc-c++
+sudo dnf install qt6-qtbase-devel kf6-syntax-highlighting-devel cmake ninja-build gcc-c++
 ```
 
 Add `qt-creator gdb clang-tools-extra` if you want the IDE and debugger.
@@ -32,7 +32,7 @@ Add `qt-creator gdb clang-tools-extra` if you want the IDE and debugger.
 ### Debian / Ubuntu
 
 ```bash
-sudo apt install qt6-base-dev qt6-base-private-dev libkf6syntaxhighlighting-dev cmake ninja-build g++
+sudo apt install qt6-base-dev libkf6syntaxhighlighting-dev cmake ninja-build g++
 # Optional IDE:
 sudo apt install qtcreator
 ```
@@ -54,10 +54,8 @@ KSyntaxHighlighting is fetched and built in-tree, as on Windows (see below);
 macOS already has the `git` and `perl` it needs. The dev build is an app
 bundle: `make run` launches `build/mdv.app/Contents/MacOS/mdv`.
 
-On macOS mdv keeps the native window: Apple's title bar, and File and View in
-the menu bar at the top of the screen (Preferences, About and Quit move to the
-app menu). The custom title bar and QWindowKit are for Windows and Linux only,
-and QWindowKit isn't fetched or built on macOS.
+File and View are in the menu bar at the top of the screen, and Preferences,
+About and Quit move to the app menu.
 
 ### Windows
 
@@ -226,7 +224,7 @@ is built on Ubuntu 26.04 LTS — see `make linux` below.
 
 A single-file `.flatpak` is built with `flatpak-builder` against the KDE runtime
 (`org.kde.Platform` 6.11), which already ships Qt 6 and KSyntaxHighlighting — so
-the only externals are md4c and QWindowKit, both compiled into mdv. The manifest
+the only external is md4c, compiled into mdv. The manifest
 `dev.gesslar.mdv.yml` builds straight from this checkout (no pushed tag required).
 
 ```bash
@@ -251,25 +249,14 @@ flatpak run dev.gesslar.mdv                 # run/install are by app-id, not fil
 For a Flathub submission, repoint the `mdv` module source from this local
 checkout to a pinned remote (url + tag + commit).
 
-> **Why QWindowKit needs special handling in the manifest.** mdv pulls
-> QWindowKit via CMake `FetchContent`, which clones from GitHub *at configure
-> time*. That's fine for the `.deb`/`.rpm`/`.AppImage` builds, but
-> flatpak-builder runs its build in a **network-isolated sandbox** — the clone
-> dies with `Could not resolve host: github.com`. So the manifest pre-fetches
-> QWindowKit as a `git` source during flatpak-builder's network-enabled
-> download phase (submodules included — QWindowKit carries `qmsetup`) and points
-> `FETCHCONTENT_SOURCE_DIR_QWINDOWKIT` at that checkout so the in-sandbox
-> configure skips the clone.
->
-> A second, subtler wrinkle: QWindowKit configure-time-builds `qmsetup` into a
-> private tree, then `find_package`s it back from
-> `<prefix>/${CMAKE_INSTALL_LIBDIR}`. flatpak-builder forces
-> `CMAKE_INSTALL_LIBDIR=lib` on the module, but that qmsetup sub-build is a
-> separate `cmake` run flatpak-builder doesn't touch — on the (non-Debian) KDE
-> SDK its GNUInstallDirs defaults to `lib64`, so the lookup misses under `lib`.
-> The manifest pins the module to `lib64` so both halves agree (harmless: mdv
-> installs only to `bin/` and `share/`, never libdir). Full detail lives in the
-> comments in `dev.gesslar.mdv.yml`.
+> **Why md4c needs special handling in the manifest.** mdv pulls md4c via CMake
+> `FetchContent`, which clones from GitHub *at configure time*. That's fine for
+> the `.deb`/`.rpm`/`.AppImage` builds, but flatpak-builder runs its build in a
+> **network-isolated sandbox** — the clone dies with `Could not resolve host:
+> github.com`. So the manifest pre-fetches md4c as a `git` source during
+> flatpak-builder's network-enabled download phase and points
+> `FETCHCONTENT_SOURCE_DIR_MD4C` at that checkout so the in-sandbox configure
+> skips the clone.
 
 ### AppImage
 
@@ -534,7 +521,6 @@ using Claude Code.
 src/                        # the app
   main.cpp                  # entry point, QApplication, CLI args
   MainWindow.{h,cpp}        # top-level window, menus, shortcuts
-  TitleBar.{h,cpp}          # custom title bar (QWindowKit)
   WindowsChrome.{h,cpp}     # Windows-only window frame tweaks
   EditorArea.{h,cpp}        # splitter tree, active-group tracking, file routing
   EditorGroup.{h,cpp}       # one tabbed editor group (QTabWidget subclass)

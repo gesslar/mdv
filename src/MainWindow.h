@@ -64,7 +64,7 @@ private slots:
 private:
   // Rebuild the status-bar stylesheet for the current color scheme. The app
   // themes via QStyleHints, not the Qt palette, so the button's text colour
-  // has to be re-applied on every scheme change (mirrors TitleBar).
+  // has to be re-applied on every scheme change.
   void refreshStatusBarStyle();
 
   void loadRecentFiles();

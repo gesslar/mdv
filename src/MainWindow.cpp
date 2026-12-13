@@ -26,7 +26,6 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QUrl>
-#include <QVBoxLayout>
 
 #include "AboutDialog.h"
 #include "ChromeStyle.h"
@@ -39,12 +38,7 @@
 #include "Labels.h"
 #include "OutlinePanel.h"
 #include "PreferencesDialog.h"
-
-#ifndef Q_OS_MACOS
-#include <QWKWidgets/widgetwindowagent.h>
-#endif
-
-#include "TitleBar.h"
+#include "WindowsChrome.h"
 
 namespace {
 
@@ -88,8 +82,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   setWindowTitle(tr("mdv"));
   resize(900, 600);
 
-  // m_area is placed into a container central widget at the end of this
-  // constructor, alongside the custom title bar.
   m_area = new EditorArea(this);
   connect(m_area, &EditorArea::currentDocumentChanged, this,
           &MainWindow::onCurrentDocumentChanged);
@@ -111,8 +103,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   // currently active group via openFile().
   setAcceptDrops(true);
 
-  // No QMenuBar in the window's chrome. The File and View QMenus get
-  // attached to the title bar's QToolButtons later in this constructor.
   auto *fileMenu = new QMenu(tr("&File"), this);
 
   auto *openAction = fileMenu->addAction(tr("&Open..."));
@@ -167,7 +157,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   fileMenu->addSeparator();
 
   // Preferences sits in its own group just above Quit, for anyone who looks
-  // for it in a menu; the title bar's settings cog and Ctrl+, open it too.
+  // for it in a menu; Ctrl+, opens it too.
   // The action is also added to the window itself so the shortcut works
   // whether or not the menu has ever been shown.
   auto *prefsAction = new QAction(tr("&Preferences..."), this);
@@ -310,63 +300,15 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             }
           });
 
-#ifdef Q_OS_MACOS
-  // macOS keeps the native window: Apple's title bar and window buttons, and
-  // File and View in the menu bar at the top of the screen, where Mac users
-  // look for them. Qt moves Preferences, About and Quit into the app menu by
-  // their menu roles (set above). No custom title bar, so no QWindowKit.
+  // The system draws the window's frame. On macOS the menu bar is the one at
+  // the top of the screen, and Qt moves Preferences, About and Quit into the
+  // app menu by their menu roles (set above).
   menuBar()->addMenu(fileMenu);
   menuBar()->addMenu(viewMenu);
   setCentralWidget(m_area);
-#else
-  // Custom frameless chrome. QWindowKit handles the native bits: snap
-  // layouts, snap zones, resize edges, Win11 immersive dark mode + Mica
-  // backdrop, the maximize hover preview. We just supply the title widget
-  // and tell QWK which children are the system buttons (so it knows where
-  // the maximize hover popout anchors) and which are interactive (so they
-  // get clicks instead of treating the whole strip as a drag zone).
-  //
-  // Set up the window agent FIRST (it reworks the native window into a
-  // frameless one), then build the title bar and register it.
-  auto *agent = new QWK::WidgetWindowAgent(this);
-  agent->setup(this);
 
-  auto *titleBar = new TitleBar(this);
-  titleBar->setFileMenu(fileMenu);
-  titleBar->setViewMenu(viewMenu);
-  connect(titleBar, &TitleBar::settingsClicked, this,
-          &MainWindow::onPreferences);
-  connect(titleBar, &TitleBar::minimizeClicked, this, &QWidget::showMinimized);
-  connect(titleBar, &TitleBar::maximizeClicked, this, [this]() {
-    if(isMaximized()) showNormal();
-    else showMaximized();
-  });
-  connect(titleBar, &TitleBar::closeClicked, this, &QWidget::close);
-
-  agent->setTitleBar(titleBar);
-  agent->setSystemButton(QWK::WindowAgentBase::Minimize, titleBar->minButton());
-  agent->setSystemButton(QWK::WindowAgentBase::Maximize, titleBar->maxButton());
-  agent->setSystemButton(QWK::WindowAgentBase::Close, titleBar->closeButton());
-  agent->setHitTestVisible(titleBar->fileButton(), true);
-  agent->setHitTestVisible(titleBar->viewButton(), true);
-  agent->setHitTestVisible(titleBar->settingsButton(), true);
-
-  // Install the title bar as the top of a container central widget rather than
-  // via setMenuWidget(). On KDE the Plasma platform theme lazily creates a
-  // QMenuBar and installs it in QMainWindow's menu-bar slot; that eviction
-  // deletes a title bar parked there with setMenuWidget(), leaving the window
-  // with no title bar (and dangling QWK button pointers). Keeping the menu-bar
-  // slot empty and stacking [title bar | editor area] in the central widget
-  // sidesteps the contention — QWK only needs setTitleBar() above for the drag
-  // region, not a particular place in the layout.
-  auto *container = new QWidget(this);
-  auto *layout = new QVBoxLayout(container);
-  layout->setContentsMargins(0, 0, 0, 0);
-  layout->setSpacing(0);
-  layout->addWidget(titleBar);
-  layout->addWidget(m_area, 1);
-  setCentralWidget(container);
-#endif
+  // Let the frame follow the dark theme on Windows.
+  applyWindowsChrome(this);
 
   // The outline lives inside each DocumentView (so split groups toggle it
   // independently); this menu item just flips the active document's copy and
@@ -388,8 +330,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   syncPropertiesAction(m_area->currentDocument());
 
   // Zoom acts on the active document, like Ctrl+wheel. The actions are also
-  // added to the window itself so their shortcuts work while the View menu
-  // (which lives in the custom title bar) is closed.
+  // added to the window itself so their shortcuts work while the View menu is
+  // closed.
   viewMenu->addSeparator();
   m_zoomInAction = viewMenu->addAction(tr("Zoom &In"));
   m_zoomInAction->setShortcuts(
@@ -638,8 +580,6 @@ void MainWindow::changeEvent(QEvent *e) {
     // Qt sends ApplicationPaletteChange to windows only. The rest of the chrome
     // has stylesheets of its own, so pass it on. colorSchemeChanged doesn't
     // cover this: it stays quiet between two light schemes, or two dark ones.
-    const auto titleBars = findChildren<TitleBar *>();
-    for(TitleBar *bar : titleBars) bar->refreshTheme();
     const auto outlines = findChildren<OutlinePanel *>();
     for(OutlinePanel *panel : outlines) panel->refreshTheme();
     const auto findBars = findChildren<FindBar *>();

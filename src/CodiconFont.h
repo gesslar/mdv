@@ -15,7 +15,6 @@ QString family();
 
 constexpr char16_t Close = 0xEA76;
 constexpr char16_t Pinned = 0xEBA0;
-constexpr char16_t Settings = 0xEB52;
 constexpr char16_t Refresh = 0xEB37;
 constexpr char16_t NewFile = 0xEA7F;
 constexpr char16_t Trash = 0xEA81;
@@ -29,10 +28,6 @@ constexpr char16_t ArrowUp = 0xEAA1;
 constexpr char16_t CaseSensitive = 0xEAB1;
 constexpr char16_t WholeWord = 0xEB7E;
 constexpr char16_t Regex = 0xEB38;
-constexpr char16_t ChromeClose = 0xEAB8;
-constexpr char16_t ChromeMaximize = 0xEAB9;
-constexpr char16_t ChromeMinimize = 0xEABA;
-constexpr char16_t ChromeRestore = 0xEABB;
 constexpr char16_t Copy = 0xEBCC;
 constexpr char16_t Check = 0xEAB2;
 constexpr char16_t ZoomIn = 0xEB81;

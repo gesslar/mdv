@@ -27,7 +27,6 @@
 #include "MainWindow.h"
 #include "OutlinePanel.h"
 #include "TestSupport.h"
-#include "TitleBar.h"
 #include "Watermark.h"
 
 using namespace mdvtest;
@@ -1025,18 +1024,11 @@ private slots:
     palette.setColor(QPalette::WindowText, QColor(1, 2, 3));
     QApplication::setPalette(palette);
     settle();
-#ifndef Q_OS_MACOS  // macOS has its own title bar
-    const QString titleBar = window()->findChild<TitleBar *>()->styleSheet();
-#endif
     const QString outline = window()->findChild<OutlinePanel *>()->styleSheet();
     const QString findBar = window()->findChild<FindBar *>()->styleSheet();
     QApplication::setPalette(QPalette());
     settle();
 
-#ifndef Q_OS_MACOS
-    QVERIFY(titleBar.contains(colour.name()));
-    QVERIFY(titleBar.contains(QStringLiteral("#010203")));
-#endif
     QVERIFY(outline.contains(QStringLiteral("#010203")));
     QVERIFY(findBar.contains(colour.name()));
   }
