@@ -22,6 +22,12 @@ class FindBar : public QFrame {
 public:
   explicit FindBar(QWidget *parent = nullptr);
 
+  // Rebuild the stylesheet from the system palette. The find bar is application
+  // chrome, so it follows the desktop theme — never the document's content
+  // theme. MainWindow calls this when the palette changes, since Qt tells only
+  // the window.
+  void refreshTheme();
+
   // Show the bar and focus the field, selecting any existing text so a fresh
   // query overtypes it. If <seed> is non-empty it replaces the query first
   // (used to seed from the document's current selection). Emits queryChanged()
@@ -65,11 +71,6 @@ private:
   // written back to QSettings, emitting queryChanged() on toggle.
   QToolButton *makeToggle(char16_t glyph, const QString &fallback,
                           const QString &tip, const QString &settingsKey);
-
-  // Rebuild the bar's stylesheet from the system palette. The find bar is
-  // application chrome, so it follows the desktop theme — never the document's
-  // content theme.
-  void refreshTheme();
 
   // Recolor the field per m_regexError without clobbering the themed stylesheet
   // the owner applies to the bar.

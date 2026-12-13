@@ -17,6 +17,10 @@ class TitleBar : public QWidget {
 public:
   explicit TitleBar(QWidget *parent = nullptr);
 
+  // Rebuild the stylesheet from the system palette. MainWindow calls this when
+  // the palette changes, since Qt tells only the window.
+  void refreshTheme();
+
   void setFileMenu(QMenu *menu);
   void setViewMenu(QMenu *menu);
 
@@ -42,7 +46,6 @@ protected:
 
 private:
   void refreshMaxIcon();
-  void refreshTheme();
 
   QLabel *m_iconLabel = nullptr;
   QToolButton *m_fileBtn = nullptr;

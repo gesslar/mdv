@@ -24,6 +24,10 @@ class OutlinePanel : public QWidget {
 public:
   explicit OutlinePanel(QWidget *parent = nullptr);
 
+  // Rebuild the stylesheet from the system palette. MainWindow calls this when
+  // the palette changes, since Qt tells only the window.
+  void refreshTheme();
+
   // Rebuild the tree from a document's outline; an empty list shows the
   // "no headings" placeholder.
   void setHeadings(const QList<mdv::Heading> &headings);
@@ -50,7 +54,6 @@ protected:
   bool eventFilter(QObject *obj, QEvent *e) override;
 
 private:
-  void refreshTheme();
   // Report `item` as picked by the reader.
   void activate(const QTreeWidgetItem *item);
 
