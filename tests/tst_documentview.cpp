@@ -2083,8 +2083,14 @@ private slots:
                 "# Write " + QByteArray::number(++writes) + "\n");
       QTest::qWait(50);
     }
-    // Every quarter second would be 12; leave room for a busy machine.
-    QVERIFY2(updates >= 5, qPrintable(QString::number(updates)));
+    // Every quarter second would be 12; leave room for a busy machine. On macOS
+    // Qt asks the system to hold changes back for half a second at a time.
+#ifdef Q_OS_MACOS
+    constexpr int atLeast = 2;
+#else
+    constexpr int atLeast = 5;
+#endif
+    QVERIFY2(updates >= atLeast, qPrintable(QString::number(updates)));
     QTRY_VERIFY_WITH_TIMEOUT(browserOf(view)->toPlainText().contains(
                                  QStringLiteral("Write %1").arg(writes)),
                              3000);
