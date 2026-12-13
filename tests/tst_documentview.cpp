@@ -10,6 +10,7 @@
 #include <QFileSystemWatcher>
 #include <QFontInfo>
 #include <QImage>
+#include <QMessageBox>
 #include <QSignalSpy>
 #include <QStyleOptionSlider>
 #include <QTextFragment>
@@ -1833,6 +1834,28 @@ private slots:
                                  QStringLiteral("readable again")),
                              3000);
 #endif
+  }
+
+  // Reload pressed just after the file was deleted: it fails, but the document
+  // still picks the file up once it is back.
+  void aFailedReloadKeepsWatching() {
+    DocumentView *view = open("# v0\n");
+    const QString path = view->filePath();
+    QVERIFY(QFile::remove(path));
+    QTest::qWait(40);  // the deletion is noticed, its reload not yet run
+    bool warned = false;
+    QTimer::singleShot(20, view, [&] {
+      if(auto *box =
+             qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+        warned = true;
+        box->reject();
+      }
+    });
+    view->reload();
+    QVERIFY(warned);
+    QTest::qWait(300);
+    writeFile(dir(), QFileInfo(path).fileName(), "# back\n");
+    QTRY_VERIFY(browserOf(view)->toPlainText().contains(QLatin1String("back")));
   }
 
   void watchingCanBeSwitchedOffAndBackOn() {
