@@ -338,10 +338,10 @@ private:
   qreal lineY(int position) const;
 
   // A place whose text went missing: a program may empty the file and take its
-  // time writing it again. Kept for when the text returns, unless the reader
-  // has moved on from m_lostScroll.
+  // time writing it again. Kept for when the text returns, or until the reader
+  // scrolls: any movement that isn't the reload's own.
   std::optional<Place> m_lostPlace;
-  int m_lostScroll = 0;
+  bool m_reloading = false;
 
   // === Find ===
   // Re-scan the document for the find bar's current query/flags, rebuild the

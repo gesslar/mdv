@@ -2182,6 +2182,25 @@ private slots:
     compareY(view, QStringLiteral("Paragraph 2.3"), 10);
   }
 
+  // Moving on counts even if they end up back where the page left them.
+  void aReaderWhoScrolledAndCameBackStaysThere() {
+    const QByteArray text = longDocument(10, 8);
+    DocumentView *view = open(text);
+    readAt(view, QStringLiteral("Paragraph 8.4"), -20);
+    if(QTest::currentTestFailed()) return;
+    reloadWith(view, text.left(text.indexOf("## Section 6")), true);
+    QScrollBar *bar = vbarOf(view);
+    const int left = bar->value();
+    QCOMPARE(left, bar->maximum());
+    bar->setValue(0);
+    bar->setValue(left);
+    const QString reading = QStringLiteral("Paragraph 5.8");
+    const int y = yOf(view, reading);
+    reloadWith(view, text, true);
+    if(QTest::currentTestFailed()) return;
+    compareY(view, reading, y);
+  }
+
   void aReloadKeepsTheSelection() {
     const QByteArray text = longDocument(10, 8);
     DocumentView *view = open(text);

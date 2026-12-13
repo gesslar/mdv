@@ -26,6 +26,7 @@
 #include <QPalette>
 #include <QRect>
 #include <QRegularExpression>
+#include <QScopedValueRollback>
 #include <QScrollBar>
 #include <QSettings>
 #include <QSplitter>
@@ -183,6 +184,12 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   // the cache when the document's layout resizes (width change, zoom, edit).
   connect(m_browser->verticalScrollBar(), &QAbstractSlider::valueChanged, this,
           &DocumentView::onScrolled);
+  // A reader who scrolls has moved on from a place lost in a reload.
+  const auto movedOn = [this] {
+    if(!m_reloading) m_lostPlace.reset();
+  };
+  connect(m_vbar, &QAbstractSlider::valueChanged, this, movedOn);
+  connect(m_vbar, &JumpScrollBar::jumpStarted, this, movedOn);
   // A jump is announced as it starts, for the place it is going to, so the
   // outline goes straight there instead of running through every heading on
   // the way. Cut short, the reader is wherever it stopped.
@@ -1247,6 +1254,7 @@ void DocumentView::showNewContent(QFile &file) {
   // Ctrl+wheel zoom — is left untouched, so a content-only setHtml() preserves
   // the zoom for free.
   dropPendingAnchor();
+  const QScopedValueRollback reloading(m_reloading, true);
   const Place place = currentPlace();
   // A heading clicked in the outline stays the current one even where the page
   // can't scroll far enough to make it so, near the end for one.
@@ -1272,7 +1280,6 @@ void DocumentView::showNewContent(QFile &file) {
 
   // If text in view went missing earlier and the reader hasn't moved since,
   // the place to go back to is the one from before that.
-  if(m_lostPlace && m_lostScroll != place.scroll) m_lostPlace.reset();
   bool found = false;
   if(m_lostPlace) {
     const mdv::LineMap back(m_lostPlace->text, text);
@@ -1418,7 +1425,6 @@ void DocumentView::restorePlace(const Place &place, const mdv::LineMap &map) {
   if(!place.lines.isEmpty() && (!line || cutShort)) {
     if(!m_lostPlace) m_lostPlace = place;
   }
-  m_lostScroll = m_vbar->value();
 }
 
 void DocumentView::showFindBar() {
