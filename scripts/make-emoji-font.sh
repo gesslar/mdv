@@ -17,10 +17,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 TWEMOJI=v17.0.3
-NANOEMOJI=0.16.0
-FONTTOOLS=4.69.1
-PICOSVG=0.23.0
-IMAGE=docker.io/library/python:3.12
+# python:3.12. The packages are pinned in scripts/make-emoji-font.requirements.txt.
+IMAGE=docker.io/library/python@sha256:b6c8b3cdda79aab46623f5a2c4a2262cc0f01d430dd5aab7f704c6f39d4bb1ba
 OUT=resources/fonts/twemoji.ttf
 
 ENGINE=$(command -v podman || command -v docker) ||
@@ -76,12 +74,14 @@ font.save(target)
 print(f"{added} ligatures added")
 PY
 
+cp scripts/make-emoji-font.requirements.txt "$TMP/requirements.txt"
+
 # SOURCE_DATE_EPOCH keeps the build date out of the font: the same input gives
 # the same file.
 EPOCH=$(git -C "$TMP/twemoji" log -1 --format=%ct)
 "$ENGINE" run --rm -v "$TMP:/work:Z" -e SOURCE_DATE_EPOCH="$EPOCH" "$IMAGE" sh -euc "
   pip install -q --root-user-action=ignore --disable-pip-version-check \
-    nanoemoji==$NANOEMOJI fonttools==$FONTTOOLS picosvg==$PICOSVG
+    --no-deps -r /work/requirements.txt
   nanoemoji --color_format=glyf_colr_0 --family='Twemoji mdv' \
     --build_dir=/tmp/build --output_file=raw.ttf \
     /work/twemoji/assets/svg/*.svg > /work/build.log 2>&1 ||
