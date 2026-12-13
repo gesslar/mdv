@@ -1,0 +1,86 @@
+# mdv Help
+
+mdv shows Markdown files as finished pages. It only reads them, so nothing you
+do here changes your files. This page is a Markdown file too.
+
+## Open a document
+
+- Choose **File → Open**, or press `Ctrl+O`.
+- Drop files from your file manager onto the window.
+- Click a link to another file in a document. It opens in a new tab.
+- Start mdv with file names: `mdv notes.md todo.md`.
+
+**File → Open Recent** lists what you had open before. **Reopen All** at the top
+of that list brings every one of them back.
+
+When an open file changes on disk, mdv shows the new version by itself. To stop
+that for one document, right-click its tab and turn off **Watch for changes**.
+
+## Find your way around
+
+- **Outline:** choose **View → Show Outline** for a list of the headings. Click
+  one to go there.
+- **Find:** press `Ctrl+F`. The buttons in the box match upper and lower case,
+  whole words, or a regular expression. `Esc` closes it.
+- **Top and bottom:** press `Ctrl+Home` or `Ctrl+End`.
+- **Properties:** some documents begin with a block of details such as a title
+  and a date. mdv shows it as a panel above the text. Turn it on or off with
+  **View → Show Properties**.
+- **Copy code:** point at a code block and click the button in its corner.
+
+## Tabs and splits
+
+- Drag a tab to reorder it, or drop it at the edge of the page to split the
+  window.
+- Choose **View → Split Right** or **Split Down** for two groups of tabs side by
+  side.
+- Right-click a tab to pin it. The commands that close several tabs leave pinned
+  ones open.
+
+Closing the last document closes mdv. To clear everything and keep mdv open,
+choose **File → Close All Tabs**.
+
+## Change how it looks
+
+Choose **File → Preferences**, or press `Ctrl+,`, to pick a theme and fonts. On a
+Mac, it is in the **mdv** menu. Turn on **Follow system color scheme** to have
+one theme for light and one for dark.
+
+You can also
+[make your own theme](https://github.com/gesslar/mdv/blob/main/docs/THEMING.md).
+
+To change the text size, hold `Ctrl` and scroll, or use the zoom buttons at the
+bottom right.
+
+## Keyboard shortcuts
+
+On a Mac, press `⌘` where this page says `Ctrl`. Where a key differs there, the
+menus show the right one.
+
+| To do this | Press |
+| --- | --- |
+| Open a document | `Ctrl+O` |
+| Reopen all recent documents | `Ctrl+Shift+O` |
+| Reopen the tab you closed last | `Ctrl+Shift+T` |
+| Close the tab | `Ctrl+W` |
+| Close all tabs in the group | `Ctrl+Shift+W` |
+| Close all tabs | `Ctrl+Alt+Shift+W` |
+| Next tab | `Ctrl+PgDown` |
+| Previous tab | `Ctrl+PgUp` |
+| Move the tab right | `Ctrl+Shift+PgDown` |
+| Move the tab left | `Ctrl+Shift+PgUp` |
+| Split right | `Ctrl+\` |
+| Split down | `Ctrl+Shift+\` |
+| Find | `Ctrl+F` |
+| Next match | `F3` |
+| Previous match | `Shift+F3` |
+| Zoom in | `Ctrl++` |
+| Zoom out | `Ctrl+-` |
+| Reset zoom | `Ctrl+0` |
+| Preferences | `Ctrl+,` |
+| This page | `F1` |
+
+## Something not right?
+
+[Report a problem](https://github.com/gesslar/mdv/issues) on GitHub. **Help →
+About mdv** shows which version you have. On a Mac, it is in the **mdv** menu.

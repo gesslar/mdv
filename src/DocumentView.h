@@ -97,6 +97,9 @@ public:
 
   // Basename of the loaded file, or a placeholder if none.
   QString displayName() const;
+  // True for mdv's own help page, which is built into the app: it has no place
+  // on disk to show, watch or remember.
+  bool isBundled() const { return m_filePath.startsWith(QLatin1String(":/")); }
 
   // Document-relative scroll anchor: the character offset at the top of
   // the visible viewport. Stable across viewport-size changes (a wider

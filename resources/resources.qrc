@@ -4,6 +4,7 @@
     <file>icons/mdv-watermark.png</file>
     <file>fonts/codicon.ttf</file>
     <file>content/content.qss.template</file>
+    <file>help/help.md</file>
     <file>themes/blackboard.content.json</file>
     <file>themes/bubblegum-goth.content.json</file>
     <file>themes/cherry-adjacent.content.json</file>

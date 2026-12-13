@@ -541,6 +541,7 @@ src/                        # the app
 tests/                      # Qt Test suite (`make test`)
 resources/
   content/content.qss.template  # structural CSS for rendered markdown
+  help/help.md                  # the page Help > mdv Help opens
   themes/*.content.json         # bundled content themes (3 dark/light pairs)
   icons/, fonts/                # app icon (mdv.svg is the source; scripts/make-icons.sh
                                 # renders mdv.png, mdv.ico, mdv.icns and the
