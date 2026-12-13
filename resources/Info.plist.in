@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- The macOS app bundle's Info.plist. CMake fills in the variables (see
      MACOSX_BUNDLE_INFO_PLIST in CMakeLists.txt). It is our own, rather than the
-     template Qt supplies, for the last two keys: they are what puts mdv on the
+     template Qt supplies, for the last three keys: they are what puts mdv on the
      list of apps that can open a Markdown file. -->
 <plist version="1.0">
 <dict>
@@ -48,6 +48,7 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>net.daringfireball.markdown</string>
+				<string>dev.gesslar.mdv.mkd</string>
 			</array>
 		</dict>
 	</array>
@@ -68,11 +69,32 @@
 				<array>
 					<string>md</string>
 					<string>markdown</string>
-					<string>mkd</string>
 				</array>
 				<key>public.mime-type</key>
 				<array>
 					<string>text/markdown</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+	<!-- Macs can have a definition of the type above already, which then counts
+	     instead of ours, and it leaves .mkd out. So .mkd is a type of our own. -->
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>dev.gesslar.mdv.mkd</string>
+			<key>UTTypeDescription</key>
+			<string>Markdown document</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>net.daringfireball.markdown</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>mkd</string>
 				</array>
 			</dict>
 		</dict>
