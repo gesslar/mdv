@@ -472,6 +472,8 @@ if(APPLE)
     set_source_files_properties(resources/icons/mdv.icns PROPERTIES
         MACOSX_PACKAGE_LOCATION Resources)
     set_target_properties(mdv PROPERTIES
+        # Ours, for the file types it says mdv opens.
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/resources/Info.plist.in"
         MACOSX_BUNDLE_BUNDLE_NAME "mdv"
         MACOSX_BUNDLE_GUI_IDENTIFIER "dev.gesslar.mdv"
         MACOSX_BUNDLE_ICON_FILE "mdv.icns"

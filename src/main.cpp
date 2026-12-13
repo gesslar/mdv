@@ -1,5 +1,8 @@
+#include <functional>
+
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QFileOpenEvent>
 #include <QIcon>
 
 #ifndef Q_OS_MACOS
@@ -7,8 +10,32 @@
 #endif
 #include "MainWindow.h"
 
+namespace {
+
+// macOS doesn't put a clicked file on the command line: it starts mdv, or finds
+// it running, and sends the file as an event. Other systems never send one.
+class Application : public QApplication {
+public:
+  using QApplication::QApplication;
+  std::function<void(const QString &)> openFile;
+
+protected:
+  bool event(QEvent *e) override {
+    if(e->type() == QEvent::FileOpen && openFile) {
+      const QString path = static_cast<QFileOpenEvent *>(e)->file();
+      if(!path.isEmpty()) {
+        openFile(path);
+        return true;
+      }
+    }
+    return QApplication::event(e);
+  }
+};
+
+}  // namespace
+
 int main(int argc, char *argv[]) {
-  QApplication app(argc, argv);
+  Application app(argc, argv);
 
   // Identity comes from CMake (MDV_* compile defs, see CMakeLists.txt), so the
   // version lives in exactly one place: project(VERSION) there.
@@ -35,6 +62,13 @@ int main(int argc, char *argv[]) {
   parser.process(app);
 
   MainWindow window;
+  app.openFile = [&window](const QString &path) {
+    window.openFile(path);
+    // It may be in the Dock, or behind other windows.
+    window.setWindowState(window.windowState() & ~Qt::WindowMinimized);
+    window.raise();
+    window.activateWindow();
+  };
   window.show();
 
   const QStringList args = parser.positionalArguments();
