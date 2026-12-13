@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include <QList>
 #include <QPair>
 #include <QPoint>
@@ -21,6 +23,10 @@ class QTextTable;
 class QTimer;
 class QToolButton;
 class QUrl;
+
+namespace mdv {
+class LineMap;
+}
 
 class DocumentView : public QWidget {
   Q_OBJECT
@@ -227,6 +233,7 @@ private:
   // True while a resyncScrollRange() check is queued.
   bool m_resyncQueued = false;
   QString m_lastHeadingId;
+  int m_headingCheckHeight = -1;  // viewport height it was worked out for
 
   bool m_pinned = false;
   bool m_watching = true;
@@ -259,6 +266,8 @@ private:
   class QTimer *m_pendingAnchorTimer = nullptr;
 
   bool tryApplyAnchor();
+  // Stop holding the page at the pending anchor.
+  void dropPendingAnchor();
 
   // Scroll to a named anchor, which must exist.
   void jumpToAnchor(const QString &name);
@@ -285,7 +294,7 @@ private:
   void armWatch();
 
   // Re-render the file in place, preserving zoom (the font is left untouched)
-  // and scroll position (remapped across the edit via remapAnchor).
+  // and the reader's place.
   void reloadFromDisk();
   // Show what `file` (this document's, opened again) holds now, keeping the
   // reader's place and zoom.
@@ -302,20 +311,46 @@ private:
   // so it is re-applied whenever that changes (Preferences, theme, zoom).
   void applyTabWidth();
 
-  // Map a character offset from the old rendered plain text to the new one
-  // using a common prefix/suffix diff: unchanged if the edit was below it,
-  // shifted by the net length delta if above, best-effort positional if the
-  // offset falls inside the changed region.
-  int remapAnchor(int pos, const QString &oldText,
-                  const QString &newText) const;
+  // === The reader's place across a reload ===
+  // As in a shared document, text being read stays where it is on screen
+  // whatever is edited around it. A place is the lines in view, with how far
+  // down the viewport each one is, so that any of them can be put back.
+  struct Place {
+    struct Line {
+      int position;  // of the line's first character
+      qreal y;       // from the top of the viewport
+    };
+    QString text;  // the whole page, which positions count into
+    QList<Line> lines;
+    int scroll = 0;
+    int sideways = 0;
+    int selectionStart = -1;  // where the selection was begun; -1 = none
+    int selectionEnd = -1;
+  };
+  Place currentPlace() const;
+  // Put the place back in the page as it is now. `map` goes from its text to
+  // the page's. If none of its lines are left, shows where they were.
+  void restorePlace(const Place &place, const mdv::LineMap &map);
+  // The first of the place's lines that is still on the page, as it is now.
+  static std::optional<Place::Line> survivor(const Place &place,
+                                             const mdv::LineMap &map);
+  // Document y of the line of text holding a character.
+  qreal lineY(int position) const;
+
+  // A place whose text went missing: a program may empty the file and take its
+  // time writing it again. Kept for when the text returns, unless the reader
+  // has moved on from m_lostScroll.
+  std::optional<Place> m_lostPlace;
+  int m_lostScroll = 0;
 
   // === Find ===
   // Re-scan the document for the find bar's current query/flags, rebuild the
   // match list and highlights, pick the current match (nearest to the prior
   // one, else the first), and report the count back to the bar. Empty query or
   // invalid regex clears everything. `reveal` scrolls to the current match;
-  // without it only the highlights and the count change.
-  void runFind(bool reveal = true);
+  // without it only the highlights and the count change. The current match is
+  // the first at or after `from`, or after the top of the page if negative.
+  void runFind(bool reveal = true, int from = -1);
 
   // Move the current match by delta (+1 next, -1 previous), wrapping around,
   // and reveal it. No-op with no matches.
