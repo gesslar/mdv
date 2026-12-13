@@ -12,8 +12,11 @@
 #      macOS's own `open`, and waits for each to turn up in mdv's recent files,
 #      where only a document that really opened is listed.
 #
-# mdv has to be closed first. Your own recent files and preferences are put back
-# at the end.
+# macOS lists only one copy of an app, so any other mdv it knows of is taken off
+# its list for the check.
+#
+# mdv has to be closed first. That list, and your own recent files and
+# preferences, are put back at the end.
 set -euo pipefail
 
 app=${1:?usage: check-macos-open.sh <mdv.app>}
@@ -28,6 +31,7 @@ if pgrep -x mdv >/dev/null; then
   exit 2
 fi
 
+lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 settings=com.gesslar.mdv  # where QSettings keeps them on macOS
 docs=$(cd "$(mktemp -d)" && pwd -P)
 had_settings=no  # if mdv has never run here
@@ -41,16 +45,14 @@ restore() {
   if [ "$had_settings" = yes ]; then
     defaults import "$settings" "$docs/settings.plist"
   fi
+  while IFS= read -r copy; do "$lsregister" -f "$copy" || true; done < "$docs/copies"
   rm -rf "$docs"
 }
+: > "$docs/copies"
 trap restore EXIT
 
-# What Finder does by itself when an app is copied to Applications.
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
-
-for ext in md markdown mkd; do
-  echo '# check' > "$docs/type.$ext"
-  apps=$(osascript -l JavaScript -e '
+apps_for() {  # <file>: the apps macOS offers for it, one path per line
+  osascript -l JavaScript -e '
     ObjC.import("AppKit");
     function run(argv) {
       const found = $.NSWorkspace.sharedWorkspace.URLsForApplicationsToOpenURL(
@@ -59,9 +61,28 @@ for ext in md markdown mkd; do
       for (let i = 0; i < found.count; i++)
         paths.push(ObjC.unwrap(found.objectAtIndex(i).path));
       return paths.join("\n");
-    }' "$docs/type.$ext")
+    }' "$1"
+}
+
+# What Finder does by itself when an app is copied to Applications.
+"$lsregister" -f "$app"
+
+for ext in md markdown mkd; do
+  echo '# check' > "$docs/type.$ext"
+  # Each copy taken off the list can bring up the next.
+  for _ in 1 2 3 4 5; do
+    apps=$(apps_for "$docs/type.$ext")
+    others=$(grep '/mdv\.app$' <<<"$apps" | grep -Fxv "$app" || true)
+    [ -n "$others" ] || break
+    while IFS= read -r copy; do
+      echo "(leaving out another copy: $copy)"
+      echo "$copy" >> "$docs/copies"
+      "$lsregister" -u "$copy" || true
+    done <<<"$others"
+    "$lsregister" -f "$app"
+  done
   grep -Fxq "$app" <<<"$apps" || {
-    echo "macOS does not offer mdv for .$ext files. It offers:" >&2
+    echo "macOS does not offer $app for .$ext files. It offers:" >&2
     echo "${apps:-(nothing)}" >&2
     exit 1
   }

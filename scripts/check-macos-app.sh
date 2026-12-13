@@ -77,7 +77,11 @@ else
   exit 1
 fi
 
-"$(dirname "$0")/check-macos-open.sh" "$app"
+# From a copy on the disk, as installed, rather than inside the image.
+installed=$(mktemp -d)
+trap 'rm -rf "$installed"; hdiutil detach -quiet "$mnt" || true' EXIT
+cp -R "$app" "$installed/mdv.app"
+"$(dirname "$0")/check-macos-open.sh" "$installed/mdv.app"
 
 # An ad hoc build has nothing for Gatekeeper to accept. Only the verdict and
 # its source are printed (--verbose=1): higher levels name the certificate's
