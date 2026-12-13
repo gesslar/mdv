@@ -53,7 +53,8 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent) {
               tr("Built with Qt %1, md4c, KSyntaxHighlighting and Codicons.")
 #else
               tr("Built with Qt %1, md4c, KSyntaxHighlighting, QWindowKit "
-                 "and Codicons.")
+                 "and Codicons. Emoji by Twemoji, licensed under CC BY 4.0 and "
+                 "converted to a font.")
 #endif
                   .arg(QString::fromLatin1(qVersion()))),
       this);
