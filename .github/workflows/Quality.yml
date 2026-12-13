@@ -252,7 +252,12 @@ jobs:
         run: make test
 
       - name: Check that clicking a Markdown file can open it in mdv
-        run: scripts/check-macos-open.sh build/mdv.app
+        run: |
+          defaults write com.gesslar.mdv check-keeps-this yes
+          scripts/check-macos-open.sh build/mdv.app
+          # It must leave the settings as they were.
+          [ "$(defaults read com.gesslar.mdv check-keeps-this)" = yes ]
+          ! defaults read com.gesslar.mdv | grep -q mdv-check-
 
       # Saved even when the tests fail: the compiles still succeeded.
       - name: Save the compiler cache

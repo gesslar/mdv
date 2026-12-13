@@ -11,6 +11,9 @@
 #   2. opens a file with mdv closed, and another with it running, through
 #      macOS's own `open`, and waits for each to turn up in mdv's recent files,
 #      where only a document that really opened is listed.
+#
+# mdv has to be closed first. Your own recent files and preferences are put back
+# at the end.
 set -euo pipefail
 
 app=${1:?usage: check-macos-open.sh <mdv.app>}
@@ -18,8 +21,23 @@ app=$(cd "$app" && pwd -P)
 binary="$app/Contents/MacOS/mdv"
 [ -x "$binary" ] || { echo "no Contents/MacOS/mdv in $app" >&2; exit 2; }
 
+# One already running would be sent the first file too, and the check with mdv
+# closed would prove nothing.
+if pgrep -x mdv >/dev/null; then
+  echo "mdv is running: close it and try again" >&2
+  exit 2
+fi
+
+settings=com.gesslar.mdv  # where QSettings keeps them on macOS
 docs=$(cd "$(mktemp -d)" && pwd -P)
-trap 'pkill -f "$binary" || true; rm -rf "$docs"' EXIT
+defaults export "$settings" "$docs/settings.plist"
+restore() {
+  if pkill -f "$binary"; then sleep 1; fi
+  defaults delete "$settings" 2>/dev/null || true
+  defaults import "$settings" "$docs/settings.plist"
+  rm -rf "$docs"
+}
+trap restore EXIT
 
 # What Finder does by itself when an app is copied to Applications.
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
@@ -48,7 +66,7 @@ opens() {  # <file name> <what is being checked>
   echo '# check' > "$docs/$1"
   open -a "$app" "$docs/$1"
   for _ in $(seq 1 30); do
-    if defaults find "$1" 2>/dev/null | grep -Fq "$1"; then
+    if defaults read "$settings" 2>/dev/null | grep -Fq "$1"; then
       echo "opened a file $2"
       return
     fi
