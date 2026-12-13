@@ -51,6 +51,8 @@ public:
 
   // True if any group holds at least one unpinned (bulk-closeable) tab.
   bool hasUnpinnedTabs() const;
+  // How many documents are open, over all groups.
+  int documentCount() const;
 
   // True if the reopen-closed stack has any entry to restore.
   bool hasClosedTabs() const { return !m_closedStack.isEmpty(); }

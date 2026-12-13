@@ -297,6 +297,13 @@ QList<EditorGroup *> EditorArea::allGroups() const {
   return findChildren<EditorGroup *>();
 }
 
+int EditorArea::documentCount() const {
+  int count = 0;
+  const auto groups = allGroups();
+  for(const EditorGroup *group : groups) count += group->count();
+  return count;
+}
+
 bool EditorArea::hasUnpinnedTabs() const {
   const auto groups = allGroups();
   for(EditorGroup *group : groups) {
