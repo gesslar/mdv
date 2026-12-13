@@ -60,6 +60,10 @@ public:
 signals:
   void currentDocumentChanged(DocumentView *doc);
 
+  // The user closed the only open document. Not sent when a bulk close (Close
+  // All and the like) empties the area.
+  void lastDocumentClosed();
+
   // Re-emission of an EditorGroup's filesDropped signal — the active
   // group has already been set before this fires, so subscribers can
   // route through their normal openFile path.

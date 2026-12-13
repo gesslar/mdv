@@ -91,6 +91,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   m_area = new EditorArea(this);
   connect(m_area, &EditorArea::currentDocumentChanged, this,
           &MainWindow::onCurrentDocumentChanged);
+  // Closing the last document closes mdv.
+  connect(m_area, &EditorArea::lastDocumentClosed, this, &QWidget::close);
   connect(m_area, &EditorArea::filesDropped, this,
           [this](const QStringList &paths) {
             for(const QString &p : paths) openFile(p);
@@ -515,12 +517,6 @@ DocumentView *MainWindow::openFile(const QString &path) {
 void MainWindow::onCloseCurrentTab() {
   EditorGroup *group = m_area->activeGroup();
   if(!group || group->count() == 0) return;
-  // Closing the last document closes mdv. The tab's own close button doesn't
-  // come through here: it leaves the window open and empty.
-  if(m_area->documentCount() == 1) {
-    close();
-    return;
-  }
   group->closeTab(group->currentIndex());
 }
 

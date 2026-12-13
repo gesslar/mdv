@@ -454,9 +454,33 @@ private slots:
     QVERIFY(!window()->isVisible());
   }
 
-  void theLastTabsCloseButtonLeavesAnEmptyWindow() {
+  void theLastTabsCloseButtonClosesTheWindow() {
     window()->openFile(file(QStringLiteral("a.md")));
-    emit group() -> tabCloseRequested(0);
+    window()->openFile(file(QStringLiteral("b.md")));
+    tabButton(0)->click();
+    settle();
+    QVERIFY(window()->isVisible());
+    QCOMPARE(tabNames(), QStringList({"b.md"}));
+    tabButton(0)->click();
+    settle();
+    QVERIFY(!window()->isVisible());
+  }
+
+  void theLastTabsMenuCloseClosesTheWindow() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    QMenu menu;
+    group()->populateTabContextMenu(&menu, group()->documentAt(0));
+    for(QAction *a : menu.actions())
+      if(plain(a->text()) == QStringLiteral("Close")) a->trigger();
+    settle();
+    QVERIFY(!window()->isVisible());
+  }
+
+  // Emptying the window with a bulk close keeps it open.
+  void closeAllLeavesAnEmptyWindow() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    window()->openFile(file(QStringLiteral("b.md")));
+    area()->closeAllEverywhere();
     settle();
     QVERIFY(window()->isVisible());
     QCOMPARE(area()->documentCount(), 0);

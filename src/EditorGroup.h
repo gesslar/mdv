@@ -33,8 +33,8 @@ public:
   // right-click menu. The caller controls where the menu is shown.
   void populateTabContextMenu(class QMenu *menu, DocumentView *doc);
 
-  // Public wrapper for the tab-close handler — used by close-all
-  // operations that walk the tab list externally.
+  // Close one tab because the user asked to: its × button, its menu's Close, or
+  // Ctrl+W. The bulk closes below don't count as that (see singleTabClosed).
   void closeTab(int index);
 
   // Close every tab in this group. Emits becameEmpty() after the last
@@ -73,6 +73,9 @@ signals:
   // moves (drag-out to another group goes through takeDocument()).
   void tabClosed(const QString &filePath);
 
+  // closeTab() is done: the user closed one tab, rather than several at once.
+  void singleTabClosed();
+
   // Emitted when the user drops one or more file URLs onto this group
   // from the OS. The group has already focused itself before emitting.
   void filesDropped(const QStringList &paths);
@@ -94,7 +97,6 @@ protected:
   void dropEvent(QDropEvent *e) override;
 
 private slots:
-  void onTabCloseRequested(int index);
   void onCurrentChanged(int index);
   void onTabContextMenu(const QPoint &pos);
 
@@ -103,6 +105,9 @@ private slots:
   void onDocPinnedChanged();
 
 private:
+  // Take the tab out and delete its document.
+  void removeAndDelete(int index);
+
   QRect bodyRect() const;
   DropZone zoneAt(const QPoint &pos) const;
   QRect zoneRect(DropZone z) const;
