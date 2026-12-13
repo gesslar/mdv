@@ -436,7 +436,8 @@ bool DocumentView::loadFile(const QString &path) {
   // Render markdown → HTML externally (via md4c) and feed setHtml, so
   // the document's default stylesheet actually applies. setMarkdown
   // would bypass CSS by baking in QTextCharFormats during import.
-  const mdv::RenderResult rendered = mdv::renderMarkdown(in.readAll());
+  m_text = in.readAll();
+  const mdv::RenderResult rendered = mdv::renderMarkdown(m_text);
   hideCopyButton();
   showRendered(rendered);
   m_lostPlace.reset();
@@ -490,25 +491,15 @@ void DocumentView::resyncScrollRange() {
 }
 
 void DocumentView::refresh() {
-  // Re-pull the stylesheet (theme or font settings may have changed
-  // since construction).
-  m_browser->document()->setDefaultStyleSheet(ContentTheme::active().qss());
-  applyDocumentFont();
-  applyDocumentPalette();
-  restyleCopyButton();
-  applySmoothJumping();
-
-  if(m_filePath.isEmpty()) return;
-
-  // Capture position before re-rendering; restore via the same anchor
-  // machinery the Split actions use.
-  const int anchor = topAnchor();
-  loadFile(m_filePath);
-  scrollToAnchor(anchor);
-
-  // The re-render replaced the document content, invalidating match offsets;
-  // rebuild against the new layout if the bar is open.
-  if(m_findBar->isVisible()) runFind();
+  // The theme's stylesheet applies as the page is built, and code colours are
+  // written into it, so new settings take a redraw.
+  redraw([this] {
+    m_browser->document()->setDefaultStyleSheet(ContentTheme::active().qss());
+    applyDocumentFont();
+    applyDocumentPalette();
+    restyleCopyButton();
+    applySmoothJumping();
+  });
 }
 
 void DocumentView::applySmoothJumping() {
@@ -1297,7 +1288,18 @@ void DocumentView::showNewContent(QFile &file) {
   m_reloadRetriesLeft = kReloadRetries;
   QTextStream in(&file);
   in.setEncoding(QStringConverter::Utf8);
-  const mdv::RenderResult rendered = mdv::renderMarkdown(in.readAll());
+  m_text = in.readAll();
+  redraw();
+
+  // Re-point the watcher (an atomic save dropped the path).
+  armWatch();
+}
+
+void DocumentView::redraw(const std::function<void()> &restyle) {
+  if(m_filePath.isEmpty()) {
+    if(restyle) restyle();
+    return;
+  }
 
   // Capture the view state before swapping. The font — including any
   // Ctrl+wheel zoom — is left untouched, so a content-only setHtml() preserves
@@ -1311,6 +1313,9 @@ void DocumentView::showNewContent(QFile &file) {
       m_lastHeadingId != currentHeadingId() ? m_lastHeadingId : QString();
   const int match =
       m_currentMatch < 0 ? -1 : m_matches.at(m_currentMatch).first;
+
+  if(restyle) restyle();
+  const mdv::RenderResult rendered = mdv::renderMarkdown(m_text);
 
   // Restate the image search path before this setHtml(), mirroring loadFile().
   // The path persists on m_browser across reloads (the same m_filePath is
@@ -1353,9 +1358,6 @@ void DocumentView::showNewContent(QFile &file) {
     m_lastHeadingId = chosen;
     m_outline->setCurrentHeading(chosen);
   }
-
-  // Re-point the watcher (an atomic save dropped the path).
-  armWatch();
 
   // Match offsets are stale against the new content; rebuild if searching,
   // staying on the same match and leaving the page where it is.
