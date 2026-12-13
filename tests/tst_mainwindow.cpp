@@ -407,7 +407,7 @@ private slots:
     QVERIFY(close->isEnabled());
     close->trigger();
     settle();
-    QCOMPARE(group()->count(), 0);
+    QVERIFY(!window()->isVisible());
   }
 
   // === Keyboard actions ==================================================
@@ -420,6 +420,70 @@ private slots:
     actionFor(QKeySequence(Qt::CTRL | Qt::Key_W))->trigger();
     settle();
     QCOMPARE(tabNames(), QStringList({"a.md", "c.md"}));
+  }
+
+  void closingTheLastDocumentClosesTheWindow() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    window()->openFile(file(QStringLiteral("b.md")));
+    QTest::keyClick(window(), Qt::Key_W, Qt::ControlModifier);
+    settle();
+    QVERIFY(window()->isVisible());
+    QCOMPARE(tabNames(), QStringList({"a.md"}));
+    QTest::keyClick(window(), Qt::Key_W, Qt::ControlModifier);
+    settle();
+    QVERIFY(!window()->isVisible());
+  }
+
+  // The last document of one group is not the last document.
+  void closingAGroupsLastDocumentKeepsTheWindow() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    actionFor(QKeySequence(QStringLiteral("Ctrl+\\")))->trigger();
+    settle();
+    window()->openFile(file(QStringLiteral("b.md")));
+    QCOMPARE(area()->findChildren<EditorGroup *>().size(), 2);
+    QCOMPARE(area()->documentCount(), 2);
+    QCOMPARE(group()->count(), 1);
+
+    actionFor(QKeySequence(Qt::CTRL | Qt::Key_W))->trigger();
+    settle();
+    QVERIFY(window()->isVisible());
+    QCOMPARE(tabNames(), QStringList({"a.md"}));
+
+    actionFor(QKeySequence(Qt::CTRL | Qt::Key_W))->trigger();
+    settle();
+    QVERIFY(!window()->isVisible());
+  }
+
+  void theLastTabsCloseButtonClosesTheWindow() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    window()->openFile(file(QStringLiteral("b.md")));
+    tabButton(0)->click();
+    settle();
+    QVERIFY(window()->isVisible());
+    QCOMPARE(tabNames(), QStringList({"b.md"}));
+    tabButton(0)->click();
+    settle();
+    QVERIFY(!window()->isVisible());
+  }
+
+  void theLastTabsMenuCloseClosesTheWindow() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    QMenu menu;
+    group()->populateTabContextMenu(&menu, group()->documentAt(0));
+    for(QAction *a : menu.actions())
+      if(plain(a->text()) == QStringLiteral("Close")) a->trigger();
+    settle();
+    QVERIFY(!window()->isVisible());
+  }
+
+  // On purpose: Close All is the way to start afresh without quitting mdv.
+  void closeAllLeavesAnEmptyWindow() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    window()->openFile(file(QStringLiteral("b.md")));
+    area()->closeAllEverywhere();
+    settle();
+    QVERIFY(window()->isVisible());
+    QCOMPARE(area()->documentCount(), 0);
   }
 
   void reopenClosedTabBringsItBack() {

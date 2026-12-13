@@ -145,8 +145,7 @@ EditorGroup::EditorGroup(QWidget *parent) : QTabWidget(parent) {
   // group is active.
   setFocusPolicy(Qt::ClickFocus);
 
-  connect(this, &QTabWidget::tabCloseRequested, this,
-          &EditorGroup::onTabCloseRequested);
+  connect(this, &QTabWidget::tabCloseRequested, this, &EditorGroup::closeTab);
   connect(this, &QTabWidget::currentChanged, this,
           &EditorGroup::onCurrentChanged);
   // Clicking a tab focuses the tab bar, where the arrow and page keys do
@@ -232,7 +231,7 @@ void EditorGroup::mousePressEvent(QMouseEvent *e) {
   QTabWidget::mousePressEvent(e);
 }
 
-void EditorGroup::onTabCloseRequested(int index) {
+void EditorGroup::removeAndDelete(int index) {
   QWidget *w = widget(index);
   if(auto *doc = qobject_cast<DocumentView *>(w)) {
     const QString path = doc->filePath();
@@ -243,7 +242,10 @@ void EditorGroup::onTabCloseRequested(int index) {
   if(count() == 0) emit becameEmpty();
 }
 
-void EditorGroup::closeTab(int index) { onTabCloseRequested(index); }
+void EditorGroup::closeTab(int index) {
+  removeAndDelete(index);
+  emit singleTabClosed();
+}
 
 void EditorGroup::closeAll() {
   // Bulk close — pinned tabs survive (only an explicit Close/X removes one).
@@ -252,7 +254,7 @@ void EditorGroup::closeAll() {
   for(int i = count() - 1; i >= 0; --i) {
     auto *doc = documentAt(i);
     if(doc && doc->isPinned()) continue;
-    onTabCloseRequested(i);
+    removeAndDelete(i);
   }
 }
 
@@ -265,7 +267,7 @@ void EditorGroup::closeOthers(int index) {
     if(widget(i) == keep) continue;
     auto *doc = documentAt(i);
     if(doc && doc->isPinned()) continue;
-    onTabCloseRequested(i);
+    removeAndDelete(i);
   }
 }
 
@@ -275,7 +277,7 @@ void EditorGroup::closeToRight(int index) {
   for(int i = count() - 1; i > index; --i) {
     auto *doc = documentAt(i);
     if(doc && doc->isPinned()) continue;
-    onTabCloseRequested(i);
+    removeAndDelete(i);
   }
 }
 
@@ -660,7 +662,7 @@ void EditorGroup::populateTabContextMenu(QMenu *menu, DocumentView *doc) {
 
   auto *closeAction = menu->addAction(tr("&Close"));
   connect(closeAction, &QAction::triggered, this, [this, index]() {
-    onTabCloseRequested(index);
+    closeTab(index);
   });
 
   // Pin-aware enable states: the bulk closes skip pinned tabs, so each greys

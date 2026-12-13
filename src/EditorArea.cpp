@@ -237,6 +237,9 @@ void EditorArea::registerGroup(EditorGroup *group) {
   connect(group, &EditorGroup::currentDocumentChanged, this,
           &EditorArea::onGroupCurrentDocumentChanged);
   connect(group, &EditorGroup::tabClosed, this, &EditorArea::onTabClosed);
+  connect(group, &EditorGroup::singleTabClosed, this, [this] {
+    if(documentCount() == 0) emit lastDocumentClosed();
+  });
   connect(group, &EditorGroup::filesDropped, this, &EditorArea::filesDropped);
   connect(group, &EditorGroup::openFileRequested, this,
           &EditorArea::openFileRequested);
@@ -295,6 +298,13 @@ EditorGroup *EditorArea::makeGroup() {
 
 QList<EditorGroup *> EditorArea::allGroups() const {
   return findChildren<EditorGroup *>();
+}
+
+int EditorArea::documentCount() const {
+  int count = 0;
+  const auto groups = allGroups();
+  for(const EditorGroup *group : groups) count += group->count();
+  return count;
 }
 
 bool EditorArea::hasUnpinnedTabs() const {
