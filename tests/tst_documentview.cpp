@@ -11,6 +11,7 @@
 #include <QFontInfo>
 #include <QImage>
 #include <QMessageBox>
+#include <QSaveFile>
 #include <QSignalSpy>
 #include <QStyleOptionSlider>
 #include <QTextFragment>
@@ -1913,6 +1914,481 @@ private slots:
     QTest::qWait(450);
     QVERIFY2(topBlockText(view).startsWith(QStringLiteral("Paragraph 5.4")),
              qPrintable(topBlockText(view)));
+  }
+
+  // Where `text` is drawn, in pixels down from the top of the viewport.
+  static int yOf(DocumentView *view, const QString &text) {
+    QTextCursor c(browserOf(view)->document());
+    c.setPosition(qMax(0, positionOf(view, text)));
+    return browserOf(view)->cursorRect(c).top();
+  }
+
+  // Reload through View > Reload's path, or by letting the watcher notice the
+  // write. Returns once the new content is in and the page has settled.
+  void reloadWith(DocumentView *view, const QByteArray &content, bool watched) {
+    view->setWatching(watched);
+    QTest::qWait(50);
+    QSignalSpy reloaded(view, &DocumentView::headingsChanged);
+    writeFile(dir(), QStringLiteral("doc.md"), content);
+    if(!watched) view->reload();
+    QTRY_VERIFY_WITH_TIMEOUT(reloaded.count() > 0, 3000);
+    QTest::qWait(450);
+  }
+
+  // To the pixel: the text being read is drawn where it was before.
+  void aReloadDoesNotMoveTheText_data() {
+    QTest::addColumn<bool>("watched");
+    QTest::addColumn<QByteArray>("before");
+    QTest::addColumn<QByteArray>("after");
+    QTest::addColumn<QString>("reading");
+    QTest::addColumn<int>("y");  // where the reader has it in the viewport
+    QTest::addColumn<QString>("find");
+
+    const QByteArray text = longDocument(10, 8);
+    const QByteArray extra =
+        "An inserted paragraph that was not there before, with some length "
+        "to it so the layout really does shift.\n\n";
+    const auto edited = [](QByteArray md, const QByteArray &from,
+                           const QByteArray &to) {
+      if(!md.contains(from)) qFatal("nothing to edit");
+      return md.replace(from, to);
+    };
+    const auto around = [](const QByteArray &middle) {
+      return longDocument(4, 8) + middle + "\n" + longDocument(4, 8);
+    };
+    QByteArray code = "```\n";
+    QByteArray table = "| a | b |\n|---|---|\n";
+    QByteArray list;
+    for(int i = 100; i < 200; ++i) {
+      const QByteArray n = QByteArray::number(i);
+      code += "code line " + n + "\n";
+      table += "| row " + n + " | x |\n";
+      list += "- item " + n + "\n";
+    }
+    code = around(code + "```\n");
+    table = around(table);
+    list = around(list);
+    const QByteArray twoEdits =
+        edited(edited(text, "Paragraph 2.2 lorem", "Paragraph 2.2 new lorem"),
+               "Paragraph 9.2 lorem", "Paragraph 9.2 new lorem");
+    const QByteArray removed =
+        edited(text, text.left(text.indexOf("## Section 2")), QByteArray());
+
+    const QString para = QStringLiteral("Paragraph 5.4");
+    const QString line = QStringLiteral("code line 150");
+    const QString row = QStringLiteral("row 150");
+    const QString item = QStringLiteral("item 150");
+    for(const bool watched : {false, true}) {
+      const auto add = [watched](const char *what, const QByteArray &before,
+                                 const QByteArray &after,
+                                 const QString &reading, int y,
+                                 const QString &find = QString()) {
+        QTest::addRow("%s: %s", watched ? "watched" : "reload", what)
+            << watched << before << after << reading << y << find;
+      };
+      add("same text, at a paragraph", text, text, para, 0);
+      add("same text, into a paragraph", text, text, para, -20);
+      add("same text, between paragraphs", text, text, para, 6);
+      add("same text, in a code block", code, code, line, 0);
+      add("same text, in a table", table, table, row, 0);
+      add("same text, in a list", list, list, item, 0);
+      add("same text, searching", text, text, para, 0,
+          QStringLiteral("Paragraph 2.1"));
+      add("added above", text, extra + text, para, -20);
+      add("added below", text, text + extra, para, -20);
+      add("added above and below", text, extra + text + extra, para, -20);
+      add("edited above and below", text, twoEdits, para, -20);
+      add("removed above", text, removed, para, -20);
+      add("added above a code block", code, extra + code, line, 0);
+      add("added around a table", table, extra + table + extra, row, 0);
+      add("the paragraph itself edited", text,
+          edited(text, "Paragraph 5.4 lorem", "Paragraph 5.4 new lorem"), para,
+          -20);
+    }
+  }
+
+  void aReloadDoesNotMoveTheText() {
+    QFETCH(bool, watched);
+    QFETCH(QByteArray, before);
+    QFETCH(QByteArray, after);
+    QFETCH(QString, reading);
+    QFETCH(int, y);
+    QFETCH(QString, find);
+    DocumentView *view = open(before);
+    if(!find.isEmpty()) {
+      view->showFindBar();
+      findInputOf(view)->setText(find);
+    }
+    vbarOf(view)->setValue(vbarOf(view)->value() + yOf(view, reading) - y);
+    QTest::qWait(50);
+    QCOMPARE(yOf(view, reading), y);
+
+    reloadWith(view, after, watched);
+    if(QTest::currentTestFailed()) return;
+    const int now = yOf(view, reading);
+    QVERIFY2(qAbs(now - y) <= 1,
+             qPrintable(QStringLiteral("moved %1 px").arg(now - y)));
+  }
+
+  // === Someone else editing while you read ================================
+  //
+  // As in a shared document: whatever happens to the file, the text being read
+  // stays where it is on screen.
+
+  // Put `text` at `y` in the viewport, as a reader who scrolled there.
+  void readAt(DocumentView *view, const QString &text, int y) {
+    vbarOf(view)->setValue(vbarOf(view)->value() + yOf(view, text) - y);
+    QTest::qWait(50);
+    QCOMPARE(yOf(view, text), y);
+  }
+
+  void waitForText(DocumentView *view, const QString &text) {
+    QTRY_VERIFY_WITH_TIMEOUT(browserOf(view)->toPlainText().contains(text),
+                             3000);
+  }
+
+  static void compareY(DocumentView *view, const QString &text, int y) {
+    const int now = yOf(view, text);
+    QVERIFY2(qAbs(now - y) <= 1,
+             qPrintable(QStringLiteral("moved %1 px").arg(now - y)));
+  }
+
+  // Editors that save by writing a new file and renaming it over the old one.
+  void aReplacedFileDoesNotMoveTheText() {
+    const QByteArray text = longDocument(10, 8);
+    const QString reading = QStringLiteral("Paragraph 5.4");
+    DocumentView *view = open(text);
+    readAt(view, reading, -20);
+    if(QTest::currentTestFailed()) return;
+    QSaveFile f(view->filePath());
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write("Replaced.\n\n" + text);
+    QVERIFY(f.commit());
+    waitForText(view, QStringLiteral("Replaced."));
+    QTest::qWait(450);
+    compareY(view, reading, -20);
+  }
+
+  // Edit after edit, above and below; some land while the page is still
+  // settling from the one before. Nothing may add up.
+  void manyEditsDoNotMoveTheText_data() {
+    QTest::addColumn<int>("gap");
+    QTest::newRow("still settling") << 200;
+    QTest::newRow("settled") << 500;
+  }
+
+  void manyEditsDoNotMoveTheText() {
+    QFETCH(int, gap);
+    QByteArray text = longDocument(10, 8);
+    const QString reading = QStringLiteral("Paragraph 5.4");
+    DocumentView *view = open(text);
+    readAt(view, reading, -20);
+    if(QTest::currentTestFailed()) return;
+    for(int i = 0; i < 6; ++i) {
+      const QByteArray note = "Note " + QByteArray::number(i) + ".\n\n";
+      text = i % 2 ? text + note : note + text;
+      writeFile(dir(), QStringLiteral("doc.md"), text);
+      waitForText(view, QString::fromLatin1(note.trimmed()));
+      if(QTest::currentTestFailed()) return;
+      QTest::qWait(gap);
+    }
+    QTest::qWait(450);
+    compareY(view, reading, -20);
+  }
+
+  // A slow writer: the file is empty, or half there, for long enough to be
+  // shown that way. The reader's place comes back with the text.
+  void aSlowWriteDoesNotLoseThePlace_data() {
+    QTest::addColumn<int>("share");  // percent there in the meantime
+    QTest::newRow("emptied first") << 0;
+    QTest::newRow("a quarter written") << 25;
+  }
+
+  void aSlowWriteDoesNotLoseThePlace() {
+    QFETCH(int, share);
+    const QByteArray text = longDocument(10, 8);
+    const QString reading = QStringLiteral("Paragraph 5.4");
+    DocumentView *view = open(text);
+    readAt(view, reading, -20);
+    if(QTest::currentTestFailed()) return;
+    const QByteArray edited = "Rewritten.\n\n" + text;
+    writeFile(dir(), QStringLiteral("doc.md"),
+              edited.left(edited.size() * share / 100));
+    QTest::qWait(600);
+    writeFile(dir(), QStringLiteral("doc.md"), edited);
+    waitForText(view, reading);
+    if(QTest::currentTestFailed()) return;
+    QTest::qWait(450);
+    compareY(view, reading, -20);
+  }
+
+  // The paragraph at the top of the page is deleted: the one after it, which
+  // was in view too, has no reason to go anywhere but up into the gap.
+  void deletingTheTopParagraphKeepsTheNextInView() {
+    const QByteArray text = longDocument(10, 8);
+    DocumentView *view = open(text);
+    readAt(view, QStringLiteral("Paragraph 5.4"), -20);
+    if(QTest::currentTestFailed()) return;
+    const QString next = QStringLiteral("Paragraph 5.5");
+    const int was = yOf(view, next);
+    QByteArray edited = text;
+    const qsizetype from = edited.indexOf("Paragraph 5.4");
+    edited.remove(from, edited.indexOf("Paragraph 5.5") - from);
+    reloadWith(view, "Added.\n\n" + edited + "Added.\n", true);
+    if(QTest::currentTestFailed()) return;
+    const int now = yOf(view, next);
+    QVERIFY2(now >= 0 && now <= was,
+             qPrintable(QStringLiteral("from %1 to %2").arg(was).arg(now)));
+  }
+
+  // Reading at the very top is no different: what is added above the first
+  // line is there to scroll up to.
+  void addingAboveTheFirstLineDoesNotMoveIt() {
+    const QByteArray text = longDocument(10, 8);
+    DocumentView *view = open(text);
+    const QString first = QStringLiteral("Section 1");
+    const int y = yOf(view, first);
+    reloadWith(view, "Added.\n\n" + text, true);
+    if(QTest::currentTestFailed()) return;
+    compareY(view, first, y);
+    QVERIFY(vbarOf(view)->value() > 0);
+  }
+
+  // A slow write caught partway through the text in view: the page is too
+  // short to hold the place, until the rest arrives.
+  void aWriteCutOffInViewDoesNotLoseThePlace() {
+    const QByteArray text = longDocument(10, 8);
+    const QString reading = QStringLiteral("Paragraph 5.4");
+    DocumentView *view = open(text);
+    readAt(view, reading, -20);
+    if(QTest::currentTestFailed()) return;
+    reloadWith(view, text.left(text.indexOf("Paragraph 5.6")), true);
+    reloadWith(view, text, true);
+    if(QTest::currentTestFailed()) return;
+    compareY(view, reading, -20);
+  }
+
+  // Once the reader has moved on, returning text doesn't fetch them back.
+  void aReaderWhoMovedOnStaysThere() {
+    const QByteArray text = longDocument(10, 8);
+    DocumentView *view = open(text);
+    readAt(view, QStringLiteral("Paragraph 8.4"), -20);
+    if(QTest::currentTestFailed()) return;
+    reloadWith(view, text.left(text.indexOf("## Section 6")), true);
+    readAt(view, QStringLiteral("Paragraph 2.3"), 10);
+    if(QTest::currentTestFailed()) return;
+    reloadWith(view, text, true);
+    if(QTest::currentTestFailed()) return;
+    compareY(view, QStringLiteral("Paragraph 2.3"), 10);
+  }
+
+  // Moving on counts even if they end up back where the page left them.
+  void aReaderWhoScrolledAndCameBackStaysThere() {
+    const QByteArray text = longDocument(10, 8);
+    DocumentView *view = open(text);
+    readAt(view, QStringLiteral("Paragraph 8.4"), -20);
+    if(QTest::currentTestFailed()) return;
+    reloadWith(view, text.left(text.indexOf("## Section 6")), true);
+    QScrollBar *bar = vbarOf(view);
+    const int left = bar->value();
+    QCOMPARE(left, bar->maximum());
+    bar->setValue(0);
+    bar->setValue(left);
+    const QString reading = QStringLiteral("Paragraph 5.8");
+    const int y = yOf(view, reading);
+    reloadWith(view, text, true);
+    if(QTest::currentTestFailed()) return;
+    compareY(view, reading, y);
+  }
+
+  void aReloadKeepsTheSelection() {
+    const QByteArray text = longDocument(10, 8);
+    DocumentView *view = open(text);
+    readAt(view, QStringLiteral("Paragraph 5.4"), -20);
+    if(QTest::currentTestFailed()) return;
+    // One well out of view, which must not pull the page to it either.
+    QTextCursor c = browserOf(view)->document()->find(
+        QStringLiteral("Paragraph 8.2 lorem"));
+    const int scroll = vbarOf(view)->value();
+    browserOf(view)->setTextCursor(c);
+    vbarOf(view)->setValue(scroll);
+    reloadWith(view, "Added.\n\n" + text + "Added.\n", true);
+    if(QTest::currentTestFailed()) return;
+    QCOMPARE(browserOf(view)->textCursor().selectedText(),
+             QStringLiteral("Paragraph 8.2 lorem"));
+    compareY(view, QStringLiteral("Paragraph 5.4"), -20);
+  }
+
+  void aReloadStaysOnTheSameMatch() {
+    const QByteArray text = longDocument(10, 8);
+    DocumentView *view = open(text);
+    view->showFindBar();
+    findInputOf(view)->setText(QStringLiteral("Paragraph 5."));
+    for(int i = 0; i < 3; ++i)
+      findButtonOf(view, QStringLiteral("Next"))->click();
+    QCOMPARE(findReadoutOf(view), QStringLiteral("4 of 8"));
+    reloadWith(view, "Paragraph 5.0\n\n" + text, true);
+    if(QTest::currentTestFailed()) return;
+    QCOMPARE(findReadoutOf(view), QStringLiteral("5 of 9"));
+  }
+
+  // Not even for a moment: no frame is drawn with the text somewhere else.
+  void theTextDoesNotFlickerElsewhere() {
+    class Frames : public QObject {
+    public:
+      DocumentView *view;
+      QString reading;
+      QList<int> ys;
+      bool eventFilter(QObject *, QEvent *e) override {
+        if(e->type() == QEvent::Paint) ys << yOf(view, reading);
+        return false;
+      }
+    } frames;
+    const QByteArray text = longDocument(10, 8);
+    frames.view = open(text);
+    frames.reading = QStringLiteral("Paragraph 5.4");
+    readAt(frames.view, frames.reading, -20);
+    if(QTest::currentTestFailed()) return;
+    browserOf(frames.view)->viewport()->installEventFilter(&frames);
+    reloadWith(frames.view, "Added.\n\n" + text, true);
+    browserOf(frames.view)->viewport()->removeEventFilter(&frames);
+    if(QTest::currentTestFailed()) return;
+    QVERIFY(!frames.ys.isEmpty());
+    for(const int y : std::as_const(frames.ys))
+      QVERIFY2(qAbs(y + 20) <= 1,
+               qPrintable(QStringLiteral("drawn %1 px away").arg(y + 20)));
+  }
+
+  // At the very end there is nothing below to fill the page from.
+  void aReloadAtTheEndStaysAtTheEnd() {
+    const QByteArray text = longDocument(10, 8);
+    DocumentView *view = open(text);
+    vbarOf(view)->setValue(vbarOf(view)->maximum());
+    reloadWith(view, text, false);
+    QCOMPARE(vbarOf(view)->value(), vbarOf(view)->maximum());
+  }
+
+  // Click through the outline, reloading after each: neither the page nor the
+  // marked heading moves, down to the last ones, which can't reach the top.
+  void reloadingAfterAnOutlineClickMovesNothing_data() {
+    QTest::addColumn<QByteArray>("ending");
+    QTest::newRow("long last section") << QByteArray();
+    QTest::newRow("short last sections")
+        << QByteArray("## Usage\n\nShort.\n\n## Credits\n\nShort.\n\n"
+                      "## License\n\nMIT\n");
+    QTest::newRow("nothing under the last heading")
+        << QByteArray("## Credits\n\nShort.\n\n## License\n");
+  }
+
+  void reloadingAfterAnOutlineClickMovesNothing() {
+    QFETCH(QByteArray, ending);
+    const QByteArray text = longDocument(4, 6) + ending;
+    DocumentView *view = open(text);
+    view->setOutlineVisible(true);
+    QTest::qWait(60);
+    QTreeWidget *tree = outlineTreeOf(view);
+    const int rows = tree->topLevelItemCount();
+    QStringList moved;
+    for(int i = 0; i < rows; ++i) {
+      QTreeWidgetItem *item = tree->topLevelItem(i);
+      const QString name = item->text(0);
+      tree->setCurrentItem(item);
+      emit tree->itemClicked(item, 0);
+      QTest::qWait(50);
+      const int scroll = vbarOf(view)->value();
+      reloadWith(view, text, false);
+      if(QTest::currentTestFailed()) return;
+      const int now = vbarOf(view)->value();
+      const QString marked = tree->currentItem()->text(0);
+      if(now != scroll || marked != name)
+        moved << QStringLiteral("%1: %2 px, now on %3")
+                     .arg(name)
+                     .arg(now - scroll)
+                     .arg(marked);
+    }
+    QVERIFY2(moved.isEmpty(), qPrintable(moved.join(QStringLiteral("; "))));
+  }
+
+  // Every paragraph is drawn again, the ones after the last heading included:
+  // they used to vanish on the first reload, leaving blank space.
+  void nothingVanishesAfterTheLastHeading() {
+    const QByteArray text =
+        longDocument(4, 6) + "## Last\n\nClosing one.\n\nClosing two.\n";
+    DocumentView *view = open(text);
+    const auto undrawn = [view] {
+      QStringList blocks;
+      QTextDocument *doc = browserOf(view)->document();
+      for(QTextBlock b = doc->begin(); b.isValid(); b = b.next())
+        if(doc->documentLayout()->blockBoundingRect(b).height() <= 0)
+          blocks << b.text();
+      return blocks;
+    };
+    QCOMPARE(undrawn(), QStringList());
+    reloadWith(view, text, false);
+    if(QTest::currentTestFailed()) return;
+    QCOMPARE(undrawn(), QStringList());
+    view->zoomIn();
+    QTest::qWait(50);
+    QCOMPARE(undrawn(), QStringList());
+  }
+
+  // As reported (#119): the last heading of mdv's own help, at whatever size
+  // the window happens to be.
+  void reloadingHelpStaysOnItsLastHeading() {
+    QStringList moved;
+    for(const QSize size : {QSize(1300, 950), QSize(1540, 1000),
+                            QSize(900, 600), QSize(1100, 750)}) {
+      DocumentView view;
+      view.resize(size);
+      view.show();
+      QVERIFY(QTest::qWaitForWindowExposed(&view));
+      QVERIFY(view.loadFile(QStringLiteral(":/help/help.md")));
+      view.setOutlineVisible(true);
+      QTest::qWait(60);
+      QTreeWidget *tree = outlineTreeOf(&view);
+      QTreeWidgetItem *last = tree->topLevelItem(tree->topLevelItemCount() - 1);
+      while(last->childCount() > 0) last = last->child(last->childCount() - 1);
+      const QString name = last->text(0);
+      tree->setCurrentItem(last);
+      emit tree->itemClicked(last, 0);
+      QTest::qWait(50);
+      const int scroll = vbarOf(&view)->value();
+      view.reload();
+      QTest::qWait(400);
+      const QString marked = tree->currentItem()->text(0);
+      const int now = vbarOf(&view)->value();
+      if(now != scroll || marked != name)
+        moved << QStringLiteral("%1x%2: %3 px, %4 -> %5")
+                     .arg(size.width())
+                     .arg(size.height())
+                     .arg(now - scroll)
+                     .arg(name, marked);
+    }
+    QVERIFY2(moved.isEmpty(), qPrintable(moved.join(QStringLiteral("; "))));
+  }
+
+  void aReloadKeepsTheSidewaysScroll() {
+    const QByteArray text =
+        "```\n" + QByteArray(600, 'x') + "\n```\n\n" + longDocument();
+    DocumentView *view = open(text);
+    QScrollBar *h = browserOf(view)->horizontalScrollBar();
+    QVERIFY(h->maximum() > 200);
+    h->setValue(200);
+    reloadWith(view, text, false);
+    QCOMPARE(h->value(), 200);
+  }
+
+  // Scrolling on straight after a reload is not undone by it.
+  void scrollingRightAfterAReloadSticks() {
+    const QByteArray text = longDocument(10, 8);
+    DocumentView *view = open(text);
+    vbarOf(view)->setValue(1000);
+    view->reload();
+    QTest::qWait(50);
+    vbarOf(view)->setValue(2000);
+    view->resize(view->width(), view->height() - 20);  // a late range change
+    QTest::qWait(450);
+    QCOMPARE(vbarOf(view)->value(), 2000);
   }
 
   void aReloadKeepsTheZoom() {

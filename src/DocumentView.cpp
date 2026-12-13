@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <utility>
 
 #include <QAbstractTextDocumentLayout>
 #include <QAction>
@@ -25,6 +26,7 @@
 #include <QPalette>
 #include <QRect>
 #include <QRegularExpression>
+#include <QScopedValueRollback>
 #include <QScrollBar>
 #include <QSettings>
 #include <QSplitter>
@@ -35,6 +37,7 @@
 #include <QTextEdit>
 #include <QTextFragment>
 #include <QTextFrame>
+#include <QTextLayout>
 #include <QTextOption>
 #include <QTextStream>
 #include <QTextTable>
@@ -50,6 +53,7 @@
 #include "EditorGroup.h"
 #include "FindBar.h"
 #include "JumpScrollBar.h"
+#include "LineMap.h"
 #include "Markdown.h"
 #include "OutlinePanel.h"
 
@@ -180,6 +184,12 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   // the cache when the document's layout resizes (width change, zoom, edit).
   connect(m_browser->verticalScrollBar(), &QAbstractSlider::valueChanged, this,
           &DocumentView::onScrolled);
+  // A reader who scrolls has moved on from a place lost in a reload.
+  const auto movedOn = [this] {
+    if(!m_reloading) m_lostPlace.reset();
+  };
+  connect(m_vbar, &QAbstractSlider::valueChanged, this, movedOn);
+  connect(m_vbar, &JumpScrollBar::jumpStarted, this, movedOn);
   // A jump is announced as it starts, for the place it is going to, so the
   // outline goes straight there instead of running through every heading on
   // the way. Cut short, the reader is wherever it stopped.
@@ -262,13 +272,8 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   // we disconnect and let the user own the scroll position.
   m_pendingAnchorTimer = new QTimer(this);
   m_pendingAnchorTimer->setSingleShot(true);
-  connect(m_pendingAnchorTimer, &QTimer::timeout, this, [this]() {
-    if(m_pendingScrollConn) {
-      QObject::disconnect(m_pendingScrollConn);
-      m_pendingScrollConn = {};
-    }
-    m_pendingAnchor = -1;
-  });
+  connect(m_pendingAnchorTimer, &QTimer::timeout, this,
+          &DocumentView::dropPendingAnchor);
 
   // Hot reload. fileChanged fires on external writes; the reload timer
   // debounces the burst a save produces before we re-render in place.
@@ -385,6 +390,7 @@ bool DocumentView::loadFile(const QString &path) {
   const mdv::RenderResult rendered = mdv::renderMarkdown(in.readAll());
   hideCopyButton();
   showRendered(rendered);
+  m_lostPlace.reset();
   m_zoomAccum = 0;  // new document; drop any banked sub-notch zoom scroll
   m_headings = rendered.headings;
   m_headingYDirty = true;
@@ -634,6 +640,11 @@ void DocumentView::applyHeadingSizes() {
     }
   }
   cur.endEditBlock();
+
+  // Qt lays a long page out in steps. An edit made partway through lays out
+  // what it touched and takes that for the end of the job, which left the text
+  // after the last heading undrawn. Have it start over from the top.
+  doc->markContentsDirty(0, doc->characterCount());
 }
 
 bool DocumentView::eventFilter(QObject *watched, QEvent *event) {
@@ -669,9 +680,13 @@ bool DocumentView::eventFilter(QObject *watched, QEvent *event) {
   }
   // The reading line is a share of the viewport's height, so a resize can
   // move a heading across it without any scroll. Re-check once the scroll
-  // range has settled.
+  // range has settled. Redrawing the page resizes the viewport too, as the
+  // scrollbar goes and comes back; that ends at the same height, and is no
+  // reason to take the mark off a heading the reader clicked.
   if(watched == m_browser->viewport() && event->type() == QEvent::Resize) {
-    QTimer::singleShot(0, this, &DocumentView::onScrolled);
+    QTimer::singleShot(0, this, [this] {
+      if(m_browser->viewport()->height() != m_headingCheckHeight) onScrolled();
+    });
     return false;
   }
   if(watched == m_browser->viewport() && event->type() == QEvent::Wheel) {
@@ -843,6 +858,7 @@ void DocumentView::onScrolled() {
 }
 
 void DocumentView::updateCurrentHeading() {
+  m_headingCheckHeight = m_browser->viewport()->height();
   const QString id = currentHeadingId();
   if(id == m_lastHeadingId) return;
   m_lastHeadingId = id;
@@ -1046,6 +1062,15 @@ void DocumentView::scrollToAnchor(int position) {
   m_pendingAnchorTimer->start(300);
 }
 
+void DocumentView::dropPendingAnchor() {
+  m_pendingAnchorTimer->stop();
+  if(m_pendingScrollConn) {
+    QObject::disconnect(m_pendingScrollConn);
+    m_pendingScrollConn = {};
+  }
+  m_pendingAnchor = -1;
+}
+
 bool DocumentView::tryApplyAnchor() {
   if(m_pendingAnchor < 0) return true;
 
@@ -1225,13 +1250,18 @@ void DocumentView::showNewContent(QFile &file) {
   in.setEncoding(QStringConverter::Utf8);
   const mdv::RenderResult rendered = mdv::renderMarkdown(in.readAll());
 
-  // Capture the view state before swapping. The anchor is a character offset
-  // into the current rendered text; oldText is that same text (so the diff in
-  // remapAnchor lives in the anchor's coordinate space). The font — including
-  // any Ctrl+wheel zoom — is left untouched, so a content-only setHtml()
-  // preserves the zoom for free.
-  const int anchor = topAnchor();
-  const QString oldText = m_browser->document()->toPlainText();
+  // Capture the view state before swapping. The font — including any
+  // Ctrl+wheel zoom — is left untouched, so a content-only setHtml() preserves
+  // the zoom for free.
+  dropPendingAnchor();
+  const QScopedValueRollback reloading(m_reloading, true);
+  const Place place = currentPlace();
+  // A heading clicked in the outline stays the current one even where the page
+  // can't scroll far enough to make it so, near the end for one.
+  const QString chosen =
+      m_lastHeadingId != currentHeadingId() ? m_lastHeadingId : QString();
+  const int match =
+      m_currentMatch < 0 ? -1 : m_matches.at(m_currentMatch).first;
 
   // Restate the image search path before this setHtml(), mirroring loadFile().
   // The path persists on m_browser across reloads (the same m_filePath is
@@ -1244,53 +1274,157 @@ void DocumentView::showNewContent(QFile &file) {
   m_zoomAccum = 0;  // content swap; drop any banked sub-notch zoom scroll
   m_headings = rendered.headings;
   m_headingYDirty = true;
-  // Match loadFile: reset so the documentSizeChanged → onScrolled chain emits a
-  // fresh current-heading instead of briefly clearing the outline selection.
-  m_lastHeadingId.clear();
+
+  const QString text = m_browser->document()->toPlainText();
+  const mdv::LineMap map(place.text, text);
+
+  // If text in view went missing earlier and the reader hasn't moved since,
+  // the place to go back to is the one from before that.
+  bool found = false;
+  if(m_lostPlace) {
+    const mdv::LineMap back(m_lostPlace->text, text);
+    const auto left =
+        std::count_if(m_lostPlace->lines.cbegin(), m_lostPlace->lines.cend(),
+                      [&](const Place::Line &l) {
+                        return back.find(l.position).has_value();
+                      });
+    // Most of it, so that a stray line like it doesn't pull the reader away.
+    if(left * 2 > m_lostPlace->lines.size()) {
+      found = true;
+      const Place lost = *std::exchange(m_lostPlace, std::nullopt);
+      restorePlace(lost, back);
+    }
+  }
+  if(!found) restorePlace(place, map);
+
+  // Announced with the page in place, so the outline marks the right heading.
   emit headingsChanged();
   emit propertiesChanged();
-
-  const QString newText = m_browser->document()->toPlainText();
-  scrollToAnchor(remapAnchor(anchor, oldText, newText));
+  if(!chosen.isEmpty() && hasAnchor(chosen)) {
+    m_lastHeadingId = chosen;
+    m_outline->setCurrentHeading(chosen);
+  }
 
   // Re-point the watcher (an atomic save dropped the path).
   armWatch();
 
-  // Match offsets are stale against the new content; rebuild if searching.
-  if(m_findBar->isVisible()) runFind();
+  // Match offsets are stale against the new content; rebuild if searching,
+  // staying on the same match and leaving the page where it is.
+  if(m_findBar->isVisible())
+    runFind(/*reveal=*/false, match < 0 ? -1 : map.nearest(match));
 }
 
-int DocumentView::remapAnchor(int pos, const QString &oldText,
-                              const QString &newText) const {
-  const int oldLen = oldText.size();
-  const int newLen = newText.size();
+qreal DocumentView::lineY(int position) const {
+  const QTextDocument *doc = m_browser->document();
+  const QTextBlock block = doc->findBlock(position);
+  if(!block.isValid()) return 0;
+  // Asking for the rectangle lays the document out as far as this block.
+  const qreal y = doc->documentLayout()->blockBoundingRect(block).y();
+  const QTextLine line =
+      block.layout()->lineForTextPosition(position - block.position());
+  return line.isValid() ? y + line.y() : y;
+}
 
-  // Common prefix and (non-overlapping) common suffix bound the changed region
-  // to [prefix, oldLen - suffix) in the old text's coordinates.
-  int prefix = 0;
-  const int maxPrefix = std::min(oldLen, newLen);
-  while(prefix < maxPrefix && oldText[prefix] == newText[prefix]) ++prefix;
-
-  int suffix = 0;
-  const int maxSuffix = std::min(oldLen, newLen) - prefix;
-  while(suffix < maxSuffix &&
-        oldText[oldLen - 1 - suffix] == newText[newLen - 1 - suffix]) {
-    ++suffix;
+DocumentView::Place DocumentView::currentPlace() const {
+  const QTextDocument *doc = m_browser->document();
+  Place place;
+  place.text = doc->toPlainText();
+  // In the middle of a jump, the place is where the reader asked to go.
+  place.scroll = m_vbar->destination();
+  place.sideways = m_browser->horizontalScrollBar()->value();
+  if(const QTextCursor c = m_browser->textCursor(); c.hasSelection()) {
+    place.selectionStart = c.anchor();
+    place.selectionEnd = c.position();
   }
 
-  const int changeStart = prefix;
-  const int changeEnd = oldLen - suffix;  // exclusive
+  const qreal top = place.scroll;
+  const qreal bottom = top + m_browser->viewport()->height();
+  for(QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
+    const QRectF rect = doc->documentLayout()->blockBoundingRect(b);
+    if(rect.bottom() <= top || rect.top() >= bottom) continue;
+    const QTextLayout *layout = b.layout();
+    for(int i = 0; i < layout->lineCount(); ++i) {
+      const QTextLine line = layout->lineAt(i);
+      const qreal y = rect.y() + line.y();
+      if(y + line.height() <= top || y >= bottom) continue;
+      place.lines.append({b.position() + line.textStart(), y - top});
+    }
+  }
+  return place;
+}
 
-  int mapped;
-  if(pos <= changeStart) {
-    mapped = pos;  // edit was below the anchor — offset unchanged
-  } else if(pos >= changeEnd) {
-    mapped = pos + (newLen - oldLen);  // edit was above — shift by net delta
+std::optional<DocumentView::Place::Line>
+DocumentView::survivor(const Place &place, const mdv::LineMap &map) {
+  // A bare bracket or rule could be any of many like it, so a line with some
+  // words in it is the better guide.
+  const auto telling = [&](int position) {
+    int letters = 0;
+    for(int i = position; i < place.text.size() && letters < 3; ++i) {
+      const QChar c = place.text.at(i);
+      if(c == u'\n') break;
+      if(c.isLetterOrNumber()) ++letters;
+    }
+    return letters == 3;
+  };
+  std::optional<Place::Line> fallback;
+  for(const Place::Line &line : place.lines) {
+    const auto now = map.find(line.position);
+    if(!now) continue;
+    if(telling(line.position)) return Place::Line{*now, line.y};
+    if(!fallback) fallback = Place::Line{*now, line.y};
+  }
+  return fallback;
+}
+
+void DocumentView::restorePlace(const Place &place, const mdv::LineMap &map) {
+  QTextDocument *doc = m_browser->document();
+  QAbstractTextDocumentLayout *lay = doc->documentLayout();
+  const int end = doc->characterCount() - 1;
+
+  const std::optional<Place::Line> line = survivor(place, map);
+  const Place::Line at = line.value_or(Place::Line{
+      place.lines.isEmpty() ? 0 : map.nearest(place.lines.first().position),
+      0});
+
+  // Finish the layout and give the scrollbar its real range now, so the
+  // position isn't clamped to an estimate (see resyncScrollRange) and the page
+  // is never drawn anywhere else. A scrollbar coming or going changes the
+  // width, which moves everything: go round again until it holds still.
+  int target = -1;
+  for(int i = 0; i < 4; ++i) {
+    lineY(end);
+    emit lay->documentSizeChanged(lay->documentSize());
+    const int now =
+        !line && place.scroll == 0 ? 0 : qRound(lineY(at.position) - at.y);
+    if(now == target) break;
+    target = now;
+  }
+
+  // The text cursor goes along: Qt scrolls to it now and then, on showing the
+  // page for one. Setting it can scroll too, so this comes before the scroll.
+  const auto selectionStart =
+      place.selectionStart < 0 ? std::nullopt : map.find(place.selectionStart);
+  const auto selectionEnd =
+      place.selectionEnd < 0 ? std::nullopt : map.find(place.selectionEnd);
+  QTextCursor cursor(doc);
+  if(selectionStart && selectionEnd) {
+    cursor.setPosition(std::min(*selectionStart, end));
+    cursor.setPosition(std::min(*selectionEnd, end), QTextCursor::KeepAnchor);
   } else {
-    mapped =
-        changeStart;  // anchor sat inside the edit — best-effort positional
+    cursor.setPosition(std::min(at.position, end));
   }
-  return std::clamp(mapped, 0, newLen);
+  m_browser->setTextCursor(cursor);
+  m_browser->horizontalScrollBar()->setValue(place.sideways);
+  m_vbar->setValue(target);
+  onScrolled();
+
+  // Nothing left of what was in view, or the page now ends partway through it:
+  // remember it, in case this is a file caught halfway through being written.
+  const bool cutShort = target > m_vbar->maximum() && !place.lines.isEmpty() &&
+                        !map.find(place.lines.last().position);
+  if(!place.lines.isEmpty() && (!line || cutShort)) {
+    if(!m_lostPlace) m_lostPlace = place;
+  }
 }
 
 void DocumentView::showFindBar() {
@@ -1310,7 +1444,7 @@ void DocumentView::showFindBar() {
   runFind();
 }
 
-void DocumentView::runFind(bool reveal) {
+void DocumentView::runFind(bool reveal, int from) {
   const QString text = m_findBar->query();
   m_matches.clear();
   m_currentMatch = -1;
@@ -1375,7 +1509,7 @@ void DocumentView::runFind(bool reveal) {
 
   // Current match = the first at or after the top of the viewport, so the
   // selection lands on something the reader can already (almost) see.
-  const int anchorPos = topAnchor();
+  const int anchorPos = from < 0 ? topAnchor() : from;
   m_currentMatch = 0;
   for(int i = 0; i < m_matches.size(); ++i) {
     if(m_matches[i].first >= anchorPos) {
