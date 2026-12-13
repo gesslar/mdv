@@ -88,12 +88,5 @@ file — see **[THEMING.md](docs/THEMING.md)**.
 
 `mdv` is released under the [0BSD](LICENSE.txt) license.
 
-It builds on these components, under their own licenses:
-
-| Dependency | License |
-| --- | --- |
-| [Qt 6](https://www.qt.io/) (Widgets) | LGPL-3.0 |
-| [md4c](https://github.com/mity/md4c) | MIT |
-| [KSyntaxHighlighting](https://invent.kde.org/frameworks/syntax-highlighting) | MIT |
-| [QWindowKit](https://github.com/stdware/qwindowkit) (custom title bar / frameless window) | Apache-2.0 |
-| [Codicons](https://github.com/microsoft/vscode-codicons) (bundled UI icons) | MIT |
+It builds on Qt, md4c, KSyntaxHighlighting, QWindowKit and Codicons.
+**[THIRDPARTY.md](THIRDPARTY.md)** lists every component and its license.
