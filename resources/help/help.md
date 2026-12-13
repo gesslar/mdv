@@ -42,8 +42,9 @@ choose **File → Close All Tabs**.
 
 ## Change how it looks
 
-Choose **File → Preferences**, or press `Ctrl+,`, to pick a theme and fonts. Turn
-on **Follow system color scheme** to have one theme for light and one for dark.
+Choose **File → Preferences**, or press `Ctrl+,`, to pick a theme and fonts. On a
+Mac, it is in the **mdv** menu. Turn on **Follow system color scheme** to have
+one theme for light and one for dark.
 
 You can also
 [make your own theme](https://github.com/gesslar/mdv/blob/main/docs/THEMING.md).
@@ -82,4 +83,4 @@ menus show the right one.
 ## Something not right?
 
 [Report a problem](https://github.com/gesslar/mdv/issues) on GitHub. **Help →
-About mdv** shows which version you have.
+About mdv** shows which version you have. On a Mac, it is in the **mdv** menu.
