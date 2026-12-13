@@ -2290,6 +2290,29 @@ private slots:
     QVERIFY2(moved.isEmpty(), qPrintable(moved.join(QStringLiteral("; "))));
   }
 
+  // Every paragraph is drawn again, the ones after the last heading included:
+  // they used to vanish on the first reload, leaving blank space.
+  void nothingVanishesAfterTheLastHeading() {
+    const QByteArray text =
+        longDocument(4, 6) + "## Last\n\nClosing one.\n\nClosing two.\n";
+    DocumentView *view = open(text);
+    const auto undrawn = [view] {
+      QStringList blocks;
+      QTextDocument *doc = browserOf(view)->document();
+      for(QTextBlock b = doc->begin(); b.isValid(); b = b.next())
+        if(doc->documentLayout()->blockBoundingRect(b).height() <= 0)
+          blocks << b.text();
+      return blocks;
+    };
+    QCOMPARE(undrawn(), QStringList());
+    reloadWith(view, text, false);
+    if(QTest::currentTestFailed()) return;
+    QCOMPARE(undrawn(), QStringList());
+    view->zoomIn();
+    QTest::qWait(50);
+    QCOMPARE(undrawn(), QStringList());
+  }
+
   // As reported (#119): the last heading of mdv's own help, at whatever size
   // the window happens to be.
   void reloadingHelpStaysOnItsLastHeading() {

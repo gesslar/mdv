@@ -633,6 +633,11 @@ void DocumentView::applyHeadingSizes() {
     }
   }
   cur.endEditBlock();
+
+  // Qt lays a long page out in steps. An edit made partway through lays out
+  // what it touched and takes that for the end of the job, which left the text
+  // after the last heading undrawn. Have it start over from the top.
+  doc->markContentsDirty(0, doc->characterCount());
 }
 
 bool DocumentView::eventFilter(QObject *watched, QEvent *event) {
