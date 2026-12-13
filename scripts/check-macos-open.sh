@@ -12,6 +12,8 @@
 #      macOS's own `open`, and waits for each to turn up in mdv's recent files,
 #      where only a document that really opened is listed.
 #
+# Keep the app out of temporary folders: macOS never offers one from there.
+#
 # macOS lists only one copy of an app, so any other mdv it knows of is taken off
 # its list for the check.
 #

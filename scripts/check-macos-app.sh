@@ -77,8 +77,10 @@ else
   exit 1
 fi
 
-# From a copy on the disk, as installed, rather than inside the image.
-installed=$(mktemp -d)
+# From a copy where apps are installed: macOS doesn't offer one that is in a
+# temporary folder, where the image is mounted.
+mkdir -p "$HOME/Applications"
+installed=$(mktemp -d "$HOME/Applications/mdv-check.XXXXXX")
 trap 'rm -rf "$installed"; hdiutil detach -quiet "$mnt" || true' EXIT
 cp -R "$app" "$installed/mdv.app"
 "$(dirname "$0")/check-macos-open.sh" "$installed/mdv.app"
