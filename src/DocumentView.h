@@ -209,6 +209,9 @@ private:
   bool propertiesShown() const {
     return hasProperties() && m_propertiesVisible;
   }
+  // Whether a point in the viewport is on the Properties bar, the row that
+  // expands and collapses the panel.
+  bool isOnPropertiesBar(const QPoint &viewportPos) const;
   // Fill the outline: the headings, under a row for the Properties panel when
   // it is shown.
   void updateOutline();

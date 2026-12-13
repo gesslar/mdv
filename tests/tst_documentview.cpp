@@ -1569,6 +1569,91 @@ private slots:
     QVERIFY(text().contains(QLatin1String("body")));
   }
 
+  // The bar works from edge to edge of what is painted, not only on its text.
+  void theWholePropertiesBarIsClickable() {
+    DocumentView *view = open(withFrontMatter("# Title\n\nbody\n"));
+    QWidget *page = browserOf(view)->viewport();
+    const QColor blank = browserOf(view)->palette().color(QPalette::Base);
+    const auto isBar = [&](const QImage &image, int x, int y) {
+      const qreal dpr = image.devicePixelRatio();
+      return image.pixelColor(qRound(x * dpr), qRound(y * dpr)) != blank;
+    };
+    const auto hand = [&] {
+      return page->cursor().shape() == Qt::PointingHandCursor;
+    };
+
+    for(const bool expanded : {false, true}) {
+      QCOMPARE(view->propertiesExpanded(), expanded);
+      // Find the painted bar, left of its text and near its right edge.
+      const QImage image = page->grab().toImage();
+      const int right = page->width() - 20;
+      int top = 0;
+      while(top < page->height() && !isBar(image, right, top)) ++top;
+      int bottom = top;
+      while(bottom + 1 < page->height() && isBar(image, right, bottom + 1))
+        ++bottom;
+      QVERIFY(bottom - top > 10 && bottom - top < 80);
+      int left = 0;
+      while(left < right && !isBar(image, left, top + 2)) ++left;
+
+      for(const QPoint spot :
+          {QPoint(right, top + 1), QPoint(right, bottom - 1),
+           QPoint(left + 1, (top + bottom) / 2),
+           QPoint(page->width() / 2, (top + bottom) / 2)}) {
+        hover(view, QPoint(page->width() / 2, page->height() - 10));
+        QVERIFY(!hand());
+        hover(view, spot);
+        QVERIFY(hand());
+        QTest::mouseClick(page, Qt::LeftButton, Qt::NoModifier, spot);
+        QCOMPARE(view->propertiesExpanded(), !expanded);
+        QTest::mouseClick(page, Qt::LeftButton, Qt::NoModifier, spot);
+        QCOMPARE(view->propertiesExpanded(), expanded);
+      }
+      // Just outside it is not the bar.
+      for(const QPoint spot : {QPoint(right, bottom + 3)}) {
+        hover(view, spot);
+        QVERIFY(!hand());
+        QTest::mouseClick(page, Qt::LeftButton, Qt::NoModifier, spot);
+        QCOMPARE(view->propertiesExpanded(), expanded);
+      }
+      view->setPropertiesExpanded(true);
+    }
+  }
+
+  // The hand stays through the click, without the pointer having to move, and
+  // goes once it leaves.
+  void theHandStaysOnThePropertiesBarAfterAClick() {
+    DocumentView *view = open(withFrontMatter("# Title\n\nbody\n"));
+    QWidget *page = browserOf(view)->viewport();
+    QTextCursor c =
+        browserOf(view)->document()->find(QStringLiteral("Properties"));
+    const QPoint spot = browserOf(view)->cursorRect(c).center();
+    hover(view, spot);
+    QCOMPARE(page->cursor().shape(), Qt::PointingHandCursor);
+    for(int i = 0; i < 3; ++i) {
+      QTest::mouseClick(page, Qt::LeftButton, Qt::NoModifier, spot);
+      QCOMPARE(page->cursor().shape(), Qt::PointingHandCursor);
+    }
+    hover(view, spot + QPoint(1, 0));
+    QCOMPARE(page->cursor().shape(), Qt::PointingHandCursor);
+    hover(view, QPoint(page->width() / 2, page->height() - 10));
+    QVERIFY(page->cursor().shape() != Qt::PointingHandCursor);
+  }
+
+  // Pressing on the bar and letting go elsewhere changes nothing.
+  void slidingOffThePropertiesBarCancelsTheClick() {
+    DocumentView *view = open(withFrontMatter("# Title\n\nbody\n"));
+    QWidget *page = browserOf(view)->viewport();
+    const QPoint spot = browserOf(view)
+                            ->cursorRect(browserOf(view)->document()->find(
+                                QStringLiteral("Properties")))
+                            .center();
+    QTest::mousePress(page, Qt::LeftButton, Qt::NoModifier, spot);
+    QTest::mouseRelease(page, Qt::LeftButton, Qt::NoModifier,
+                        QPoint(spot.x(), page->height() - 10));
+    QVERIFY(!view->propertiesExpanded());
+  }
+
   // Hidden means gone: no bar, and no raw metadata on the page either.
   void hiddenPropertiesLeaveNoTrace() {
     DocumentView *view = open(withFrontMatter("# Title\n\nbody\n"));

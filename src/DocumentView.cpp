@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <functional>
 
 #include <QAbstractTextDocumentLayout>
 #include <QAction>
@@ -62,25 +63,45 @@ QString propertiesOutlineId() { return QStringLiteral("mdv:properties"); }
 // The link behind the Properties bar: clicking it expands or collapses.
 QUrl propertiesToggleUrl() { return {QStringLiteral("mdv:toggle-properties")}; }
 
-// The text view. Its one change to QTextBrowser is what a double-click and drag
-// selects: Qt grows that selection only while the pointer is on a word, so the
-// closing paren or full stop at the end of a line could never be reached.
+// The text view. It changes two things about QTextBrowser.
+//
+// What a double-click and drag selects: Qt grows that selection only while the
+// pointer is on a word, so the closing paren or full stop at the end of a line
+// could never be reached.
+//
+// And the Properties bar works as a button from edge to edge, where a link is
+// only as wide as its text.
 class DocumentBrowser : public QTextBrowser {
 public:
   using QTextBrowser::QTextBrowser;
 
+  // Whether a point in the viewport is on the Properties bar, and what a click
+  // there does.
+  std::function<bool(const QPoint &)> isOnBar;
+  std::function<void()> barClicked;
+
 protected:
   void mousePressEvent(QMouseEvent *e) override {
+    if(pressBar(e)) return;
     m_word = QTextCursor();
     QTextBrowser::mousePressEvent(e);
   }
 
   void mouseDoubleClickEvent(QMouseEvent *e) override {
+    if(pressBar(e)) return;  // two quick clicks are two clicks
     QTextBrowser::mouseDoubleClickEvent(e);
     m_word = e->button() == Qt::LeftButton ? textCursor() : QTextCursor();
   }
 
   void mouseReleaseEvent(QMouseEvent *e) override {
+    if(m_barPressed && e->button() == Qt::LeftButton) {
+      m_barPressed = false;
+      const QPoint pos = e->position().toPoint();
+      if(isOnBar(pos)) barClicked();
+      // Redrawing the page put the plain pointer back.
+      updatePointer(pos);
+      return;
+    }
     m_word = QTextCursor();
     QTextBrowser::mouseReleaseEvent(e);
   }
@@ -90,9 +111,27 @@ protected:
     QTextBrowser::mouseMoveEvent(e);
     if((e->buttons() & Qt::LeftButton) && m_word.hasSelection())
       extendPastWords(e->position().toPoint());
+    if(e->buttons() == Qt::NoButton) updatePointer(e->position().toPoint());
   }
 
 private:
+  bool pressBar(QMouseEvent *e) {
+    m_barPressed =
+        e->button() == Qt::LeftButton && isOnBar(e->position().toPoint());
+    return m_barPressed;
+  }
+
+  // A hand over links and the Properties bar. Qt changes the pointer only as
+  // it crosses the edge of a link, so it knows nothing of the rest of the bar,
+  // and doesn't put the hand back when the page is redrawn underneath it.
+  void updatePointer(const QPoint &pos) {
+    if(viewport()->cursor().shape() != Qt::PointingHandCursor)
+      m_plainPointer = viewport()->cursor();
+    viewport()->setCursor(isOnBar(pos) || !anchorAt(pos).isEmpty()
+                              ? QCursor(Qt::PointingHandCursor)
+                              : m_plainPointer);
+  }
+
   // Inside a word, Qt has already taken the word. Anywhere else (punctuation,
   // a space, the end of a line) select exactly as far as the pointer.
   void extendPastWords(const QPoint &pos) {
@@ -128,6 +167,9 @@ private:
 
   // The double-clicked word, while its button is still held.
   QTextCursor m_word;
+  // The button went down on the Properties bar and is still held.
+  bool m_barPressed = false;
+  QCursor m_plainPointer;
 };
 
 }  // namespace
@@ -136,7 +178,14 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   auto *layout = new QVBoxLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);
 
-  m_browser = new DocumentBrowser(this);
+  auto *browser = new DocumentBrowser(this);
+  browser->isOnBar = [this](const QPoint &pos) {
+    return isOnPropertiesBar(pos);
+  };
+  browser->barClicked = [this] {
+    setPropertiesExpanded(!m_propertiesExpanded);
+  };
+  m_browser = browser;
   m_vbar = new JumpScrollBar(Qt::Vertical, m_browser);
   m_browser->setVerticalScrollBar(m_vbar);
   applySmoothJumping();
@@ -1094,7 +1143,7 @@ void DocumentView::onContextMenuRequested(const QPoint &pos) {
   // Start from QTextBrowser's standard menu (Copy / Select All / link
   // commands if pos is over a link). The Properties bar is a link only
   // internally, so there it's the menu for plain text.
-  QMenu *menu = m_browser->anchorAt(pos) == propertiesToggleUrl().toString()
+  QMenu *menu = isOnPropertiesBar(pos)
                     ? m_browser->createStandardContextMenu()
                     : m_browser->createStandardContextMenu(pos);
 
@@ -1477,6 +1526,27 @@ QRectF paintedTableRect(const QTextDocument *doc, QTextTable *table) {
 }
 
 }  // namespace
+
+bool DocumentView::isOnPropertiesBar(const QPoint &viewportPos) const {
+  if(!propertiesShown()) return false;
+  const QTextDocument *doc = m_browser->document();
+  const QList<QTextFrame *> frames = doc->rootFrame()->childFrames();
+  auto *table =
+      frames.isEmpty() ? nullptr : qobject_cast<QTextTable *>(frames.first());
+  if(!table) return false;
+  // The bar is the table's first row: its line of text, which runs the width of
+  // the cell, and the padding around that. The properties are listed below it.
+  const QTextTableCell cell = table->cellAt(0, 0);
+  const QTextTableCellFormat format = cell.format().toTableCellFormat();
+  const QRectF bar =
+      doc->documentLayout()
+          ->blockBoundingRect(cell.firstCursorPosition().block())
+          .adjusted(-format.leftPadding(), -format.topPadding(),
+                    format.rightPadding(), format.bottomPadding());
+  return bar.contains(viewportPos +
+                      QPoint(m_browser->horizontalScrollBar()->value(),
+                             m_browser->verticalScrollBar()->value()));
+}
 
 QTextTable *DocumentView::codeBlockAt(QTextFrame *frame,
                                       const QPointF &docPos) const {
