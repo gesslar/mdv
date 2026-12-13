@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Check that clicking a Markdown file on a Mac can open it in mdv.
+#
+#   scripts/check-macos-open.sh build/mdv.app
+#
+# Finder doesn't pass the file on the command line. It asks macOS which apps
+# take the file, from their Info.plist, starts the one chosen, and sends it the
+# file as a message. So this:
+#   1. asks macOS for the apps that open each kind of Markdown file, and looks
+#      for this mdv among them;
+#   2. opens a file with mdv closed, and another with it running, through
+#      macOS's own `open`, and waits for each to turn up in mdv's recent files,
+#      where only a document that really opened is listed.
+set -euo pipefail
+
+app=${1:?usage: check-macos-open.sh <mdv.app>}
+app=$(cd "$app" && pwd -P)
+binary="$app/Contents/MacOS/mdv"
+[ -x "$binary" ] || { echo "no Contents/MacOS/mdv in $app" >&2; exit 2; }
+
+docs=$(cd "$(mktemp -d)" && pwd -P)
+trap 'pkill -f "$binary" || true; rm -rf "$docs"' EXIT
+
+# What Finder does by itself when an app is copied to Applications.
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
+
+for ext in md markdown mkd; do
+  echo '# check' > "$docs/type.$ext"
+  apps=$(osascript -l JavaScript -e '
+    ObjC.import("AppKit");
+    function run(argv) {
+      const found = $.NSWorkspace.sharedWorkspace.URLsForApplicationsToOpenURL(
+        $.NSURL.fileURLWithPath(argv[0]));
+      const paths = [];
+      for (let i = 0; i < found.count; i++)
+        paths.push(ObjC.unwrap(found.objectAtIndex(i).path));
+      return paths.join("\n");
+    }' "$docs/type.$ext")
+  grep -Fxq "$app" <<<"$apps" || {
+    echo "macOS does not offer mdv for .$ext files. It offers:" >&2
+    echo "${apps:-(nothing)}" >&2
+    exit 1
+  }
+  echo "macOS offers mdv for .$ext files"
+done
+
+opens() {  # <file name> <what is being checked>
+  echo '# check' > "$docs/$1"
+  open -a "$app" "$docs/$1"
+  for _ in $(seq 1 30); do
+    if defaults find "$1" 2>/dev/null | grep -Fq "$1"; then
+      echo "opened a file $2"
+      return
+    fi
+    sleep 1
+  done
+  echo "mdv did not open a file $2" >&2
+  exit 1
+}
+opens "mdv-check-$$-cold.md" "with mdv closed"
+opens "mdv-check-$$-running.md" "with mdv already running"

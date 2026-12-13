@@ -251,6 +251,9 @@ jobs:
       - name: Run the tests
         run: make test
 
+      - name: Check that clicking a Markdown file can open it in mdv
+        run: scripts/check-macos-open.sh build/mdv.app
+
       # Saved even when the tests fail: the compiles still succeeded.
       - name: Save the compiler cache
         if: always()
