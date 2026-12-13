@@ -10,6 +10,7 @@
 #include <QDropEvent>
 #include <QLabel>
 #include <QMenu>
+#include <QMessageBox>
 #include <QMimeData>
 #include <QPushButton>
 #include <QScopeGuard>
@@ -635,6 +636,56 @@ private slots:
     QCOMPARE(group()->count(), 1);
   }
 
+  void reloadReadsTheFileAgain_data() {
+    QTest::addColumn<QKeyCombination>("keys");
+    QTest::newRow("Ctrl+R") << QKeyCombination(Qt::CTRL, Qt::Key_R);
+    QTest::newRow("F5") << QKeyCombination(Qt::Key_F5);
+  }
+
+  // Also with watching off, which is when it matters most.
+  void reloadReadsTheFileAgain() {
+    QFETCH(QKeyCombination, keys);
+    QAction *reload =
+        menuAction(QStringLiteral("View"), QStringLiteral("Reload"));
+    QVERIFY(reload);
+    QVERIFY(!reload->isEnabled());
+
+    const QString path = file(QStringLiteral("a.md"));
+    DocumentView *doc = window()->openFile(path);
+    QVERIFY(reload->isEnabled());
+    doc->setWatching(false);
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write("# Changed\n");
+    f.close();
+    QTest::qWait(300);
+    QVERIFY(!browserOf(doc)->toPlainText().contains(QLatin1String("Changed")));
+
+    window()->activateWindow();
+    QTRY_VERIFY(QApplication::activeWindow() == window());
+    QTest::keyClick(window(), keys.key(), keys.keyboardModifiers());
+    QVERIFY(browserOf(doc)->toPlainText().contains(QLatin1String("Changed")));
+    QVERIFY(!doc->isWatching());
+  }
+
+  void reloadingAMissingFileKeepsThePage() {
+    const QString path = file(QStringLiteral("a.md"));
+    DocumentView *doc = window()->openFile(path);
+    const QString before = browserOf(doc)->toPlainText();
+    QVERIFY(QFile::remove(path));
+    QString message;
+    QTimer::singleShot(200, window(), [&] {
+      if(auto *box =
+             qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+        message = box->text();
+        box->reject();
+      }
+    });
+    menuAction(QStringLiteral("View"), QStringLiteral("Reload"))->trigger();
+    QVERIFY(message.contains(QStringLiteral("Couldn't reload")));
+    QCOMPARE(browserOf(doc)->toPlainText(), before);
+  }
+
   // Every shortcut the help page lists has to exist.
   void helpListsRealShortcuts() {
 #ifdef Q_OS_MACOS
@@ -649,19 +700,24 @@ private slots:
     QFile page(QStringLiteral(":/help/help.md"));
     // Text: a checkout on Windows can have CRLF line ends.
     QVERIFY(page.open(QIODevice::ReadOnly | QIODevice::Text));
+    // Table rows end in one or more keys: | Find | `Ctrl+F` |
     static const QRegularExpression row(
-        QStringLiteral("^\\| .* \\| `(.+)` \\|$"),
+        QStringLiteral("^\\| .* \\| (`.+`) \\|$"),
         QRegularExpression::MultilineOption);
+    static const QRegularExpression key(QStringLiteral("`([^`]+)`"));
     int checked = 0;
-    auto it = row.globalMatch(QString::fromUtf8(page.readAll()));
-    while(it.hasNext()) {
-      const QString keys = it.next().captured(1);
-      QVERIFY2(real.contains(
-                   QKeySequence(keys).toString(QKeySequence::PortableText)),
-               qPrintable(keys));
-      ++checked;
+    auto rows = row.globalMatch(QString::fromUtf8(page.readAll()));
+    while(rows.hasNext()) {
+      auto keys = key.globalMatch(rows.next().captured(1));
+      while(keys.hasNext()) {
+        const QString text = keys.next().captured(1);
+        QVERIFY2(real.contains(
+                     QKeySequence(text).toString(QKeySequence::PortableText)),
+                 qPrintable(text));
+        ++checked;
+      }
     }
-    QCOMPARE(checked, 20);
+    QCOMPARE(checked, 22);
   }
 
   void preferencesCanBeOpenedFromTheKeyboard() {

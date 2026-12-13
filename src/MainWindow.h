@@ -89,6 +89,8 @@ private:
   // Open Recent ▸ Reopen All (Ctrl+Shift+O). One lasting action, so its
   // shortcut works while the submenu (rebuilt on every show) is closed.
   QAction *m_reopenAllAction = nullptr;
+  // View ▸ Reload, enabled while a document is open.
+  QAction *m_reloadAction = nullptr;
 
   // View ▸ Outline toggle, kept in sync with the active document's outline.
   // m_outlineConn follows that document's outlineVisibilityChanged.

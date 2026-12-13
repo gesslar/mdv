@@ -1199,6 +1199,25 @@ void DocumentView::reloadFromDisk() {
     }
     return;
   }
+  showNewContent(file);
+}
+
+void DocumentView::reload() {
+  if(m_filePath.isEmpty()) return;
+  m_reloadTimer->stop();  // this covers any reload still waiting
+
+  QFile file(m_filePath);
+  if(!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+    // Asked for, so say why nothing happened. The page stays as it was.
+    QMessageBox::warning(
+        this, tr("mdv"),
+        tr("Couldn't reload %1:\n%2").arg(m_filePath, file.errorString()));
+    return;
+  }
+  showNewContent(file);
+}
+
+void DocumentView::showNewContent(QFile &file) {
   m_reloadRetriesLeft = kReloadRetries;
   QTextStream in(&file);
   in.setEncoding(QStringConverter::Utf8);
