@@ -16,6 +16,7 @@
 #include <QPaintEvent>
 #include <QPainter>
 #include <QPalette>
+#include <QSettings>
 #include <QStyle>
 #include <QTabBar>
 #include <QTimer>
@@ -183,9 +184,12 @@ int EditorGroup::addDocument(DocumentView *doc) {
   connect(doc, &DocumentView::pinnedChanged, this,
           &EditorGroup::onDocPinnedChanged, Qt::UniqueConnection);
 
+  connect(doc, &DocumentView::fileStateChanged, this,
+          &EditorGroup::refreshFileStates, Qt::UniqueConnection);
+
   const int idx = addTab(doc, literalLabel(doc->displayName()));
-  setTabToolTip(idx, doc->isBundled() ? doc->displayName() : doc->filePath());
   installTabButton(idx, doc);
+  refreshFileStates();
   setCurrentIndex(idx);
   return idx;
 }
@@ -221,6 +225,38 @@ DocumentView *EditorGroup::currentDocument() const {
 
 void EditorGroup::setHints(const QList<Watermark::Hint> &hints) {
   m_watermark->setHints(hints);
+}
+
+void EditorGroup::refreshFileStates() {
+  const bool colors =
+      QSettings().value(QStringLiteral("view/tabStatusColors"), true).toBool();
+  // VS Code's own colours, for dark and for light tabs.
+  const bool dark = palette().color(QPalette::Window).lightness() < 128;
+  for(int i = 0; i < count(); ++i) {
+    const DocumentView *doc = documentAt(i);
+    if(!doc) continue;
+    QColor color;  // invalid: whatever the style uses
+    QString tip = doc->isBundled() ? doc->displayName() : doc->filePath();
+    switch(doc->fileState()) {
+    case DocumentView::FileState::Normal:
+      break;
+    case DocumentView::FileState::Updated:
+      color = dark ? QColor(0x73, 0xc9, 0x91) : QColor(0x58, 0x7c, 0x0c);
+      tip += QLatin1Char('\n') + tr("Updated since you last looked");
+      break;
+    case DocumentView::FileState::Deleted:
+      color = dark ? QColor(0xf1, 0x4c, 0x4c) : QColor(0xad, 0x07, 0x07);
+      tip += QLatin1Char('\n') + tr("Deleted from disk");
+      break;
+    }
+    tabBar()->setTabTextColor(i, colors ? color : QColor());
+    setTabToolTip(i, tip);
+  }
+}
+
+void EditorGroup::changeEvent(QEvent *e) {
+  QTabWidget::changeEvent(e);
+  if(e->type() == QEvent::PaletteChange) refreshFileStates();
 }
 
 void EditorGroup::resizeEvent(QResizeEvent *e) {

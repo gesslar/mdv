@@ -58,6 +58,11 @@ public:
   // The commands shown while the group is empty.
   void setHints(const QList<Watermark::Hint> &hints);
 
+  // Colour each tab's name for what happened to its file, as VS Code does:
+  // green for an update not looked at yet, red for deleted. Follows the "show
+  // status colors in tabs" preference; the tooltips say it either way.
+  void refreshFileStates();
+
   // Cycle through tabs with wrap-around. No-op when there's <= 1 tab.
   void nextTab();
   void previousTab();
@@ -101,6 +106,7 @@ protected:
   void dragLeaveEvent(QDragLeaveEvent *e) override;
   void dropEvent(QDropEvent *e) override;
   void resizeEvent(QResizeEvent *e) override;
+  void changeEvent(QEvent *e) override;
   void tabInserted(int index) override;
   void tabRemoved(int index) override;
 

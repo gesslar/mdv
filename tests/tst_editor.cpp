@@ -9,6 +9,7 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QPointer>
+#include <QSaveFile>
 #include <QSignalSpy>
 #include <QSplitter>
 #include <QStyle>
@@ -33,6 +34,8 @@ QAction *actionNamed(QMenu &menu, const QString &text) {
   }
   return nullptr;
 }
+
+using FileState = DocumentView::FileState;
 
 QStringList tabNames(EditorGroup *g) {
   QStringList names;
@@ -1118,6 +1121,163 @@ private slots:
     mime->setText(QStringLiteral("just some text"));
     QVERIFY(!dragAndDrop(g, bodyPoint(g, 0.5, 0.5), mime));
     QCOMPARE(dropped.count(), 0);
+  }
+
+  // === What happened to a tab's file =====================================
+
+  static void write(const QString &path, const QByteArray &content) {
+    const QFileInfo info(path);
+    writeFile(info.absolutePath(), info.fileName(), content);
+  }
+
+  static QColor tabColor(EditorGroup *g, int index) {
+    return g->tabBar()->tabTextColor(index);
+  }
+
+  // Updated out of sight: green until it is looked at. The tab on show needs
+  // no telling.
+  void aTabUpdatedOutOfSightIsGreenUntilLookedAt() {
+    const QString a = file(QStringLiteral("a.md"));
+    const QString b = file(QStringLiteral("b.md"));
+    DocumentView *docA = area()->openFile(a);
+    DocumentView *docB = area()->openFile(b);
+    EditorGroup *g = area()->activeGroup();
+    QTest::qWait(50);
+    write(a, "# New\n");
+    write(b, "# New\n");
+    QTRY_COMPARE_WITH_TIMEOUT(docA->fileState(), FileState::Updated, 3000);
+    QTRY_VERIFY(browserOf(docB)->toPlainText().contains(QLatin1String("New")));
+    QCOMPARE(docB->fileState(), FileState::Normal);
+    QVERIFY(tabColor(g, 0).green() > tabColor(g, 0).red());
+    QVERIFY(!tabColor(g, 1).isValid());
+    QVERIFY(g->tabToolTip(0).contains(QLatin1String("Updated")));
+
+    g->setCurrentIndex(0);
+    QCOMPARE(docA->fileState(), FileState::Normal);
+    QVERIFY(!tabColor(g, 0).isValid());
+    QCOMPARE(g->tabToolTip(0), QFileInfo(a).canonicalFilePath());
+  }
+
+  void savingWithoutAChangeIsNotAnUpdate() {
+    const QString a = file(QStringLiteral("a.md"));
+    DocumentView *doc = area()->openFile(a);
+    area()->openFile(file(QStringLiteral("b.md")));
+    QTest::qWait(50);
+    QFile f(a);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    const QByteArray same = f.readAll();
+    f.close();
+    QSignalSpy reloaded(doc, &DocumentView::headingsChanged);
+    write(a, same);
+    QTRY_VERIFY_WITH_TIMEOUT(reloaded.count() > 0, 3000);
+    QCOMPARE(doc->fileState(), FileState::Normal);
+  }
+
+  // Deleted: red, on show or not, and looking at it doesn't change that. Back
+  // again, it is an update like any other.
+  void aDeletedFileTurnsItsTabRed() {
+    const QString a = file(QStringLiteral("a.md"));
+    const QString b = file(QStringLiteral("b.md"));
+    DocumentView *docA = area()->openFile(a);
+    DocumentView *docB = area()->openFile(b);
+    EditorGroup *g = area()->activeGroup();
+    QTest::qWait(50);
+    QVERIFY(QFile::remove(a));
+    QVERIFY(QFile::remove(b));
+    QTRY_COMPARE_WITH_TIMEOUT(docA->fileState(), FileState::Deleted, 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(docB->fileState(), FileState::Deleted, 3000);
+    for(int i : {0, 1}) {
+      QVERIFY(tabColor(g, i).red() > tabColor(g, i).green());
+      QVERIFY(g->tabToolTip(i).contains(QLatin1String("Deleted")));
+    }
+    g->setCurrentIndex(0);
+    QCOMPARE(docA->fileState(), FileState::Deleted);
+    QVERIFY(!browserOf(docA)->toPlainText().isEmpty());
+
+    write(a, "# Back\n");
+    write(b, "# Back\n");
+    QTRY_COMPARE_WITH_TIMEOUT(docA->fileState(), FileState::Normal, 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(docB->fileState(), FileState::Updated, 3000);
+  }
+
+  // Editors that save by renaming a new file over the old one must not make
+  // the tab flash red.
+  void aReplacedFileIsNeverShownAsDeleted() {
+    const QString a = file(QStringLiteral("a.md"));
+    DocumentView *doc = area()->openFile(a);
+    bool deleted = false;
+    connect(doc, &DocumentView::fileStateChanged, doc, [&] {
+      deleted |= doc->fileState() == FileState::Deleted;
+    });
+    QTest::qWait(50);
+    for(int i = 0; i < 3; ++i) {
+      QSaveFile f(a);
+      QVERIFY(f.open(QIODevice::WriteOnly));
+      f.write("# Save " + QByteArray::number(i) + "\n");
+      QVERIFY(f.commit());
+      QTRY_VERIFY_WITH_TIMEOUT(browserOf(doc)->toPlainText().contains(
+                                   QStringLiteral("Save %1").arg(i)),
+                               3000);
+    }
+    QVERIFY(!deleted);
+  }
+
+  // The colours are about watching: without it, nothing is said.
+  void unwatchedTabsAreNotColoured() {
+    const QString a = file(QStringLiteral("a.md"));
+    DocumentView *doc = area()->openFile(a);
+    area()->openFile(file(QStringLiteral("b.md")));
+    QTest::qWait(50);
+    QVERIFY(QFile::remove(a));
+    QTRY_COMPARE_WITH_TIMEOUT(doc->fileState(), FileState::Deleted, 3000);
+    doc->setWatching(false);
+    QCOMPARE(doc->fileState(), FileState::Normal);
+    QVERIFY(!tabColor(area()->activeGroup(), 0).isValid());
+    doc->setWatching(true);
+    QCOMPARE(doc->fileState(), FileState::Deleted);
+  }
+
+  // With the preference off the names stay plain; the tooltip still says it.
+  void theColoursCanBeSwitchedOff() {
+    const QString a = file(QStringLiteral("a.md"));
+    DocumentView *doc = area()->openFile(a);
+    EditorGroup *g = area()->activeGroup();
+    QTest::qWait(50);
+    QVERIFY(QFile::remove(a));
+    QTRY_COMPARE_WITH_TIMEOUT(doc->fileState(), FileState::Deleted, 3000);
+    QVERIFY(tabColor(g, 0).isValid());
+    QSettings().setValue(QStringLiteral("view/tabStatusColors"), false);
+    g->refreshFileStates();
+    QVERIFY(!tabColor(g, 0).isValid());
+    QVERIFY(g->tabToolTip(0).contains(QLatin1String("Deleted")));
+    QSettings().setValue(QStringLiteral("view/tabStatusColors"), true);
+    g->refreshFileStates();
+    QVERIFY(tabColor(g, 0).isValid());
+  }
+
+  // The colour goes along to another group, and fits light and dark tabs.
+  void theColourFollowsTheTabAndThePalette() {
+    const QString a = file(QStringLiteral("a.md"));
+    DocumentView *doc = area()->openFile(a);
+    area()->openFile(file(QStringLiteral("b.md")));
+    EditorGroup *first = area()->activeGroup();
+    QTest::qWait(50);
+    QVERIFY(QFile::remove(a));
+    QTRY_COMPARE_WITH_TIMEOUT(doc->fileState(), FileState::Deleted, 3000);
+
+    QPalette dark;
+    dark.setColor(QPalette::Window, QColor(30, 30, 30));
+    QPalette light;
+    light.setColor(QPalette::Window, QColor(240, 240, 240));
+    first->setPalette(dark);
+    const QColor onDark = tabColor(first, 0);
+    first->setPalette(light);
+    QVERIFY(onDark.lightness() > tabColor(first, 0).lightness());
+
+    QCOMPARE(first->takeDocument(0), doc);
+    EditorGroup other;
+    other.addDocument(doc);
+    QVERIFY(tabColor(&other, 0).red() > tabColor(&other, 0).green());
   }
 };
 
