@@ -38,8 +38,8 @@ The packages and repositories are signed with the key published at
 - **Drag-and-drop** — drop markdown files onto the window to open them
 - **Recent files** — with reopen-last-closed and reopen-all
 - **Familiar shortcuts** — `Ctrl+W` close (the last document closes
-  mdv too), `Ctrl+Alt+Shift+W` close all and keep mdv open, `Ctrl+Shift+T`
-  reopen, `Ctrl+Shift+O` reopen all recent, `Ctrl+\` split, `Ctrl+PgUp`/`PgDn`
+  mdv too), `Ctrl+Alt+Shift+W` close all and keep mdv open, `Ctrl+T`
+  reopen, `Ctrl+Shift+T` reopen all recent, `Ctrl+\` split, `Ctrl+PgUp`/`PgDn`
   to cycle tabs, `Ctrl+Home`/`End` to jump to the top or bottom, and more
 - **Preferences** — pick or import content themes (or follow the system
   light/dark scheme), set the prose/monospace fonts, and choose whether the

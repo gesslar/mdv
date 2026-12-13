@@ -361,21 +361,21 @@ private slots:
     QCOMPARE(recentEntries(), QStringList({"c.md", "b.md", "a.md"}));
   }
 
-  // Ctrl+Shift+O does the same with the menus closed, after a fresh start.
-  void ctrlShiftOReopensEveryRecentFile() {
+  // Ctrl+Shift+T does the same with the menus closed, after a fresh start.
+  void ctrlShiftTReopensEveryRecentFile() {
     window()->openFile(file(QStringLiteral("a.md")));
     window()->openFile(file(QStringLiteral("b.md")));
     relaunch();
     window()->activateWindow();
     QTRY_VERIFY(QApplication::activeWindow() == window());
     QCOMPARE(group()->count(), 0);
-    QTest::keyClick(window(), Qt::Key_O,
+    QTest::keyClick(window(), Qt::Key_T,
                     Qt::ControlModifier | Qt::ShiftModifier);
     QCOMPARE(tabNames(), QStringList({"a.md", "b.md"}));
     QCOMPARE(group()->currentDocument()->displayName(), QStringLiteral("b.md"));
     // It is the menu's Reopen All entry, with its shortcut shown there.
     QCOMPARE(recentAction(QStringLiteral("Reopen All"))->shortcut(),
-             QKeySequence(QStringLiteral("Ctrl+Shift+O")));
+             QKeySequence(QStringLiteral("Ctrl+Shift+T")));
   }
 
   void clearingRecentFilesEmptiesTheList() {
@@ -543,7 +543,7 @@ private slots:
     window()->openFile(file(QStringLiteral("b.md")));
     actionFor(QKeySequence(Qt::CTRL | Qt::Key_W))->trigger();
     settle();
-    QAction *reopen = actionFor(QKeySequence(QStringLiteral("Ctrl+Shift+T")));
+    QAction *reopen = actionFor(QKeySequence(QStringLiteral("Ctrl+T")));
     QVERIFY(reopen);
     QVERIFY(reopen->isEnabled());
     reopen->trigger();

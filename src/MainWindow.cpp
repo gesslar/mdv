@@ -114,7 +114,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   // the action itself is made once here and added to the window as well: its
   // shortcut then works whether or not the menu is open.
   m_reopenAllAction = new QAction(tr("Reopen &All"), this);
-  m_reopenAllAction->setShortcut(QKeySequence(tr("Ctrl+Shift+O")));
+  m_reopenAllAction->setShortcut(QKeySequence(tr("Ctrl+Shift+T")));
   connect(m_reopenAllAction, &QAction::triggered, this,
           &MainWindow::reopenAllRecent);
   addAction(m_reopenAllAction);
@@ -150,7 +150,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
           &MainWindow::onCloseAllEverywhere);
 
   m_reopenAction = fileMenu->addAction(tr("Reopen Closed &Tab"));
-  m_reopenAction->setShortcut(QKeySequence(tr("Ctrl+Shift+T")));
+  m_reopenAction->setShortcut(QKeySequence(tr("Ctrl+T")));
   connect(m_reopenAction, &QAction::triggered, this,
           &MainWindow::onReopenClosed);
 
