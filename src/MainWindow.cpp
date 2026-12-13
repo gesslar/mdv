@@ -172,6 +172,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   addAction(prefsAction);
   fileMenu->addAction(prefsAction);
 
+  m_area->setHints({{tr("Open a Document"), openAction},
+                    {tr("Reopen All Documents"), m_reopenAllAction},
+                    {tr("Open Preferences"), prefsAction}});
+
   auto *aboutAction = fileMenu->addAction(tr("A&bout mdv"));
   aboutAction->setMenuRole(QAction::AboutRole);
   connect(aboutAction, &QAction::triggered, this, [this]() {
@@ -488,6 +492,7 @@ void MainWindow::updateFileMenuState() {
   // (the submenu greys out as a whole rather than opening onto nothing).
   m_reopenAction->setEnabled(m_area->hasClosedTabs());
   m_recentMenu->menuAction()->setEnabled(!m_recentFiles.isEmpty());
+  m_reopenAllAction->setEnabled(!m_recentFiles.isEmpty());
 }
 
 void MainWindow::onPreferences() {
@@ -663,11 +668,13 @@ void MainWindow::syncPropertiesAction(DocumentView *doc) {
 void MainWindow::loadRecentFiles() {
   QSettings s;
   m_recentFiles = s.value(kRecentFilesKey).toStringList();
+  updateFileMenuState();
 }
 
 void MainWindow::saveRecentFiles() {
   QSettings s;
   s.setValue(kRecentFilesKey, m_recentFiles);
+  updateFileMenuState();
 }
 
 void MainWindow::addToRecentFiles(const QString &canonical) {

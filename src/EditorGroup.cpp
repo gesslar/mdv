@@ -168,6 +168,7 @@ EditorGroup::EditorGroup(QWidget *parent) : QTabWidget(parent) {
   connect(tabBar(), &QTabBar::tabMoved, this,
           &EditorGroup::enforcePinPartition);
 
+  m_watermark = new Watermark(this);
   m_dropOverlay = new DropOverlay(this);
 }
 
@@ -216,6 +217,25 @@ DocumentView *EditorGroup::documentAt(int index) const {
 
 DocumentView *EditorGroup::currentDocument() const {
   return documentAt(currentIndex());
+}
+
+void EditorGroup::setHints(const QList<Watermark::Hint> &hints) {
+  m_watermark->setHints(hints);
+}
+
+void EditorGroup::resizeEvent(QResizeEvent *e) {
+  QTabWidget::resizeEvent(e);
+  m_watermark->setGeometry(rect());
+}
+
+void EditorGroup::tabInserted(int index) {
+  QTabWidget::tabInserted(index);
+  m_watermark->hide();
+}
+
+void EditorGroup::tabRemoved(int index) {
+  QTabWidget::tabRemoved(index);
+  m_watermark->setVisible(count() == 0);
 }
 
 void EditorGroup::focusInEvent(QFocusEvent *e) {

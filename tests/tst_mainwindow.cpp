@@ -27,6 +27,7 @@
 #include "MainWindow.h"
 #include "OutlinePanel.h"
 #include "TestSupport.h"
+#include "Watermark.h"
 
 using namespace mdvtest;
 
@@ -177,6 +178,55 @@ private slots:
     QCOMPARE(window()->windowTitle(), QStringLiteral("mdv"));
     QCOMPARE(statusButton()->text(), QStringLiteral("No file open."));
     QVERIFY(!statusButton()->isEnabled());
+  }
+
+  void anEmptyGroupShowsTheWatermark() {
+    auto *mark = group()->findChild<Watermark *>();
+    QVERIFY(mark);
+    QVERIFY(mark->isVisible());
+    QCOMPARE(mark->size(), group()->size());
+    QVERIFY(mark->accessibleName().contains(QStringLiteral("Open a Document")));
+    QVERIFY(
+        mark->accessibleName().contains(QStringLiteral("Open Preferences")));
+
+    window()->openFile(file(QStringLiteral("a.md")));
+    QVERIFY(!mark->isVisible());
+    area()->closeAllEverywhere();
+    settle();
+    QVERIFY(mark->isVisible());
+  }
+
+  void theWatermarkOffersReopenAllOnlyWithRecentFiles() {
+    auto *mark = group()->findChild<Watermark *>();
+    const QString reopen = QStringLiteral("Reopen All Documents");
+    QVERIFY(!mark->accessibleName().contains(reopen));
+    window()->openFile(file(QStringLiteral("a.md")));
+    area()->closeAllEverywhere();
+    settle();
+    QVERIFY(mark->accessibleName().contains(reopen));
+  }
+
+  void aNewSplitShowsTheWatermarkToo() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    actionFor(QKeySequence(QStringLiteral("Ctrl+\\")))->trigger();
+    settle();
+    auto *mark = group()->findChild<Watermark *>();
+    QVERIFY(mark->isVisible());
+    QVERIFY(mark->accessibleName().contains(QStringLiteral("Open a Document")));
+  }
+
+  void keyCapsSplitAShortcut() {
+#ifdef Q_OS_MACOS
+    QCOMPARE(Watermark::keyCaps(QKeySequence(QStringLiteral("Ctrl+Shift+O"))),
+             QStringList({QString(QChar(0x21E7)), QString(QChar(0x2318)),
+                          QStringLiteral("O")}));
+#else
+    QCOMPARE(Watermark::keyCaps(QKeySequence(QStringLiteral("Ctrl+Shift+O"))),
+             QStringList({"Ctrl", "Shift", "O"}));
+    QCOMPARE(Watermark::keyCaps(QKeySequence(Qt::CTRL | Qt::Key_Comma)),
+             QStringList({"Ctrl", ","}));
+#endif
+    QCOMPARE(Watermark::keyCaps(QKeySequence()), QStringList());
   }
 
   void theTitleAndStatusBarNameTheCurrentFile() {

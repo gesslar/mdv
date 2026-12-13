@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>mdv watermark</title>
+  <!-- mdv.svg in one colour: the disc with the arrow cut out. mdv uses only its
+       shape, and colours it to suit the theme. -->
+  <path fill="#ffffff" fill-rule="evenodd" d="M256,0A256,256 0 0 1 256,512A256,256 0 0 1 256,0Z M212.00,148.00A20.0,20.0 0 0 1 232.00,128.00L279.00,128.00A20.0,20.0 0 0 1 299.00,148.00L299.00,248.00L339.86,248.00A23.0,23.0 0 0 1 356.91,286.44L270.32,382.01A20.0,20.0 0 0 1 240.68,382.01L154.09,286.44A23.0,23.0 0 0 1 171.14,248.00L212.00,248.00Z"/>
+</svg>

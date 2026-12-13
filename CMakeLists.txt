@@ -388,6 +388,8 @@ qt_add_library(mdv_core OBJECT
     src/EditorGroup.h
     src/EditorArea.cpp
     src/EditorArea.h
+    src/Watermark.cpp
+    src/Watermark.h
     src/TabBar.cpp
     src/TabBar.h
     src/Theme.cpp
