@@ -176,13 +176,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
                     {tr("Reopen All Documents"), m_reopenAllAction},
                     {tr("Open Preferences"), prefsAction}});
 
-  auto *aboutAction = fileMenu->addAction(tr("A&bout mdv"));
-  aboutAction->setMenuRole(QAction::AboutRole);
-  connect(aboutAction, &QAction::triggered, this, [this]() {
-    AboutDialog dialog(this);
-    dialog.exec();
-  });
-
   fileMenu->addSeparator();
 
   auto *quitAction = fileMenu->addAction(tr("&Quit"));
@@ -300,11 +293,26 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             }
           });
 
+  auto *helpMenu = new QMenu(tr("&Help"), this);
+  auto *helpAction = helpMenu->addAction(tr("mdv &Help"));
+  helpAction->setShortcut(QKeySequence::HelpContents);
+  connect(helpAction, &QAction::triggered, this, [this] {
+    openFile(QStringLiteral(":/help/help.md"));
+  });
+  helpMenu->addSeparator();
+  auto *aboutAction = helpMenu->addAction(tr("&About mdv"));
+  aboutAction->setMenuRole(QAction::AboutRole);
+  connect(aboutAction, &QAction::triggered, this, [this]() {
+    AboutDialog dialog(this);
+    dialog.exec();
+  });
+
   // The system draws the window's frame. On macOS the menu bar is the one at
   // the top of the screen, and Qt moves Preferences, About and Quit into the
   // app menu by their menu roles (set above).
   menuBar()->addMenu(fileMenu);
   menuBar()->addMenu(viewMenu);
+  menuBar()->addMenu(helpMenu);
   setCentralWidget(m_area);
 
   // Let the frame follow the dark theme on Windows.
@@ -443,7 +451,7 @@ void MainWindow::onOpen() {
 DocumentView *MainWindow::openFile(const QString &path) {
   DocumentView *doc = m_area->openFile(path);
   if(doc) {
-    addToRecentFiles(doc->filePath());
+    if(!doc->isBundled()) addToRecentFiles(doc->filePath());
     return doc;
   }
 
@@ -601,6 +609,13 @@ void MainWindow::onCurrentDocumentChanged(DocumentView *doc) {
     return;
   }
   setWindowTitle(tr("%1 — mdv").arg(doc->displayName()));
+  if(doc->isBundled()) {  // no path worth copying, and no folder to open
+    m_currentPath.clear();
+    m_statusButton->setText(doc->displayName());
+    m_statusButton->setToolTip(QString());
+    m_statusButton->setEnabled(false);
+    return;
+  }
   m_currentPath = QDir::toNativeSeparators(doc->filePath());
   m_statusButton->setText(literalLabel(m_currentPath));
   m_statusButton->setToolTip(tr("Click to copy path"));

@@ -1116,6 +1116,7 @@ void DocumentView::onContextMenuRequested(const QPoint &pos) {
 
 QString DocumentView::displayName() const {
   if(m_filePath.isEmpty()) return tr("(untitled)");
+  if(isBundled()) return tr("Help");
   return QFileInfo(m_filePath).fileName();
 }
 
@@ -1139,7 +1140,7 @@ void DocumentView::armWatch() {
   // after each reload re-points us at the new inode.)
   const QStringList watched = m_watcher->files() + m_watcher->directories();
   if(!watched.isEmpty()) m_watcher->removePaths(watched);
-  if(!m_watching || m_filePath.isEmpty()) return;
+  if(!m_watching || m_filePath.isEmpty() || isBundled()) return;
 
   if(QFileInfo::exists(m_filePath) && m_watcher->addPath(m_filePath)) return;
 

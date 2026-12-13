@@ -49,6 +49,7 @@ The packages and repositories are signed with the key published at
   off in Preferences
 - **Zoom** — `Ctrl`+scroll, `Ctrl`+`+`/`-` (`Ctrl`+`0` resets), or the zoom
   buttons at the right of the status bar, which show the current percentage
+- **Help** — press `F1` for a guide to everything above, itself a Markdown file
 - **CLI** — pass one or more file paths: `mdv a.md b.md`
 
 ## Building

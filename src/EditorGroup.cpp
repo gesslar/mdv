@@ -184,7 +184,7 @@ int EditorGroup::addDocument(DocumentView *doc) {
           &EditorGroup::onDocPinnedChanged, Qt::UniqueConnection);
 
   const int idx = addTab(doc, literalLabel(doc->displayName()));
-  setTabToolTip(idx, doc->filePath());
+  setTabToolTip(idx, doc->isBundled() ? doc->displayName() : doc->filePath());
   installTabButton(idx, doc);
   setCurrentIndex(idx);
   return idx;
@@ -622,6 +622,7 @@ void EditorGroup::populateTabContextMenu(QMenu *menu, DocumentView *doc) {
 
   auto *watchAction = menu->addAction(tr("&Watch for changes"));
   watchAction->setCheckable(true);
+  watchAction->setEnabled(!doc->isBundled());
   watchAction->setChecked(doc->isWatching());
   connect(watchAction, &QAction::toggled, doc, &DocumentView::setWatching);
 

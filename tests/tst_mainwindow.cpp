@@ -601,18 +601,66 @@ private slots:
             right->mapTo(area(), QPoint(0, 0)).y());
   }
 
-  // File ends: ... | Preferences... About mdv | Quit — Preferences and About
-  // in a group of their own, directly above Quit.
+  // File ends: ... | Preferences... | Quit — Preferences in a group of its own,
+  // directly above Quit.
   void preferencesIsInTheFileMenuAboveQuit() {
     QStringList tail;
     const QList<QAction *> actions = menu(QStringLiteral("File"))->actions();
-    for(const QAction *a : actions.mid(qMax(0, actions.size() - 5)))
+    for(const QAction *a : actions.mid(qMax(0, actions.size() - 4)))
       tail << (a->isSeparator() ? QStringLiteral("|") : plain(a->text()));
     QCOMPARE(tail,
              (QStringList{QStringLiteral("|"), QStringLiteral("Preferences..."),
-                          QStringLiteral("About mdv"), QStringLiteral("|"),
-                          QStringLiteral("Quit")}));
+                          QStringLiteral("|"), QStringLiteral("Quit")}));
     QVERIFY(fileAction(QStringLiteral("Preferences..."))->isEnabled());
+  }
+
+  void helpOpensAsADocument() {
+    QAction *help =
+        menuAction(QStringLiteral("Help"), QStringLiteral("mdv Help"));
+    QVERIFY(help);
+    help->trigger();
+    settle();
+    QCOMPARE(tabNames(), QStringList({"Help"}));
+    QCOMPARE(window()->windowTitle(), QString::fromUtf8("Help — mdv"));
+    QCOMPARE(statusButton()->text(), QStringLiteral("Help"));
+    QVERIFY(!statusButton()->isEnabled());
+    QVERIFY(browserOf(group()->documentAt(0))
+                ->toPlainText()
+                .contains(QStringLiteral("Keyboard shortcuts")));
+    QVERIFY(recentEntries().isEmpty());
+
+    // Asking again goes to the same tab.
+    help->trigger();
+    settle();
+    QCOMPARE(group()->count(), 1);
+  }
+
+  // Every shortcut the help page lists has to exist.
+  void helpListsRealShortcuts() {
+#ifdef Q_OS_MACOS
+    QSKIP("the page gives the keys for Windows and Linux");
+#endif
+    window()->openFile(file(QStringLiteral("a.md")));
+    QSet<QString> real;
+    for(const QAction *a : window()->findChildren<QAction *>())
+      for(const QKeySequence &k : a->shortcuts())
+        real.insert(k.toString(QKeySequence::PortableText));
+
+    QFile page(QStringLiteral(":/help/help.md"));
+    QVERIFY(page.open(QIODevice::ReadOnly));
+    static const QRegularExpression row(
+        QStringLiteral("^\\| .* \\| `(.+)` \\|$"),
+        QRegularExpression::MultilineOption);
+    int checked = 0;
+    auto it = row.globalMatch(QString::fromUtf8(page.readAll()));
+    while(it.hasNext()) {
+      const QString keys = it.next().captured(1);
+      QVERIFY2(real.contains(
+                   QKeySequence(keys).toString(QKeySequence::PortableText)),
+               qPrintable(keys));
+      ++checked;
+    }
+    QCOMPARE(checked, 20);
   }
 
   void preferencesCanBeOpenedFromTheKeyboard() {
@@ -665,7 +713,7 @@ private slots:
         dialog->reject();
       }
     });
-    fileAction(QStringLiteral("About mdv"))->trigger();
+    menuAction(QStringLiteral("Help"), QStringLiteral("About mdv"))->trigger();
     QTRY_COMPARE(title, QStringLiteral("About mdv"));
     QVERIFY(text.contains(QLatin1String("9.8.7-test")));
     QVERIFY(text.contains(QLatin1String("href=\"https://m-d-v.app\"")));
