@@ -7,6 +7,7 @@
 
 #include <QClipboard>
 #include <QDesktopServices>
+#include <QElapsedTimer>
 #include <QFileSystemWatcher>
 #include <QFontInfo>
 #include <QImage>
@@ -2065,6 +2066,86 @@ private slots:
   }
 
   // Switching watch off cancels a reload that is already queued.
+  // A program that never pauses between writes still shows as it goes along,
+  // not only once it stops.
+  void aFileBeingWrittenAllTheTimeKeepsUpdating() {
+    DocumentView *view = open("# Start\n");
+    QTest::qWait(50);
+    int updates = 0;
+    connect(view, &DocumentView::headingsChanged, this, [&] {
+      ++updates;
+    });
+    int writes = 0;
+    QElapsedTimer clock;
+    clock.start();
+    while(clock.elapsed() < 3000) {
+      writeFile(dir(), QStringLiteral("doc.md"),
+                "# Write " + QByteArray::number(++writes) + "\n");
+      QTest::qWait(50);
+    }
+    // Every quarter second would be 12; leave room for a busy machine. On macOS
+    // Qt asks the system to hold changes back for half a second at a time.
+#ifdef Q_OS_MACOS
+    constexpr int atLeast = 2;
+#else
+    constexpr int atLeast = 5;
+#endif
+    QVERIFY2(updates >= atLeast, qPrintable(QString::number(updates)));
+    QTRY_VERIFY_WITH_TIMEOUT(browserOf(view)->toPlainText().contains(
+                                 QStringLiteral("Write %1").arg(writes)),
+                             3000);
+  }
+
+  // Many programs empty a file before writing it again. Reading it in between
+  // must not blank the page.
+  void aFileCaughtEmptyMidSaveDoesNotBlankThePage() {
+    DocumentView *view = open("# Start\n");
+    QTest::qWait(50);
+    bool blank = false;
+    connect(view, &DocumentView::headingsChanged, this, [&] {
+      blank |= browserOf(view)->toPlainText().trimmed().isEmpty();
+    });
+    for(int i = 0; i < 4; ++i) {
+      writeFile(dir(), QStringLiteral("doc.md"), "");
+      QTest::qWait(200);
+      const QByteArray text = "Save " + QByteArray::number(i);
+      writeFile(dir(), QStringLiteral("doc.md"), "# " + text + "\n");
+      QTRY_VERIFY_WITH_TIMEOUT(
+          browserOf(view)->toPlainText().contains(QString::fromLatin1(text)),
+          3000);
+    }
+    QVERIFY(!blank);
+    // Left empty, it does show as empty.
+    writeFile(dir(), QStringLiteral("doc.md"), "");
+    QTRY_VERIFY_WITH_TIMEOUT(browserOf(view)->toPlainText().trimmed().isEmpty(),
+                             3000);
+  }
+
+  // Saved again while the page is being redrawn for the save before.
+  void aSaveDuringTheRedrawIsNotMissed_data() {
+    QTest::addColumn<bool>("opening");
+    QTest::newRow("while reloading") << false;
+    QTest::newRow("while opening") << true;
+  }
+
+  void aSaveDuringTheRedrawIsNotMissed() {
+    QFETCH(bool, opening);
+    DocumentView *view = opening ? new DocumentView : open("# Start\n");
+    const std::unique_ptr<DocumentView> owned(opening ? view : nullptr);
+    QTest::qWait(50);
+    connect(
+        browserOf(view), &QTextEdit::textChanged, this,
+        [this] {
+          writeFile(dir(), QStringLiteral("doc.md"), "# The last word\n");
+        },
+        Qt::SingleShotConnection);
+    const QString path = writeFile(dir(), QStringLiteral("doc.md"), "# Next\n");
+    if(opening) QVERIFY(view->loadFile(path));
+    QTRY_VERIFY_WITH_TIMEOUT(
+        browserOf(view)->toPlainText().contains(QLatin1String("last word")),
+        3000);
+  }
+
   void switchingWatchOffCancelsAPendingReload() {
     DocumentView *view = open("# one\n");
     QTest::qWait(50);

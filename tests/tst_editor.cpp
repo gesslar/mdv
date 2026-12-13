@@ -1158,6 +1158,12 @@ private slots:
     QCOMPARE(g->tabToolTip(0), QFileInfo(a).canonicalFilePath());
   }
 
+  void openingAFileIsNotAnUpdate() {
+    DocumentView view;  // not on show
+    QVERIFY(view.loadFile(file(QStringLiteral("a.md"))));
+    QCOMPARE(view.fileState(), FileState::Normal);
+  }
+
   void savingWithoutAChangeIsNotAnUpdate() {
     const QString a = file(QStringLiteral("a.md"));
     DocumentView *doc = area()->openFile(a);
