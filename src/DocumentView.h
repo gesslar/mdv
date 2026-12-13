@@ -7,6 +7,7 @@
 #include <QList>
 #include <QPair>
 #include <QPoint>
+#include <QSizeF>
 #include <QString>
 #include <QWidget>
 
@@ -22,6 +23,7 @@ class QSplitter;
 class QTextBrowser;
 class QTextFrame;
 class QTextTable;
+class QTextDocument;
 class QTimer;
 class QToolButton;
 class QUrl;
@@ -224,6 +226,10 @@ private:
   QString m_bodyHtml;
 
   // Put a rendered document, with its Properties panel, into the browser.
+  // Keep up with the layout of the document in the browser, which is a new one
+  // for every page shown.
+  void watchLayout();
+  QSizeF m_laidOutSize;  // as it last reported
   void showRendered(const mdv::RenderResult &rendered);
   QString propertiesHtml() const;
   bool propertiesShown() const {
@@ -343,10 +349,10 @@ private:
   // absolute point size per level. Re-run after every setHtml and after zoom,
   // since absolute sizes don't track the default font the way the adjustment
   // did.
-  void applyHeadingSizes();
+  void applyHeadingSizes(QTextDocument *doc);
   // Draw a tab as four columns of the code font. Follows the document font,
   // so it is re-applied whenever that changes (Preferences, theme, zoom).
-  void applyTabWidth();
+  void applyTabWidth(QTextDocument *doc);
 
   // === The reader's place across a reload ===
   // As in a shared document, text being read stays where it is on screen
