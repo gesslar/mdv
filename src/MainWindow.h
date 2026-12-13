@@ -86,7 +86,7 @@ private:
   QAction *m_closeGroupAction = nullptr;
   QAction *m_closeAllAction = nullptr;
   QAction *m_reopenAction = nullptr;
-  // Open Recent ▸ Reopen All (Ctrl+Shift+O). One lasting action, so its
+  // Open Recent ▸ Reopen All (Ctrl+Shift+T). One lasting action, so its
   // shortcut works while the submenu (rebuilt on every show) is closed.
   QAction *m_reopenAllAction = nullptr;
 

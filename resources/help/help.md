@@ -60,8 +60,8 @@ menus show the right one.
 | To do this | Press |
 | --- | --- |
 | Open a document | `Ctrl+O` |
-| Reopen all recent documents | `Ctrl+Shift+O` |
-| Reopen the tab you closed last | `Ctrl+Shift+T` |
+| Reopen the tab you closed last | `Ctrl+T` |
+| Reopen all recent documents | `Ctrl+Shift+T` |
 | Close the tab | `Ctrl+W` |
 | Close all tabs in the group | `Ctrl+Shift+W` |
 | Close all tabs | `Ctrl+Alt+Shift+W` |
