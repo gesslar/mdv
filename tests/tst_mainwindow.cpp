@@ -647,7 +647,8 @@ private slots:
         real.insert(k.toString(QKeySequence::PortableText));
 
     QFile page(QStringLiteral(":/help/help.md"));
-    QVERIFY(page.open(QIODevice::ReadOnly));
+    // Text: a checkout on Windows can have CRLF line ends.
+    QVERIFY(page.open(QIODevice::ReadOnly | QIODevice::Text));
     static const QRegularExpression row(
         QStringLiteral("^\\| .* \\| `(.+)` \\|$"),
         QRegularExpression::MultilineOption);
