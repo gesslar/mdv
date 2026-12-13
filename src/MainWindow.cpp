@@ -35,7 +35,9 @@
 #include "DocumentView.h"
 #include "EditorArea.h"
 #include "EditorGroup.h"
+#include "FindBar.h"
 #include "Labels.h"
+#include "OutlinePanel.h"
 #include "PreferencesDialog.h"
 
 #ifndef Q_OS_MACOS
@@ -626,8 +628,18 @@ void MainWindow::changeEvent(QEvent *e) {
   // Windows delivers PaletteChange to the widget instead. Both arrive *after*
   // the palette is updated, so refreshStatusBarStyle() reads fresh colors.
   if(e->type() == QEvent::ApplicationPaletteChange ||
-     e->type() == QEvent::PaletteChange)
+     e->type() == QEvent::PaletteChange) {
     refreshStatusBarStyle();
+    // Qt sends ApplicationPaletteChange to windows only. The rest of the chrome
+    // has stylesheets of its own, so pass it on. colorSchemeChanged doesn't
+    // cover this: it stays quiet between two light schemes, or two dark ones.
+    const auto titleBars = findChildren<TitleBar *>();
+    for(TitleBar *bar : titleBars) bar->refreshTheme();
+    const auto outlines = findChildren<OutlinePanel *>();
+    for(OutlinePanel *panel : outlines) panel->refreshTheme();
+    const auto findBars = findChildren<FindBar *>();
+    for(FindBar *bar : findBars) bar->refreshTheme();
+  }
 }
 
 void MainWindow::onCurrentDocumentChanged(DocumentView *doc) {

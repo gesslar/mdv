@@ -23,8 +23,11 @@
 #include "DocumentHarness.h"
 #include "EditorArea.h"
 #include "EditorGroup.h"
+#include "FindBar.h"
 #include "MainWindow.h"
+#include "OutlinePanel.h"
 #include "TestSupport.h"
+#include "TitleBar.h"
 
 using namespace mdvtest;
 
@@ -959,6 +962,29 @@ private slots:
     QGuiApplication::styleHints()->unsetColorScheme();
     QVERIFY(pageA.lightness() > 128);
     QVERIFY(pageB.lightness() > 128);
+  }
+
+  // From one light scheme to another: the light/dark setting stays the same, so
+  // the palette is the only thing that changes.
+  void theChromeFollowsAPaletteChange() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    settle();
+    const QColor colour(173, 181, 198);
+    QPalette palette = QGuiApplication::palette();
+    palette.setColor(QPalette::Window, colour);
+    palette.setColor(QPalette::WindowText, QColor(1, 2, 3));
+    QApplication::setPalette(palette);
+    settle();
+    const QString titleBar = window()->findChild<TitleBar *>()->styleSheet();
+    const QString outline = window()->findChild<OutlinePanel *>()->styleSheet();
+    const QString findBar = window()->findChild<FindBar *>()->styleSheet();
+    QApplication::setPalette(QPalette());
+    settle();
+
+    QVERIFY(titleBar.contains(colour.name()));
+    QVERIFY(titleBar.contains(QStringLiteral("#010203")));
+    QVERIFY(outline.contains(QStringLiteral("#010203")));
+    QVERIFY(findBar.contains(colour.name()));
   }
 };
 
