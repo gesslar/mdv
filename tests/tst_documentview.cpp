@@ -365,6 +365,82 @@ private slots:
     QCOMPARE(view->currentHeadingId(), view->headings()[0].id);
   }
 
+  // === Selecting with the mouse ==========================================
+
+  // Double-click a word, hold, and drag: the selection grows a word at a time,
+  // and takes in whatever else the pointer passes. Punctuation at the end of a
+  // line belongs to no word, and Qt on its own leaves it out.
+  void doubleClickDragSelectsWhatItPasses_data() {
+    QTest::addColumn<QByteArray>("markdown");
+    QTest::addColumn<QString>("word");  // double-clicked
+    QTest::addColumn<int>("to");        // dragged to this position...
+    QTest::addColumn<int>("dx");        // ...and this many pixels further
+    QTest::addColumn<QString>("selected");
+    const QByteArray heading = "# Self-Hosted Repository (Debian/Ubuntu)\n";
+    const int end = 38;
+    QTest::newRow("past a closing paren at the line's end")
+        << heading << "Self" << end << 40
+        << "Self-Hosted Repository (Debian/Ubuntu)";
+    QTest::newRow("past a full stop")
+        << QByteArray("One two three.\n") << "two" << 14 << 40 << "two three.";
+    QTest::newRow("past a last word without punctuation")
+        << QByteArray("One two three\n") << "two" << 13 << 40 << "two three";
+    QTest::newRow("back past an opening paren")
+        << QByteArray("(One) two three\n") << "two" << 0 << -2 << "(One) two";
+    QTest::newRow("into a word takes all of it")
+        << heading << "Self" << 19 << 0 << "Self-Hosted Repository";
+    QTest::newRow("within the word keeps the word")
+        << heading << "Self" << 2 << 0 << "Self";
+  }
+
+  void doubleClickDragSelectsWhatItPasses() {
+    QFETCH(QByteArray, markdown);
+    QFETCH(QString, word);
+    QFETCH(int, to);
+    QFETCH(int, dx);
+    QFETCH(QString, selected);
+    // Qt's importer leaves a space at the end of a document's last block, so
+    // keep the line under test from being the last.
+    DocumentView *view = open(markdown + "\nmore\n");
+    QTextBrowser *b = browserOf(view);
+    QWidget *vp = b->viewport();
+    const auto pointAt = [b](int position) {
+      QTextCursor c(b->document());
+      c.setPosition(position);
+      return b->cursorRect(c).center();
+    };
+    const int lineEnd = b->document()->begin().length() - 1;
+    const QPoint from = pointAt(positionOf(view, word) + 1);
+    const QPoint target = pointAt(qMin(to, lineEnd)) + QPoint(dx, 0);
+    QTest::mouseDClick(vp, Qt::LeftButton, {}, from);
+    QCOMPARE(b->textCursor().selectedText(), word);
+    const auto dragTo = [vp](const QPoint &pos) {
+      QMouseEvent move(QEvent::MouseMove, QPointF(pos),
+                       QPointF(vp->mapToGlobal(pos)), Qt::NoButton,
+                       Qt::LeftButton, Qt::NoModifier);
+      QApplication::sendEvent(vp, &move);
+    };
+    dragTo((from + target) / 2);
+    dragTo(target);
+    QCOMPARE(b->textCursor().selectedText(), selected);
+    QTest::mouseRelease(vp, Qt::LeftButton, {}, target);
+    QCOMPARE(b->textCursor().selectedText(), selected);
+    if(QGuiApplication::clipboard()->supportsSelection())
+      QCOMPARE(QGuiApplication::clipboard()->text(QClipboard::Selection),
+               selected);
+
+    // The next plain drag is by character again.
+    QTest::qWait(QApplication::doubleClickInterval() + 50);
+    const int start = positionOf(view, word);
+    QTest::mousePress(vp, Qt::LeftButton, {}, pointAt(lineEnd));
+    QTest::mouseRelease(vp, Qt::LeftButton, {}, pointAt(lineEnd));
+    QTest::qWait(QApplication::doubleClickInterval() + 50);
+    QTest::mousePress(vp, Qt::LeftButton, {}, pointAt(start));
+    dragTo(pointAt(start + 2));
+    QCOMPARE(b->textCursor().selectedText(), word.left(2));
+    QTest::mouseRelease(vp, Qt::LeftButton, {}, pointAt(start + 2));
+  }
+
   // === Outline and scroll-spy ============================================
 
   void theOutlinePanelListsTheHeadingsAsATree() {
