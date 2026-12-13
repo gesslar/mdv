@@ -1268,6 +1268,55 @@ private slots:
     QCOMPARE(topBlockText(view), top);
   }
 
+  // New settings are a redraw of the same text, to the pixel where it was.
+  void changingTheThemeDoesNotMoveTheText() {
+    const QByteArray text = longDocument(10, 8);
+    DocumentView *view = open(text);
+    const QString reading = QStringLiteral("Paragraph 5.4");
+    readAt(view, reading, -20);
+    if(QTest::currentTestFailed()) return;
+    QSettings().setValue(QStringLiteral("theme/content"),
+                         QStringLiteral("whiteboard"));
+    ContentTheme::active().reload();
+    view->refresh();
+    QTest::qWait(450);
+    compareY(view, reading, -20);
+    QSettings().setValue(QStringLiteral("fonts/prose.size"), 20);
+    view->refresh();
+    QTest::qWait(450);
+    compareY(view, reading, -20);
+  }
+
+  // The file isn't read for it: a deleted one takes the new look without a
+  // word, and an unwatched one doesn't pick up changes by the way.
+  void newSettingsDoNotReadTheFile_data() {
+    QTest::addColumn<bool>("deleted");
+    QTest::newRow("deleted") << true;
+    QTest::newRow("unwatched") << false;
+  }
+
+  void newSettingsDoNotReadTheFile() {
+    QFETCH(bool, deleted);
+    DocumentView *view = open("# Old\n\nbody\n");
+    view->setWatching(false);
+    if(deleted) QVERIFY(QFile::remove(view->filePath()));
+    else writeFile(dir(), QStringLiteral("doc.md"), "# New\n");
+    bool warned = false;
+    QTimer::singleShot(200, view, [&] {
+      if(auto *box =
+             qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+        warned = true;
+        box->reject();
+      }
+    });
+    QSettings().setValue(QStringLiteral("fonts/prose.size"), 21);
+    view->refresh();
+    QTest::qWait(300);
+    QVERIFY(!warned);
+    QVERIFY(browserOf(view)->toPlainText().contains(QLatin1String("Old")));
+    QCOMPARE(browserOf(view)->document()->defaultFont().pointSize(), 21);
+  }
+
   // === Pin / watch flags ==================================================
 
   void pinningIsReportedOncePerChange() {

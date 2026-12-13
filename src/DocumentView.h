@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <optional>
 
 #include <QList>
@@ -36,9 +37,8 @@ public:
 
   bool loadFile(const QString &path);
 
-  // Re-apply the active content theme's stylesheet and re-render the
-  // current file's HTML so the new styles take effect. Used when the
-  // Preferences dialog changes theme or fonts. No-op if no file is loaded.
+  // Take up the current theme and Preferences: redraw the page in them, from
+  // the text it already has. The reader's place stays.
   void refresh();
 
   // Read fonts/prose and fonts/prose.size from QSettings and apply via
@@ -241,6 +241,11 @@ private:
   bool m_pinned = false;
   bool m_watching = true;
 
+  // The Markdown the page shows, as last read from the file. Kept so that the
+  // page can be redrawn for new settings without going back to the file, which
+  // may be gone, or changed while it isn't being watched.
+  QString m_text;
+
   // Banked Ctrl+wheel delta so sub-notch (<120) scroll events from trackpads
   // and hi-res mice accumulate into whole zoom steps instead of flooring to 0.
   int m_zoomAccum = 0;
@@ -302,6 +307,9 @@ private:
   // Show what `file` (this document's, opened again) holds now, keeping the
   // reader's place and zoom.
   void showNewContent(QFile &file);
+  // Build the page again from m_text, keeping the reader's place. `restyle`
+  // changes how it looks, once the place has been noted.
+  void redraw(const std::function<void()> &restyle = {});
 
   // Size <h1>..<h6> from the document's default font. Qt's HTML importer
   // stamps a relative FontSizeAdjustment on headings that overrides any
