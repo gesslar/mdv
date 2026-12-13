@@ -532,6 +532,8 @@ void MainWindow::onPreferencesApplied() {
   ContentTheme::active().reload();
   const auto docs = findChildren<DocumentView *>();
   for(DocumentView *doc : docs) doc->refresh();
+  const auto groups = findChildren<EditorGroup *>();
+  for(EditorGroup *group : groups) group->refreshFileStates();
 }
 
 void MainWindow::onSplitRight() { m_area->splitActive(EditorArea::Right); }

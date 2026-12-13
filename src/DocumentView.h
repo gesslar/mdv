@@ -136,6 +136,14 @@ public:
   // triggers an in-place reload that preserves zoom and scroll position.
   void setWatching(bool on);
 
+  // What has happened to a watched file that its tab should tell about.
+  enum class FileState {
+    Normal,
+    Updated,  // changed while the page was out of sight, and not looked at yet
+    Deleted,  // gone from disk; the page shows what it last held
+  };
+  FileState fileState() const;
+
   // Read the file again now, watched or not. Says so if it can't be read.
   void reload();
 
@@ -163,6 +171,9 @@ signals:
   // resetting it); percent is zoomPercent().
   void zoomChanged(int percent);
 
+  // fileState() changed.
+  void fileStateChanged();
+
   // The pinned state changed — the owning EditorGroup repaints the tab's pin
   // sash and (next step) repositions it within the pinned cluster.
   void pinnedChanged(bool pinned);
@@ -175,6 +186,8 @@ protected:
   // Intercept Ctrl+wheel on the browser viewport to zoom and then re-apply
   // heading sizes (which don't scale with the default font on their own).
   bool eventFilter(QObject *watched, QEvent *event) override;
+  // Coming into view is what counts as having seen an update.
+  void showEvent(QShowEvent *event) override;
 
 private slots:
   void onContextMenuRequested(const QPoint &pos);
@@ -241,10 +254,16 @@ private:
   bool m_pinned = false;
   bool m_watching = true;
 
+  // Behind fileState().
+  bool m_updatedUnseen = false;
+  bool m_deleted = false;
+  void setFileFlags(bool updatedUnseen, bool deleted);
   // The Markdown the page shows, as last read from the file. Kept so that the
   // page can be redrawn for new settings without going back to the file, which
   // may be gone, or changed while it isn't being watched.
   QString m_text;
+  // The page is about to show this text, just read from the file.
+  void noteText(const QString &text);
 
   // Banked Ctrl+wheel delta so sub-notch (<120) scroll events from trackpads
   // and hi-res mice accumulate into whole zoom steps instead of flooring to 0.

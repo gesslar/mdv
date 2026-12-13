@@ -46,6 +46,7 @@ struct Controls {
   QCheckBox *propertiesDefault = nullptr;
   QCheckBox *propertiesExpanded = nullptr;
   QCheckBox *smoothJumping = nullptr;
+  QCheckBox *tabStatusColors = nullptr;
   QComboBox *theme = nullptr;
   QComboBox *light = nullptr;
   QComboBox *dark = nullptr;
@@ -63,6 +64,8 @@ struct Controls {
       if(c->text().contains(QLatin1String("properties"))) propertiesDefault = c;
       if(c->text() == QLatin1String("Expanded")) propertiesExpanded = c;
       if(c->text() == QLatin1String("Smooth jumping")) smoothJumping = c;
+      if(c->text().contains(QLatin1String("status colors")))
+        tabStatusColors = c;
     }
     QList<QComboBox *> plain;
     for(QComboBox *c : d->findChildren<QComboBox *>()) {
@@ -87,8 +90,8 @@ struct Controls {
 
   bool complete() const {
     return followSystem && outlineDefault && propertiesDefault &&
-           propertiesExpanded && smoothJumping && theme && light && dark &&
-           prose && mono && size && ok && apply && cancel;
+           propertiesExpanded && smoothJumping && tabStatusColors && theme &&
+           light && dark && prose && mono && size && ok && apply && cancel;
   }
 };
 
@@ -304,6 +307,17 @@ private slots:
              false);
     reopen();
     QVERIFY(!Controls(dialog()).smoothJumping->isChecked());
+  }
+
+  void tabStatusColorsAreOnUntilSwitchedOff() {
+    const Controls c(dialog());
+    QVERIFY(c.tabStatusColors->isChecked());
+    c.tabStatusColors->setChecked(false);
+    c.ok->click();
+    QCOMPARE(QSettings().value(QStringLiteral("view/tabStatusColors")).toBool(),
+             false);
+    reopen();
+    QVERIFY(!Controls(dialog()).tabStatusColors->isChecked());
   }
 
   void applySavesAndStaysOpen() {

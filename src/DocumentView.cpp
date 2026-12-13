@@ -436,8 +436,9 @@ bool DocumentView::loadFile(const QString &path) {
   // Render markdown → HTML externally (via md4c) and feed setHtml, so
   // the document's default stylesheet actually applies. setMarkdown
   // would bypass CSS by baking in QTextCharFormats during import.
-  m_text = in.readAll();
-  const mdv::RenderResult rendered = mdv::renderMarkdown(m_text);
+  const QString text = in.readAll();
+  noteText(text);
+  const mdv::RenderResult rendered = mdv::renderMarkdown(text);
   hideCopyButton();
   showRendered(rendered);
   m_lostPlace.reset();
@@ -1194,8 +1195,35 @@ void DocumentView::setPinned(bool on) {
 void DocumentView::setWatching(bool on) {
   if(m_watching == on) return;
   m_watching = on;
-  if(!on) m_reloadTimer->stop();  // cancel any reload queued in the debounce
+  if(!on) {
+    m_reloadTimer->stop();  // cancel any reload queued in the debounce
+    setFileFlags(false, false);
+  }
   armWatch();
+}
+
+DocumentView::FileState DocumentView::fileState() const {
+  if(m_deleted) return FileState::Deleted;
+  return m_updatedUnseen ? FileState::Updated : FileState::Normal;
+}
+
+void DocumentView::setFileFlags(bool updatedUnseen, bool deleted) {
+  const FileState before = fileState();
+  m_updatedUnseen = updatedUnseen;
+  m_deleted = deleted;
+  if(fileState() != before) emit fileStateChanged();
+}
+
+void DocumentView::noteText(const QString &text) {
+  // A file saved without a change isn't an update, and nor is opening it.
+  const bool changed = !m_filePath.isEmpty() && text != m_text;
+  m_text = text;
+  if(changed && m_watching && !isVisible()) setFileFlags(true, m_deleted);
+}
+
+void DocumentView::showEvent(QShowEvent *event) {
+  QWidget::showEvent(event);
+  setFileFlags(false, m_deleted);
 }
 
 void DocumentView::armWatch() {
@@ -1207,7 +1235,9 @@ void DocumentView::armWatch() {
   if(!watched.isEmpty()) m_watcher->removePaths(watched);
   if(!m_watching || m_filePath.isEmpty() || isBundled()) return;
 
-  if(QFileInfo::exists(m_filePath) && m_watcher->addPath(m_filePath)) return;
+  const bool exists = QFileInfo::exists(m_filePath);
+  setFileFlags(m_updatedUnseen, !exists);
+  if(exists && m_watcher->addPath(m_filePath)) return;
 
   // The file can't be watched right now. Either it is gone — deleted, or
   // between the "delete" and the "write a fresh one" of an editor that saves
@@ -1288,7 +1318,7 @@ void DocumentView::showNewContent(QFile &file) {
   m_reloadRetriesLeft = kReloadRetries;
   QTextStream in(&file);
   in.setEncoding(QStringConverter::Utf8);
-  m_text = in.readAll();
+  noteText(in.readAll());
   redraw();
 
   // Re-point the watcher (an atomic save dropped the path).

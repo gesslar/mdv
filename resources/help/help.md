@@ -17,6 +17,11 @@ When an open file changes on disk, mdv shows the new version by itself. To stop
 that for one document, right-click its tab and turn off **Watch for changes**. You can still
 bring it up to date yourself with **View → Reload**.
 
+The name on a tab turns green when its file was updated while you were on another
+tab, until you look at it. It turns red when the file has been deleted. The page
+stays open, showing what the file last held. **Show status colors in tabs**, in
+**File → Preferences**, turns the colors off.
+
 ## Find your way around
 
 - **Outline:** choose **View → Show Outline** for a list of the headings. Click
