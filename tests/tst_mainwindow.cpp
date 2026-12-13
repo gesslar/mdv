@@ -27,6 +27,7 @@
 #include "MainWindow.h"
 #include "OutlinePanel.h"
 #include "TestSupport.h"
+#include "TitleBar.h"
 #include "Watermark.h"
 
 using namespace mdvtest;
