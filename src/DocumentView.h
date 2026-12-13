@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 
 #include <QElapsedTimer>
@@ -226,6 +227,15 @@ private:
   QString m_bodyHtml;
 
   // Put a rendered document, with its Properties panel, into the browser.
+  // Change the page in the browser to show this, where only part of it is
+  // different. False if it takes a new page.
+  bool updateRendered(const mdv::RenderResult &rendered);
+  // A document of this HTML, with the looks of the one in the browser.
+  std::unique_ptr<QTextDocument> makePage(const QString &html) const;
+  // The images in a page, and which version of each is on disk.
+  QString imagesIn(const QString &html) const;
+  QString m_pageHtml;  // what the page in the browser was made from
+  QString m_pageImages;
   // Keep up with the layout of the document in the browser, which is a new one
   // for every page shown.
   void watchLayout();
@@ -349,10 +359,10 @@ private:
   // absolute point size per level. Re-run after every setHtml and after zoom,
   // since absolute sizes don't track the default font the way the adjustment
   // did.
-  void applyHeadingSizes(QTextDocument *doc);
+  void applyHeadingSizes(QTextDocument *doc) const;
   // Draw a tab as four columns of the code font. Follows the document font,
   // so it is re-applied whenever that changes (Preferences, theme, zoom).
-  void applyTabWidth(QTextDocument *doc);
+  void applyTabWidth(QTextDocument *doc) const;
 
   // === The reader's place across a reload ===
   // As in a shared document, text being read stays where it is on screen

@@ -2186,6 +2186,69 @@ private slots:
     QCOMPARE(b->textCursor().selectedText(), QStringLiteral("bravo"));
   }
 
+  // A small change is made to the page where it is, and gives what opening the
+  // file again would.
+  void aSmallChangeUpdatesThePageInPlace_data() {
+    QTest::addColumn<int>("zoom");
+    QTest::addColumn<QByteArray>("replace");
+    QTest::addColumn<QByteArray>("by");
+    const QByteArray line = "Paragraph 5.4";
+    QTest::newRow("text") << 0 << line << QByteArray("New *text* here");
+    QTest::newRow("a heading") << 0 << line << QByteArray("### New\n\n" + line);
+    QTest::newRow("the first code block")
+        << 0 << line << QByteArray("```cpp\n\tint x;\n```\n\n" + line);
+    QTest::newRow("zoomed in") << 360 << line << QByteArray("### New\n\nText");
+    QTest::newRow("a property")
+        << 0 << QByteArray("first") << QByteArray("second");
+  }
+
+  void aSmallChangeUpdatesThePageInPlace() {
+    QFETCH(int, zoom);
+    QFETCH(QByteArray, replace);
+    QFETCH(QByteArray, by);
+    const QByteArray before =
+        "---\ntitle: first\n---\n\n" + longDocument(10, 8);
+    QByteArray after = before;
+    after.replace(after.indexOf(replace), replace.size(), by);
+    QVERIFY(after != before);
+
+    DocumentView *view = open(before);
+    if(zoom) wheel(view, zoom, Qt::ControlModifier);
+    const QTextDocument *page = browserOf(view)->document();
+    reloadWith(view, after, false);
+    if(QTest::currentTestFailed()) return;
+    QCOMPARE(browserOf(view)->document(), page);
+
+    DocumentView *fresh = open(after);
+    if(zoom) wheel(fresh, zoom, Qt::ControlModifier);
+    QTest::qWait(50);
+    QCOMPARE(browserOf(view)->toHtml(), browserOf(fresh)->toHtml());
+    QCOMPARE(browserOf(view)->document()->size(),
+             browserOf(fresh)->document()->size());
+    QCOMPARE(
+        browserOf(view)->document()->defaultTextOption().tabStopDistance(),
+        browserOf(fresh)->document()->defaultTextOption().tabStopDistance());
+  }
+
+  // An image drawn again under the same name shows, whatever else changed.
+  void aChangedImageShowsAfterAReload() {
+    const QString picture = dir() + QStringLiteral("/chart.png");
+    const auto draw = [&](int size) {
+      QImage image(size, size, QImage::Format_RGB32);
+      image.fill(Qt::red);
+      QVERIFY(image.save(picture));
+    };
+    draw(20);
+    const QByteArray text = longDocument(6, 6) + "\n![chart](chart.png)\n";
+    DocumentView *view = open(text);
+    QTest::qWait(50);
+    const qreal before = browserOf(view)->document()->size().height();
+    draw(220);
+    reloadWith(view, text + "\nMore.\n", false);
+    if(QTest::currentTestFailed()) return;
+    QVERIFY(browserOf(view)->document()->size().height() > before + 180);
+  }
+
   // Saved again while the page is being redrawn for the save before.
   void aSaveDuringTheRedrawIsNotMissed_data() {
     QTest::addColumn<bool>("opening");

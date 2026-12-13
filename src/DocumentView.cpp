@@ -58,6 +58,7 @@
 #include "LineMap.h"
 #include "Markdown.h"
 #include "OutlinePanel.h"
+#include "PagePatch.h"
 
 namespace {
 
@@ -557,7 +558,7 @@ int DocumentView::zoomPercent() const {
                 m_baseFontSize);
 }
 
-void DocumentView::applyTabWidth(QTextDocument *doc) {
+void DocumentView::applyTabWidth(QTextDocument *doc) const {
   // Tabs in code are kept as tabs (so copied code stays runnable), which
   // makes their width ours to choose. Qt's default tab stop is a fixed 80 px
   // whatever the font; four columns of the code font is what the same code
@@ -605,7 +606,7 @@ void DocumentView::applyDocumentPalette() {
   m_browser->setPalette(p);
 }
 
-void DocumentView::applyHeadingSizes(QTextDocument *doc) {
+void DocumentView::applyHeadingSizes(QTextDocument *doc) const {
   // Runs after every render, reload and zoom — the same moments the code
   // font (and so the tab width) can have changed.
   applyTabWidth(doc);
@@ -675,8 +676,11 @@ void DocumentView::applyHeadingSizes(QTextDocument *doc) {
 
   // Qt lays a long page out in steps. An edit made partway through lays out
   // what it touched and takes that for the end of the job, which left the text
-  // after the last heading undrawn. Have it start over from the top.
-  doc->markContentsDirty(0, doc->characterCount());
+  // after the last heading undrawn. Have it start over from the top. Not for a
+  // page still being put together: it has no layout yet, and Qt would take all
+  // of it for changed at the next edit instead.
+  if(doc == m_browser->document())
+    doc->markContentsDirty(0, doc->characterCount());
 }
 
 bool DocumentView::eventFilter(QObject *watched, QEvent *event) {
@@ -961,27 +965,80 @@ void DocumentView::watchLayout() {
           });
 }
 
-void DocumentView::showRendered(const mdv::RenderResult &rendered) {
-  m_properties = rendered.properties;
-  m_bodyHtml = m_properties.isEmpty() ? QString() : rendered.html;
-
+std::unique_ptr<QTextDocument>
+DocumentView::makePage(const QString &html) const {
   // Put together out of sight and then swapped in, so that it is laid out once.
   // Changed in place, the page is laid out again for each step: as it is
   // filled, when the tab width is set, and when the headings are sized.
+  const QTextDocument *now = m_browser->document();
+  auto page = std::make_unique<QTextDocument>(m_browser);
+  page->setUndoRedoEnabled(false);
+  page->setDefaultStyleSheet(now->defaultStyleSheet());
+  page->setDefaultFont(now->defaultFont());
+  page->setDocumentMargin(now->documentMargin());
+  page->setDefaultTextOption(now->defaultTextOption());
+  page->setHtml(html);
+  applyHeadingSizes(page.get());
+  return page;
+}
+
+void DocumentView::showRendered(const mdv::RenderResult &rendered) {
+  m_properties = rendered.properties;
+  m_bodyHtml = m_properties.isEmpty() ? QString() : rendered.html;
+  m_pageHtml = propertiesHtml() + rendered.html;
+  m_pageImages = imagesIn(m_pageHtml);
+
   const QPointer<QTextDocument> old = m_browser->document();
-  auto *doc = new QTextDocument(m_browser);
-  doc->setUndoRedoEnabled(false);
-  doc->setDefaultStyleSheet(old->defaultStyleSheet());
-  doc->setDefaultFont(old->defaultFont());
-  doc->setDocumentMargin(old->documentMargin());
-  doc->setDefaultTextOption(old->defaultTextOption());
-  doc->setHtml(propertiesHtml() + rendered.html);
-  applyHeadingSizes(doc);
+  QTextDocument *page = makePage(m_pageHtml).release();
   m_browser->setExtraSelections({});  // Find's, which point into the old one
-  m_browser->setDocument(doc);
+  m_browser->setDocument(page);
   delete old;  // Qt only does this for the one the browser came with
   watchLayout();
   m_propertiesLength = propertiesLength();
+}
+
+bool DocumentView::updateRendered(const mdv::RenderResult &rendered) {
+  if(m_pageHtml.isEmpty()) return false;
+  m_properties = rendered.properties;
+  m_bodyHtml = m_properties.isEmpty() ? QString() : rendered.html;
+  const QString html = propertiesHtml() + rendered.html;
+  // A page keeps the images it has loaded, so one that is new on disk takes a
+  // new page.
+  const QString images = imagesIn(html);
+  if(images != m_pageImages) return false;
+
+  // Qt lays a long page out in steps, and takes a change made partway through
+  // for the end of the job.
+  QTextDocument *page = m_browser->document();
+  page->documentLayout()->blockBoundingRect(page->lastBlock());
+  const bool updated =
+      mdv::patchPage(page, m_pageHtml, html, [this](const QString &part) {
+        return makePage(part);
+      });
+  if(!updated) return false;
+  m_pageHtml = html;
+  applyTabWidth(page);  // the first code block may have come or gone
+  m_propertiesLength = propertiesLength();
+  return true;
+}
+
+QString DocumentView::imagesIn(const QString &html) const {
+  static const QRegularExpression kSource(
+      QStringLiteral("<img\\b[^>]*\\bsrc=\"([^\"]*)\""),
+      QRegularExpression::CaseInsensitiveOption);
+  if(!html.contains(QLatin1String("<img"), Qt::CaseInsensitive)) return {};
+  const QDir folder = QFileInfo(m_filePath).dir();
+  QString out;
+  for(const QRegularExpressionMatch &m : kSource.globalMatch(html)) {
+    const QUrl url(m.captured(1));
+    const QFileInfo file(folder,
+                         url.isLocalFile() ? url.toLocalFile() : url.path());
+    out += QStringLiteral("%1 %2 %3\n")
+               .arg(m.captured(1))
+               .arg(file.lastModified().toMSecsSinceEpoch())
+               .arg(file.size());
+  }
+  return out;
 }
 
 void DocumentView::updateOutline() {
@@ -1063,7 +1120,8 @@ void DocumentView::refreshProperties() {
   const qreal offset = inText ? scroll - blockY(anchor) : 0;
 
   hideCopyButton();
-  m_browser->setHtml(propertiesHtml() + m_bodyHtml);
+  m_pageHtml = propertiesHtml() + m_bodyHtml;
+  m_browser->setHtml(m_pageHtml);
   applyHeadingSizes(m_browser->document());
   m_headingYDirty = true;
   m_propertiesLength = propertiesLength();
@@ -1406,7 +1464,9 @@ void DocumentView::redraw(const std::function<void()> &restyle) {
   // search paths can't silently break image loading on reload only.
   m_browser->setSearchPaths({QFileInfo(m_filePath).absolutePath()});
   hideCopyButton();
-  showRendered(rendered);
+  // Usually little has changed, and the page can be brought up to date where
+  // it is. New settings change all of it.
+  if(restyle || !updateRendered(rendered)) showRendered(rendered);
   m_zoomAccum = 0;  // content swap; drop any banked sub-notch zoom scroll
   m_headings = rendered.headings;
   m_headingYDirty = true;
