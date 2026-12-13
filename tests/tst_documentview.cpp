@@ -1655,6 +1655,59 @@ private slots:
     QVERIFY(!view->propertiesExpanded());
   }
 
+  // Dragging from the bar down over the text selects nothing, and leaves what
+  // was selected alone.
+  void draggingFromThePropertiesBarSelectsNothing() {
+    DocumentView *view = open(withFrontMatter("# Title\n\nbody text\n"));
+    QTextBrowser *b = browserOf(view);
+    QWidget *page = b->viewport();
+    const QPoint spot =
+        b->cursorRect(b->document()->find(QStringLiteral("Properties")))
+            .center();
+    const QPoint text =
+        b->cursorRect(b->document()->find(QStringLiteral("text"))).center();
+    const auto drag = [&] {
+      QTest::mousePress(page, Qt::LeftButton, Qt::NoModifier, spot);
+      for(const QPoint &pos : {spot + QPoint(40, 0), (spot + text) / 2, text}) {
+        QMouseEvent move(QEvent::MouseMove, QPointF(pos),
+                         QPointF(page->mapToGlobal(pos)), Qt::NoButton,
+                         Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(page, &move);
+      }
+      QTest::mouseRelease(page, Qt::LeftButton, Qt::NoModifier, text);
+    };
+    drag();
+    QVERIFY(!b->textCursor().hasSelection());
+    b->setTextCursor(b->document()->find(QStringLiteral("body")));
+    drag();
+    QCOMPARE(b->textCursor().selectedText(), QStringLiteral("body"));
+    QVERIFY(!view->propertiesExpanded());
+  }
+
+  // A double-click arrives as press, release, double-click, release: both
+  // releases count, and no word is selected.
+  void doubleClickingThePropertiesBarTogglesTwice() {
+    DocumentView *view = open(withFrontMatter("# Title\n\nbody\n"));
+    QTextBrowser *b = browserOf(view);
+    const QPoint spot =
+        b->cursorRect(b->document()->find(QStringLiteral("Properties")))
+            .center();
+    const auto send = [&](QEvent::Type type) {
+      const bool down = type != QEvent::MouseButtonRelease;
+      QMouseEvent e(type, QPointF(spot),
+                    QPointF(b->viewport()->mapToGlobal(spot)), Qt::LeftButton,
+                    down ? Qt::LeftButton : Qt::NoButton, Qt::NoModifier);
+      QApplication::sendEvent(b->viewport(), &e);
+    };
+    send(QEvent::MouseButtonPress);
+    send(QEvent::MouseButtonRelease);
+    QVERIFY(view->propertiesExpanded());
+    send(QEvent::MouseButtonDblClick);
+    send(QEvent::MouseButtonRelease);
+    QVERIFY(!view->propertiesExpanded());
+    QVERIFY(!b->textCursor().hasSelection());
+  }
+
   // Hidden means gone: no bar, and no raw metadata on the page either.
   void hiddenPropertiesLeaveNoTrace() {
     DocumentView *view = open(withFrontMatter("# Title\n\nbody\n"));
