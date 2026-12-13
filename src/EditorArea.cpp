@@ -292,12 +292,19 @@ void EditorArea::replaceInParent(QWidget *child, QWidget *replacement) {
 
 EditorGroup *EditorArea::makeGroup() {
   auto *group = new EditorGroup(this);
+  group->setHints(m_hints);
   registerGroup(group);
   return group;
 }
 
 QList<EditorGroup *> EditorArea::allGroups() const {
   return findChildren<EditorGroup *>();
+}
+
+void EditorArea::setHints(const QList<Watermark::Hint> &hints) {
+  m_hints = hints;
+  const auto groups = allGroups();
+  for(EditorGroup *group : groups) group->setHints(hints);
 }
 
 int EditorArea::documentCount() const {

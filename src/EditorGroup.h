@@ -2,6 +2,8 @@
 
 #include <QTabWidget>
 
+#include "Watermark.h"
+
 class DocumentView;
 
 // A single tabbed editor group. Leaves of the EditorArea splitter tree are
@@ -53,6 +55,9 @@ public:
   // (Others / to-the-Right / Group / All) would actually remove something.
   bool hasUnpinnedTabs() const;
 
+  // The commands shown while the group is empty.
+  void setHints(const QList<Watermark::Hint> &hints);
+
   // Cycle through tabs with wrap-around. No-op when there's <= 1 tab.
   void nextTab();
   void previousTab();
@@ -95,6 +100,9 @@ protected:
   void dragMoveEvent(QDragMoveEvent *e) override;
   void dragLeaveEvent(QDragLeaveEvent *e) override;
   void dropEvent(QDropEvent *e) override;
+  void resizeEvent(QResizeEvent *e) override;
+  void tabInserted(int index) override;
+  void tabRemoved(int index) override;
 
 private slots:
   void onCurrentChanged(int index);
@@ -128,5 +136,7 @@ private:
   bool m_reordering = false;
 
   QWidget *m_dropOverlay = nullptr;
+  // Covers the group while it has no tabs.
+  Watermark *m_watermark = nullptr;
   EditorGroup *m_dragSource = nullptr;
 };

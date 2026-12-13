@@ -1,6 +1,7 @@
 <RCC>
   <qresource prefix="/">
     <file>icons/mdv.png</file>
+    <file>icons/mdv-watermark.png</file>
     <file>fonts/codicon.ttf</file>
     <file>content/content.qss.template</file>
     <file>themes/blackboard.content.json</file>
