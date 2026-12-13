@@ -441,6 +441,62 @@ private slots:
     QTest::mouseRelease(vp, Qt::LeftButton, {}, pointAt(start + 2));
   }
 
+  // Setting the selection must not pull the page along while the pointer is
+  // over the text; holding it past the edge is what scrolls, and the selection
+  // keeps growing as it does.
+  void doubleClickDragScrollsOnlyPastTheEdge() {
+    QByteArray md;
+    for(int i = 0; i < 200; ++i) md += "One two three.\n\n";
+    DocumentView *view = open(md);
+    QTextBrowser *b = browserOf(view);
+    QWidget *vp = b->viewport();
+    QScrollBar *bar = vbarOf(view);
+    const auto dragTo = [vp](const QPoint &pos) {
+      QMouseEvent move(QEvent::MouseMove, QPointF(pos),
+                       QPointF(vp->mapToGlobal(pos)), Qt::NoButton,
+                       Qt::LeftButton, Qt::NoModifier);
+      QApplication::sendEvent(vp, &move);
+    };
+
+    // Scroll until a line is cut off by the bottom edge, so that bringing the
+    // cursor into view would have to move the page.
+    QTextBlock cut;
+    const auto rectOf = [b](const QTextBlock &block) {
+      return b->cursorRect(QTextCursor(block));
+    };
+    for(int y = 100; y < 200 && !cut.isValid(); ++y) {
+      bar->setValue(y);
+      const QTextBlock last =
+          b->cursorForPosition(QPoint(5, vp->height() - 3)).block();
+      const QRect r = rectOf(last);
+      if(r.top() < vp->height() - 4 && r.bottom() > vp->height() + 4)
+        cut = last;
+    }
+    QVERIFY(cut.isValid());
+
+    QTextCursor word = b->cursorForPosition(QPoint(5, vp->height() / 2));
+    word.setPosition(word.block().position() + 5);
+    const int anchor = word.block().position() + 4;  // "two"
+    const int before = bar->value();
+    QTest::mouseDClick(vp, Qt::LeftButton, {}, b->cursorRect(word).center());
+    QCOMPARE(b->textCursor().selectedText(), QStringLiteral("two"));
+
+    dragTo(QPoint(vp->width() / 2, vp->height() - 3));
+    const int lineEnd = cut.position() + cut.length() - 1;
+    QCOMPARE(b->textCursor().anchor(), anchor);
+    QCOMPARE(b->textCursor().position(), lineEnd);
+    QCOMPARE(bar->value(), before);
+
+    // Qt's auto-scroll reads the real pointer, so move that too.
+    const QPoint below(vp->width() / 2, vp->height() + 40);
+    QCursor::setPos(vp->mapToGlobal(below));
+    dragTo(below);
+    QTRY_VERIFY(bar->value() > before + 100);
+    QTRY_VERIFY(b->textCursor().position() > lineEnd);
+    QCOMPARE(b->textCursor().anchor(), anchor);
+    QTest::mouseRelease(vp, Qt::LeftButton, {}, below);
+  }
+
   // === Outline and scroll-spy ============================================
 
   void theOutlinePanelListsTheHeadingsAsATree() {
