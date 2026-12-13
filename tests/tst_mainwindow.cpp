@@ -476,7 +476,7 @@ private slots:
     QVERIFY(!window()->isVisible());
   }
 
-  // Emptying the window with a bulk close keeps it open.
+  // On purpose: Close All is the way to start afresh without quitting mdv.
   void closeAllLeavesAnEmptyWindow() {
     window()->openFile(file(QStringLiteral("a.md")));
     window()->openFile(file(QStringLiteral("b.md")));

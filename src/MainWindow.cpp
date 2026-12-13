@@ -522,6 +522,7 @@ void MainWindow::onCloseCurrentTab() {
 
 void MainWindow::onCloseAllInActive() { m_area->closeAllInActive(); }
 
+// Leaves the window open and empty, by design; see lastDocumentClosed().
 void MainWindow::onCloseAllEverywhere() { m_area->closeAllEverywhere(); }
 
 void MainWindow::onReopenClosed() { m_area->reopenLastClosed(); }
