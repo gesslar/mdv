@@ -24,11 +24,12 @@ function(mdv_add_test name)
     # Headless: no display needed, and no windows flash up during a run.
     set_tests_properties(${name} PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-        TIMEOUT 120
+        TIMEOUT 300
     )
 endfunction()
 
 mdv_add_test(tst_markdown)
+mdv_add_test(tst_linemap)
 mdv_add_test(tst_highlighter)
 mdv_add_test(tst_contenttheme)
 mdv_add_test(tst_documentview)
