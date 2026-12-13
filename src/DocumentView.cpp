@@ -419,6 +419,14 @@ bool DocumentView::loadFile(const QString &path) {
     return false;
   }
 
+  // canonicalFilePath() returns "" for non-existent files; that shouldn't
+  // happen here (we just opened it) but fall back defensively.
+  const QFileInfo info(path);
+  m_filePath = info.canonicalFilePath();
+  if(m_filePath.isEmpty()) m_filePath = info.absoluteFilePath();
+  // Before reading, so that a save from here on is noticed.
+  armWatch();
+
   QTextStream in(&file);
   in.setEncoding(QStringConverter::Utf8);
 
@@ -430,15 +438,13 @@ bool DocumentView::loadFile(const QString &path) {
   // Absolute paths and file:// URLs are handled by Qt directly. Set before
   // setHtml() so the resources are findable during the layout pass it kicks
   // off.
-  const QFileInfo info(path);
   m_browser->setSearchPaths({info.absolutePath()});
 
   // Render markdown → HTML externally (via md4c) and feed setHtml, so
   // the document's default stylesheet actually applies. setMarkdown
   // would bypass CSS by baking in QTextCharFormats during import.
-  const QString text = in.readAll();
-  noteText(text);
-  const mdv::RenderResult rendered = mdv::renderMarkdown(text);
+  m_text = in.readAll();
+  const mdv::RenderResult rendered = mdv::renderMarkdown(m_text);
   hideCopyButton();
   showRendered(rendered);
   m_lostPlace.reset();
@@ -457,12 +463,6 @@ bool DocumentView::loadFile(const QString &path) {
   m_browser->verticalScrollBar()->setValue(0);
   m_browser->horizontalScrollBar()->setValue(0);
 
-  // canonicalFilePath() returns "" for non-existent files; that shouldn't
-  // happen here (we just read it) but fall back defensively.
-  m_filePath = info.canonicalFilePath();
-  if(m_filePath.isEmpty()) m_filePath = info.absoluteFilePath();
-
-  armWatch();
   emit fileLoaded(m_filePath);
   emit headingsChanged();
   emit propertiesChanged();
@@ -1197,6 +1197,7 @@ void DocumentView::setWatching(bool on) {
   m_watching = on;
   if(!on) {
     m_reloadTimer->stop();  // cancel any reload queued in the debounce
+    m_changeWaiting.invalidate();
     setFileFlags(false, false);
   }
   armWatch();
@@ -1215,8 +1216,8 @@ void DocumentView::setFileFlags(bool updatedUnseen, bool deleted) {
 }
 
 void DocumentView::noteText(const QString &text) {
-  // A file saved without a change isn't an update, and nor is opening it.
-  const bool changed = !m_filePath.isEmpty() && text != m_text;
+  // A file saved without a change isn't an update.
+  const bool changed = text != m_text;
   m_text = text;
   if(changed && m_watching && !isVisible()) setFileFlags(true, m_deleted);
 }
@@ -1251,9 +1252,24 @@ void DocumentView::armWatch() {
 
 void DocumentView::onFileChanged(const QString &) {
   if(!m_watching) return;
-  // Coalesce the burst of events a save produces; reload once it settles.
+  scheduleReload();
+}
+
+void DocumentView::scheduleReload() {
   m_reloadRetriesLeft = kReloadRetries;  // a real change: fresh retry budget
-  m_reloadTimer->start(120);
+
+  // Coalesce the burst of events a save produces; reload once it settles. A
+  // program that keeps writing never lets it settle, so don't hold out for
+  // long.
+  if(!m_changeWaiting.isValid()) m_changeWaiting.start();
+  qint64 wait =
+      std::clamp<qint64>(kReloadWithin - m_changeWaiting.elapsed(), 0, 120);
+
+  // A document that is slow to draw gets twice that time off in between, so
+  // that it can still be scrolled while it keeps changing.
+  if(m_sinceRedraw.isValid())
+    wait = std::max(wait, 2 * m_redrawTook - m_sinceRedraw.elapsed());
+  m_reloadTimer->start(int(wait));
 }
 
 void DocumentView::onDirectoryChanged(const QString &) {
@@ -1261,12 +1277,12 @@ void DocumentView::onDirectoryChanged(const QString &) {
   // Anything in the folder changing fires this; act only if OUR file exists.
   if(!m_watching || m_filePath.isEmpty()) return;
   if(!QFileInfo::exists(m_filePath)) return;
-  armWatch();                            // back to watching the file itself
-  m_reloadRetriesLeft = kReloadRetries;  // a real change: fresh retry budget
-  m_reloadTimer->start(120);             // and pick up its new content
+  armWatch();        // back to watching the file itself
+  scheduleReload();  // and pick up its new content
 }
 
 void DocumentView::reloadFromDisk() {
+  m_changeWaiting.invalidate();  // it has waited; this is its turn
   // Guard m_watching too: a reload queued in the debounce window must not fire
   // after watch was switched off (setWatching stops the timer, but this also
   // covers any other path that could leave it pending).
@@ -1294,6 +1310,13 @@ void DocumentView::reloadFromDisk() {
     }
     return;
   }
+  // Empty, where there was text: most likely caught between the emptying and
+  // the writing of a save. Give it a moment before believing it.
+  if(file.size() == 0 && !m_text.isEmpty() && m_reloadRetriesLeft > 0) {
+    --m_reloadRetriesLeft;
+    m_reloadTimer->start(120);
+    return;
+  }
   showNewContent(file);
 }
 
@@ -1316,13 +1339,19 @@ void DocumentView::reload() {
 
 void DocumentView::showNewContent(QFile &file) {
   m_reloadRetriesLeft = kReloadRetries;
+  m_changeWaiting.invalidate();
+  // Re-point the watcher (an atomic save dropped the path). Before reading, so
+  // that a save from here on counts as a new change.
+  armWatch();
   QTextStream in(&file);
   in.setEncoding(QStringConverter::Utf8);
   noteText(in.readAll());
-  redraw();
 
-  // Re-point the watcher (an atomic save dropped the path).
-  armWatch();
+  QElapsedTimer clock;
+  clock.start();
+  redraw();
+  m_redrawTook = clock.elapsed();
+  m_sinceRedraw.start();
 }
 
 void DocumentView::redraw(const std::function<void()> &restyle) {

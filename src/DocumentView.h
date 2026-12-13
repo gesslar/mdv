@@ -3,6 +3,7 @@
 #include <functional>
 #include <optional>
 
+#include <QElapsedTimer>
 #include <QList>
 #include <QPair>
 #include <QPoint>
@@ -262,7 +263,7 @@ private:
   // page can be redrawn for new settings without going back to the file, which
   // may be gone, or changed while it isn't being watched.
   QString m_text;
-  // The page is about to show this text, just read from the file.
+  // A reload is about to show this text, just read from the file.
   void noteText(const QString &text);
 
   // Banked Ctrl+wheel delta so sub-notch (<120) scroll events from trackpads
@@ -284,6 +285,12 @@ private:
   // runs out we stop polling and wait for the next change event instead.
   static constexpr int kReloadRetries = 5;
   int m_reloadRetriesLeft = kReloadRetries;
+  // The longest a change waits for the file to settle, in milliseconds.
+  static constexpr int kReloadWithin = 250;
+  QElapsedTimer m_changeWaiting;  // since the first change not yet shown
+  QElapsedTimer m_sinceRedraw;    // since the last reload, which took:
+  qint64 m_redrawTook = 0;
+  void scheduleReload();
 
   // Pending scroll anchor state used by scrollToAnchor() to defer until
   // QTextDocument has laid out enough to know each block's geometry.
