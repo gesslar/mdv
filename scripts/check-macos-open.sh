@@ -30,11 +30,17 @@ fi
 
 settings=com.gesslar.mdv  # where QSettings keeps them on macOS
 docs=$(cd "$(mktemp -d)" && pwd -P)
-defaults export "$settings" "$docs/settings.plist"
+had_settings=no  # if mdv has never run here
+if defaults read "$settings" >/dev/null 2>&1; then
+  had_settings=yes
+  defaults export "$settings" "$docs/settings.plist"
+fi
 restore() {
   if pkill -f "$binary"; then sleep 1; fi
   defaults delete "$settings" 2>/dev/null || true
-  defaults import "$settings" "$docs/settings.plist"
+  if [ "$had_settings" = yes ]; then
+    defaults import "$settings" "$docs/settings.plist"
+  fi
   rm -rf "$docs"
 }
 trap restore EXIT

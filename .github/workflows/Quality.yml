@@ -253,9 +253,12 @@ jobs:
 
       - name: Check that clicking a Markdown file can open it in mdv
         run: |
+          # First as on a Mac that has never run mdv, then with settings there,
+          # which it must leave as they were.
+          defaults delete com.gesslar.mdv 2>/dev/null || true
+          scripts/check-macos-open.sh build/mdv.app
           defaults write com.gesslar.mdv check-keeps-this yes
           scripts/check-macos-open.sh build/mdv.app
-          # It must leave the settings as they were.
           [ "$(defaults read com.gesslar.mdv check-keeps-this)" = yes ]
           ! defaults read com.gesslar.mdv | grep -q mdv-check-
 
