@@ -88,5 +88,5 @@ file — see **[THEMING.md](docs/THEMING.md)**.
 
 `mdv` is released under the [0BSD](LICENSE.txt) license.
 
-It builds on Qt, md4c, KSyntaxHighlighting, QWindowKit and Codicons.
+It builds on Qt, md4c, KSyntaxHighlighting, QWindowKit, Codicons and Twemoji.
 **[THIRDPARTY.md](THIRDPARTY.md)** lists every component and its license.
