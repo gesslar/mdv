@@ -246,17 +246,7 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
           &DocumentView::updateCurrentHeading);
   connect(m_vbar, &JumpScrollBar::jumpInterrupted, this,
           &DocumentView::updateCurrentHeading);
-  connect(m_browser->document()->documentLayout(),
-          &QAbstractTextDocumentLayout::documentSizeChanged, this,
-          [this](const QSizeF &) {
-            // Heading positions moved; recompute so the outline highlight
-            // tracks reflow (and lands on the top section after first layout).
-            m_headingYDirty = true;
-            onScrolled();
-            // Code blocks moved too; re-seat the copy button under the pointer.
-            updateCopyButtonFromCursor();
-            resyncScrollRange();
-          });
+  watchLayout();
 
   // Each document carries its own outline panel beside the browser, so split
   // groups can show or hide it independently. Initial visibility follows the
@@ -495,6 +485,8 @@ void DocumentView::refresh() {
   // The theme's stylesheet applies as the page is built, and code colours are
   // written into it, so new settings take a redraw.
   redraw([this] {
+    // The old page is done with. Emptied, it isn't laid out in the new font.
+    if(!m_filePath.isEmpty()) m_browser->document()->clear();
     m_browser->document()->setDefaultStyleSheet(ContentTheme::active().qss());
     applyDocumentFont();
     applyDocumentPalette();
@@ -522,7 +514,7 @@ void DocumentView::applyDocumentFont() {
   m_baseFontSize = size;
 
   m_browser->document()->setDefaultFont(f);
-  applyTabWidth();
+  applyTabWidth(m_browser->document());
   emit zoomChanged(zoomPercent());
 }
 
@@ -549,7 +541,7 @@ void DocumentView::zoomBy(int steps) {
   doc->setDefaultFont(f);
   // Heading fragments carry absolute sizes that don't follow the default
   // font, so re-derive them.
-  applyHeadingSizes();
+  applyHeadingSizes(m_browser->document());
   emit zoomChanged(zoomPercent());
 }
 
@@ -564,7 +556,7 @@ int DocumentView::zoomPercent() const {
                 m_baseFontSize);
 }
 
-void DocumentView::applyTabWidth() {
+void DocumentView::applyTabWidth(QTextDocument *doc) {
   // Tabs in code are kept as tabs (so copied code stays runnable), which
   // makes their width ours to choose. Qt's default tab stop is a fixed 80 px
   // whatever the font; four columns of the code font is what the same code
@@ -574,7 +566,6 @@ void DocumentView::applyTabWidth() {
   // out in, read back from the document, rather than rebuilt from the theme's
   // font name: how a name like "monospace" resolves differs by platform, and
   // a rebuilt font that resolves differently puts the tab stop off the grid.
-  QTextDocument *doc = m_browser->document();
   QFont mono(
       ContentTheme::active().renderedColor(QStringLiteral("fonts.mono")));
   mono.setStyleHint(QFont::Monospace);
@@ -613,12 +604,11 @@ void DocumentView::applyDocumentPalette() {
   m_browser->setPalette(p);
 }
 
-void DocumentView::applyHeadingSizes() {
+void DocumentView::applyHeadingSizes(QTextDocument *doc) {
   // Runs after every render, reload and zoom — the same moments the code
   // font (and so the tab width) can have changed.
-  applyTabWidth();
+  applyTabWidth(doc);
 
-  QTextDocument *doc = m_browser->document();
   const qreal base = doc->defaultFont().pointSizeF();
   if(base <= 0.0) return;  // pixel-sized font; nothing to scale from
 
@@ -953,11 +943,41 @@ void DocumentView::toggleOutlineSide() {
                        m_outlineSide == OutlineSide::Right ? 1 : 0);
 }
 
+void DocumentView::watchLayout() {
+  m_laidOutSize = {};
+  connect(m_browser->document()->documentLayout(),
+          &QAbstractTextDocumentLayout::documentSizeChanged, this,
+          [this](const QSizeF &size) {
+            // Heading positions moved; recompute so the outline highlight
+            // tracks reflow (and lands on the top section after first layout).
+            // Qt reports the size again at the end of a layout. With nothing
+            // moved, a heading clicked in the outline stays the current one.
+            m_headingYDirty = true;
+            if(size != std::exchange(m_laidOutSize, size)) onScrolled();
+            // Code blocks moved too; re-seat the copy button under the pointer.
+            updateCopyButtonFromCursor();
+            resyncScrollRange();
+          });
+}
+
 void DocumentView::showRendered(const mdv::RenderResult &rendered) {
   m_properties = rendered.properties;
   m_bodyHtml = m_properties.isEmpty() ? QString() : rendered.html;
-  m_browser->setHtml(propertiesHtml() + rendered.html);
-  applyHeadingSizes();
+
+  // Put together out of sight and then swapped in, so that it is laid out once.
+  // Changed in place, the page is laid out again for each step: as it is
+  // filled, when the tab width is set, and when the headings are sized.
+  const QTextDocument *old = m_browser->document();
+  auto *doc = new QTextDocument(m_browser);
+  doc->setUndoRedoEnabled(false);
+  doc->setDefaultStyleSheet(old->defaultStyleSheet());
+  doc->setDefaultFont(old->defaultFont());
+  doc->setDocumentMargin(old->documentMargin());
+  doc->setDefaultTextOption(old->defaultTextOption());
+  doc->setHtml(propertiesHtml() + rendered.html);
+  applyHeadingSizes(doc);
+  m_browser->setDocument(doc);  // deletes the old one
+  watchLayout();
   m_propertiesLength = propertiesLength();
 }
 
@@ -1041,7 +1061,7 @@ void DocumentView::refreshProperties() {
 
   hideCopyButton();
   m_browser->setHtml(propertiesHtml() + m_bodyHtml);
-  applyHeadingSizes();
+  applyHeadingSizes(m_browser->document());
   m_headingYDirty = true;
   m_propertiesLength = propertiesLength();
 
