@@ -84,7 +84,7 @@ jobs:
         if: matrix.family == 'fedora'
         run: >
           dnf install -y --setopt=install_weak_deps=False
-          qt6-qtbase-devel qt6-qtbase-private-devel
+          qt6-qtbase-devel
           kf6-syntax-highlighting-devel cmake ninja-build gcc-c++ make git
           ccache dejavu-sans-fonts dejavu-sans-mono-fonts
 
@@ -95,7 +95,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
-            qt6-base-dev qt6-base-private-dev libkf6syntaxhighlighting-dev \
+            qt6-base-dev libkf6syntaxhighlighting-dev \
             cmake ninja-build g++ make git ca-certificates ccache \
             fonts-dejavu-core
 

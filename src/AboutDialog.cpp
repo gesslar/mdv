@@ -49,11 +49,10 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent) {
                  "macOS (disk image) and Linux (Flatpak, AppImage, .deb and "
                  ".rpm)."),
 #ifdef Q_OS_MACOS
-              // The macOS build keeps the native window: no QWindowKit.
               tr("Built with Qt %1, md4c, KSyntaxHighlighting and Codicons.")
 #else
-              tr("Built with Qt %1, md4c, KSyntaxHighlighting, QWindowKit "
-                 "and Codicons. Emoji by Twemoji, licensed under CC BY 4.0 and "
+              tr("Built with Qt %1, md4c, KSyntaxHighlighting and "
+                 "Codicons. Emoji by Twemoji, licensed under CC BY 4.0 and "
                  "converted to a font.")
 #endif
                   .arg(QString::fromLatin1(qVersion()))),

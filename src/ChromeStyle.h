@@ -4,7 +4,7 @@
 #include <QString>
 
 // Helpers for building palette-derived stylesheets for the window chrome
-// (title bar, outline panel, status bar). The chrome reads its colors from
+// (outline panel, find bar, status bar). The chrome reads its colors from
 // the live QPalette instead of hard-coded hex so it tracks the system theme
 // and accent — and shifts with them at runtime on an ApplicationPaletteChange.
 

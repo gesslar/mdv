@@ -236,7 +236,7 @@ cleanly: you decide *when*, the `VERSION` bump decides *whether*.
 | A new Fedora release ships, or an old one reaches end of life | `RPM_RELEASES` in `docker/dist.sh` (the releases that get an `.rpm`), and the file names in the table above. `BASE_RELEASE` in the same file is the Fedora that builds the AppImage. |
 | A new Ubuntu LTS should build the `.deb` | `DEB_RELEASE` in `docker/dist.sh`. The `.deb` runs on any Debian-family system whose Qt is at least as new as that release's. |
 | md4c tags a release containing the tab fix | Replace the pinned commit with the tag, in both `CMakeLists.txt` and `dev.gesslar.mdv.yml`. |
-| QWindowKit or KSyntaxHighlighting is updated | Their pins in `CMakeLists.txt`. QWindowKit is also pinned in `dev.gesslar.mdv.yml`, because the Flatpak build has no network and takes its sources from the manifest. |
+| KSyntaxHighlighting is updated | Its pin in `CMakeLists.txt`. |
 | The macOS signing certificate nears expiry (yearly) | The **Certificate reminder** workflow opens an issue 30 days ahead. Run `work/mac/renew.sh` on liam: it opens Apple's page, checks the new certificate and updates `MACOS_SIGNING_CERT_BASE64`. The private key and notary key don't change. |
 | The Qt version changes | `version` in the `windows` and `macos` jobs (and the matching jobs in `Quality.yml`), and `runtime-version` in `dev.gesslar.mdv.yml`. The Windows build stays on the Qt version the KDE Flatpak runtime offers, so all packages are built against comparable Qt. |
 

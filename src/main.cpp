@@ -6,14 +6,8 @@
 #include "EmojiFont.h"
 #endif
 #include "MainWindow.h"
-#include "WindowsChrome.h"
 
 int main(int argc, char *argv[]) {
-  // QWindowKit's WidgetWindowAgent requires this be set before QApplication
-  // is constructed — without it, native sibling HWNDs created for child
-  // widgets confuse the frameless hit-testing.
-  QCoreApplication::setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
-
   QApplication app(argc, argv);
 
   // Identity comes from CMake (MDV_* compile defs, see CMakeLists.txt), so the
@@ -28,11 +22,6 @@ int main(int argc, char *argv[]) {
   // resources/dev.gesslar.mdv.desktop).
   app.setWindowIcon(QIcon(QStringLiteral(":/icons/mdv.png")));
   QGuiApplication::setDesktopFileName(QStringLiteral("dev.gesslar.mdv"));
-
-  // Re-broadcast system color-scheme / accent changes into our frameless
-  // window, whose QWindowKit chrome otherwise swallows the palette-change
-  // propagation (no-op off Windows).
-  installChromeThemeTracker();
 
 #ifndef Q_OS_MACOS
   EmojiFont::install();

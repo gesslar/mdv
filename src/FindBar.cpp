@@ -182,7 +182,7 @@ void FindBar::updateFieldState() {
 
 void FindBar::refreshTheme() {
   // The find bar is application chrome, so every color comes from the system
-  // palette (like the title bar / outline), never the document's content theme.
+  // palette (like the outline), never the document's content theme.
   // Read the *application* palette: setStyleSheet() below folds its colors into
   // our own palette(), so reading that would feed on the sheet we just set.
   // Window/WindowText for the bar surface and labels (matching the rest of the

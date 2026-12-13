@@ -79,9 +79,8 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
   setWindowTitle(tr("Preferences"));
   resize(440, 340);
 
-  // Native frame on Preferences (no QWindowKit on dialogs). Force native
-  // window creation so the DWM dark-titlebar opt-in has an HWND to target;
-  // the helper is a no-op on non-Windows builds.
+  // Force native window creation so the DWM dark-titlebar opt-in has an HWND to
+  // target; the helper is a no-op on non-Windows builds.
   (void)winId();
   applyWindowsChrome(this);
 
