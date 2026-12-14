@@ -18,6 +18,7 @@
 #include <QRect>
 #include <QScrollBar>
 #include <QString>
+#include <QTabWidget>
 #include <QTest>
 #include <QTextBlock>
 #include <QTextBrowser>
@@ -168,6 +169,51 @@ inline void wheel(DocumentView *view, int angleDeltaY,
                 QPoint(0, angleDeltaY), Qt::NoButton, mods, Qt::NoScrollPhase,
                 false);
   QApplication::sendEvent(vp, &e);
+}
+
+// === What is still in memory ===
+// Checked after every test, in cleanup(). A leak checker looks at the end of
+// the run, by when closing the window has freed whatever piled up in it.
+
+inline QList<DocumentView *> liveViews() {
+  QList<DocumentView *> views;
+  for(QWidget *w : QApplication::allWidgets())
+    if(auto *view = qobject_cast<DocumentView *>(w)) views << view;
+  return views;
+}
+
+// Before anything is deleted: every document has one page, however often it
+// was redrawn. Returns what is wrong, or nothing.
+inline QString pagesLeftOver() {
+  for(DocumentView *view : liveViews()) {
+    const auto pages = browserOf(view)->findChildren<QTextDocument *>().size();
+    if(pages != 1)
+      return QStringLiteral("%1 holds %2 pages")
+          .arg(view->displayName())
+          .arg(pages);
+  }
+  return {};
+}
+
+// Likewise for a window with tabs: every document is in one. A closed tab
+// takes its document with it.
+inline QString documentsOutsideTabs() {
+  for(DocumentView *view : liveViews()) {
+    QWidget *stack = view->parentWidget();
+    auto *tabs =
+        qobject_cast<QTabWidget *>(stack ? stack->parentWidget() : nullptr);
+    if(!tabs || tabs->indexOf(view) < 0)
+      return view->displayName() + QStringLiteral(" is open but in no tab");
+  }
+  return {};
+}
+
+// After the window is gone: so are its documents.
+inline QString documentsLeftOver() {
+  const QList<DocumentView *> views = liveViews();
+  return views.isEmpty() ? QString()
+                         : views.first()->displayName() +
+                               QStringLiteral(" outlived its window");
 }
 
 // A document long enough to scroll, with numbered sections.

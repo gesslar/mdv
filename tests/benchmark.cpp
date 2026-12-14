@@ -23,8 +23,11 @@
 #include <QThread>
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <cmath>
 #include <functional>
+#include <memory>
 #include <optional>
 
 #include "ContentTheme.h"
@@ -165,6 +168,17 @@ QString powerSetting() {
     return QStringLiteral("Power saver");
   return plan;
 #elif defined(Q_OS_MACOS)
+  // "powermode 2" on Macs with a choice of three, "lowpowermode 1" on others.
+  QProcess pmset;
+  pmset.start(QStringLiteral("/usr/bin/pmset"), {QStringLiteral("-g")});
+  if(!pmset.waitForFinished(5000)) return {};
+  for(const QByteArray &line : pmset.readAllStandardOutput().split('\n')) {
+    const QByteArrayList part = line.simplified().split(' ');
+    if(part.size() < 2 || !part[0].endsWith("powermode")) continue;
+    if(part[1] == "1") return QStringLiteral("Low power");
+    if(part[1] == "2") return QStringLiteral("High power");
+    return QStringLiteral("Automatic");
+  }
   return {};
 #else
   return firstLine(
@@ -570,28 +584,37 @@ void measureLive(Run &run) {
   };
   const int start = y();
 
+  // On a thread of its own, as another program would be: a slow redraw holds
+  // up the reader, never the writer.
   QElapsedTimer clock;
   clock.start();
-  QList<qint64> writtenAt{0};
-  int written = 0, seen = 0, updates = 0, moved = 0;
-  double late = 0;
-  while(written < kWrites ||
-        (seen < kWrites && clock.elapsed() < writtenAt.last() + 3000)) {
-    if(written < kWrites && clock.elapsed() >= qint64(written + 1) * kEvery) {
-      writeFile(sandbox().path(), name, content(++written));
-      writtenAt << clock.elapsed();
+  std::array<std::atomic<qint64>, kWrites + 1> writtenAt{};
+  const std::unique_ptr<QThread> writer(QThread::create([&] {
+    for(int version = 1; version <= kWrites; ++version) {
+      const QByteArray next = content(version);
+      const qint64 early = qint64(version) * kEvery - clock.elapsed();
+      if(early > 0) QThread::msleep(early);
+      writtenAt[version] = clock.elapsed();
+      writeFile(sandbox().path(), name, next);
     }
+  }));
+  writer->start();
+
+  int seen = 0, updates = 0, moved = 0;
+  double late = 0;
+  while(seen < kWrites && clock.elapsed() < kWrites * kEvery + 10000) {
     QCoreApplication::processEvents(QEventLoop::AllEvents, 2);
     QThread::usleep(200);
     const int now =
         browser->document()->firstBlock().text().section(' ', 1).toInt();
     moved = std::max(moved, std::abs(y() - start));
-    if(now == seen) continue;
+    if(now <= seen) continue;
     // The oldest change that hadn't been shown waited the longest.
     late = std::max(late, double(clock.elapsed() - writtenAt[seen + 1]));
     seen = now;
     ++updates;
   }
+  writer->wait();
   require(seen == kWrites, "showing the last version of a live file");
   const QString label = QStringLiteral("file written 40 times in 4 s: ");
   run.add(QStringLiteral("live/updates"),
@@ -684,12 +707,14 @@ int startOnce(const QString &path) {
 
 Run measure() {
   Run run;
+  const QString power = powerSetting();
   run.about = {
       {QStringLiteral("mdv"), qEnvironmentVariable("MDV_COMMIT", "unknown")},
       {QStringLiteral("machine"), machine()},
       {QStringLiteral("processor"), processor()},
       {QStringLiteral("memory"), memoryFitted()},
-      {QStringLiteral("power"), powerSetting()},
+      {QStringLiteral("power"),
+       power.isEmpty() ? QStringLiteral("unknown") : power},
       {QStringLiteral("system"), QSysInfo::prettyProductName() +
                                      QStringLiteral(", kernel ") +
                                      QSysInfo::kernelVersion()},

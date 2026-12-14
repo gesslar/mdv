@@ -133,8 +133,8 @@ make test
 
 That builds, then runs every test in `tests/`. It is headless (no windows
 appear) and sandboxed: settings, recent files and imported themes all live in a
-throwaway folder, so a run never touches your real ones. A full run takes about
-40 seconds and ends with `100% tests passed`.
+throwaway folder, so a run never touches your real ones. A full run takes two to
+three minutes and ends with `100% tests passed`.
 
 When something fails, the output names the test and the line, with what was
 expected and what happened:
@@ -158,6 +158,7 @@ QT_QPA_PLATFORM=offscreen build/tests/tst_markdown slugs
 | File | Covers |
 | --- | --- |
 | `tst_markdown` | Markdown → HTML, heading ids, the outline list, front matter |
+| `tst_linemap` | Following a place in the text through an edit |
 | `tst_pagepatch` | Changing only part of a page, checked against drawing it afresh |
 | `tst_highlighter` | Syntax highlighting of code blocks |
 | `tst_contenttheme` | Themes: loading, colour rules, import/remove |
@@ -178,6 +179,14 @@ does not fail the run. `rg "KNOWN BUG" tests/` lists them all. When you fix one,
 the run fails with `XPASS` ("passed unexpectedly") until you delete that
 `QEXPECT_FAIL` line — that is the reminder to remove it, and from then on the
 test guards the fix.
+
+**Memory.** After every test in `tst_documentview`, `tst_editor` and
+`tst_mainwindow`, `cleanup()` checks what is still in memory: one page per open
+document, every document in a tab, and nothing left once the window is gone. A
+test that did everything it meant to can still fail there, with a message such
+as `doc.md holds 2 pages`. That means something was replaced or closed without
+being deleted. The checks are in `tests/DocumentHarness.h`; a new file that opens
+documents should call them from its own `cleanup()`.
 
 **Adding a test.** Add a `private slots:` function to the matching file; any
 function there is a test. A new file needs one line in `tests/CMakeLists.txt`
@@ -201,9 +210,9 @@ is reading it, and measures memory. It takes about a minute, opens no windows,
 and leaves your settings alone. The machine, Qt and build are listed at the top,
 because the numbers mean little without them.
 
-It needs Qt Test, like the tests. It is not part of `make test`, and no number
-makes it fail: speed depends on the machine. It does fail if something it timed
-didn't happen.
+It needs Qt Test, like the tests. `make test` builds it, to see that it still
+compiles, but doesn't run it. No number makes it fail: speed depends on the
+machine. It does fail if something it timed didn't happen.
 
 **Comparing two versions.** Keep the numbers from one, switch, and run it again:
 
@@ -215,9 +224,12 @@ make benchmark COMPARE=main.txt
 ```
 
 Each line then shows both, with how much faster or slower the second is. It
-refuses if the machine, power setting or build type differ. Close other programs
-first, and leave them closed. Each time is the fastest of seven, and two runs of
-the same version still differ by up to a tenth, so treat smaller changes as none.
+refuses if the machine, power setting or build type differ. A power setting shown
+as `unknown` couldn't be read, so check that one yourself.
+
+Close other programs first, and leave them closed. Each time is the fastest of
+seven, and two runs of the same version still differ by up to a tenth, so treat
+smaller changes as none.
 
 | Line | What it measures |
 | --- | --- |

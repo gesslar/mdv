@@ -508,11 +508,14 @@ if(MDV_BUILD_TESTS)
     endif()
 endif()
 
-# The benchmark (tests/benchmark.cpp), which `make benchmark` builds and runs.
-# In an optimized build of its own: it needs Qt Test, and packages shouldn't.
-option(MDV_BUILD_BENCHMARK "Build the mdv benchmark" OFF)
+# The benchmark (tests/benchmark.cpp). `make benchmark` runs it, from an
+# optimized build of its own. Built along with the tests too, though not run,
+# so that it can't stop compiling unnoticed on any system.
+option(MDV_BUILD_BENCHMARK "Build the mdv benchmark" ${MDV_BUILD_TESTS})
 if(MDV_BUILD_BENCHMARK)
-    find_package(Qt6 6.10 REQUIRED COMPONENTS Test)
+    find_package(Qt6 6.10 QUIET COMPONENTS Test)
+endif()
+if(MDV_BUILD_BENCHMARK AND Qt6Test_FOUND)
     qt_add_executable(mdv_benchmark tests/benchmark.cpp)
     set_target_properties(mdv_benchmark PROPERTIES
         WIN32_EXECUTABLE OFF
