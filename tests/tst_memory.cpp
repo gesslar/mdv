@@ -39,8 +39,6 @@ using namespace mdvtest;
 // Bytes handed out and not given back. Exact, unlike what the system says the
 // process holds, which keeps some of what was freed.
 static qint64 inUse() {
-  // Qt keeps pictures of scroll bars and the like here, up to 10 MB of them.
-  QPixmapCache::clear();
 #if defined(MDV_ASAN)
   return qint64(__sanitizer_get_current_allocated_bytes());
 #elif defined(Q_OS_WIN)
@@ -89,6 +87,10 @@ class TestMemory : public QObject {
   }
 
 private slots:
+  // Qt keeps pictures of scroll bars and the like, up to 10 MB of them, and
+  // would still be filling that up. Without it, all that is left is mdv's.
+  void initTestCase() { QPixmapCache::setCacheLimit(0); }
+
   void init() {
     resetState();
     m_path = writeFile(sandbox().path(), QStringLiteral("memory.md"), page());
