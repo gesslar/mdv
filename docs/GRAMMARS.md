@@ -6,7 +6,7 @@ colors in a way you don't like, you can add a **TextMate grammar**: the
 
 ## Install a grammar
 
-1. Choose **File → Preferences**, and under **Custom content** choose **Open**.
+1. Choose **File → Preferences**, then **Custom content**, and choose **Open**.
 2. Put the grammar file in the `grammars` folder.
 3. Reload the document (`Ctrl+R`).
 

@@ -5,6 +5,7 @@
 #include <QDesktopServices>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QEvent>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -13,19 +14,28 @@
 #include <QFontInfo>
 #include <QFormLayout>
 #include <QGroupBox>
+#include <QGuiApplication>
 #include <QHBoxLayout>
+#include <QIcon>
+#include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMessageBox>
+#include <QPainter>
+#include <QPalette>
+#include <QPixmap>
 #include <QPushButton>
 #include <QSettings>
 #include <QSizePolicy>
 #include <QSpinBox>
+#include <QStackedWidget>
 #include <QStyle>
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include "ChromeStyle.h"
 #include "CodiconFont.h"
 #include "ContentTheme.h"
 #include "UserContent.h"
@@ -53,7 +63,87 @@ QToolButton *makeCodiconButton(char16_t glyph, const QString &fallbackText,
   return b;
 }
 
+// Where a page's icon is kept in the list at the side, to be drawn again when
+// the colors change.
+constexpr int kGlyphRole = Qt::UserRole;
+constexpr int kPageIconSize = 18;
+
+// A codicon glyph as an icon, for a list, which takes no icon font. Empty if
+// the font failed to load.
+QIcon codiconIcon(char16_t glyph, const QColor &color, qreal ratio) {
+  const QString family = Codicon::family();
+  if(family.isEmpty()) return {};
+  QPixmap pixmap(QSize(kPageIconSize, kPageIconSize) * ratio);
+  pixmap.setDevicePixelRatio(ratio);
+  pixmap.fill(Qt::transparent);
+  QPainter p(&pixmap);
+  QFont font(family);
+  font.setPixelSize(kPageIconSize);
+  p.setFont(font);
+  p.setPen(color);
+  p.drawText(QRect(0, 0, kPageIconSize, kPageIconSize), Qt::AlignCenter,
+             QString(QChar(glyph)));
+  p.end();
+  QIcon icon;
+  // The same one when selected; the style would tint it.
+  icon.addPixmap(pixmap, QIcon::Normal);
+  icon.addPixmap(pixmap, QIcon::Selected);
+  return icon;
+}
+
 }  // namespace
+
+QVBoxLayout *PreferencesDialog::addPage(char16_t glyph, const QString &name) {
+  auto *item = new QListWidgetItem(name, m_pageList);
+  item->setData(kGlyphRole, QChar(glyph));
+  item->setSizeHint(QSize(0, 36));
+
+  auto *page = new QWidget(m_pages);
+  auto *layout = new QVBoxLayout(page);
+  layout->setContentsMargins(0, 0, 0, 0);
+  auto *title = new QLabel(name, page);
+  QFont font = title->font();
+  font.setPointSizeF(font.pointSizeF() * 1.3);
+  font.setBold(true);
+  title->setFont(font);
+  layout->addWidget(title);
+  layout->addSpacing(6);
+  m_pages->addWidget(page);
+  return layout;
+}
+
+void PreferencesDialog::refreshPageList() {
+  // From the application's palette; see OutlinePanel::refreshTheme().
+  const QPalette pal = QGuiApplication::palette();
+  const QColor text = pal.color(QPalette::WindowText);
+  const QString sheet = QStringLiteral(R"(
+QListWidget {
+    background: %1; color: %2; border: none; outline: 0; padding: 12px;
+}
+QListWidget::item {
+    border-radius: 6px; padding-left: 10px; padding-right: 10px;
+}
+QListWidget::item:hover { background: %1; }
+QListWidget::item:selected { background: %3; color: %2; }
+)")
+                            .arg(cssRgba(text, 0.06), text.name(),
+                                 cssRgba(pal.color(QPalette::Highlight), 0.5));
+  // Setting it, even to the same, comes back here as a palette change.
+  if(sheet == m_pageList->styleSheet()) return;
+  m_pageList->setStyleSheet(sheet);
+  for(int i = 0; i < m_pageList->count(); ++i) {
+    QListWidgetItem *item = m_pageList->item(i);
+    item->setIcon(codiconIcon(item->data(kGlyphRole).toChar().unicode(), text,
+                              devicePixelRatio()));
+  }
+}
+
+void PreferencesDialog::changeEvent(QEvent *e) {
+  QDialog::changeEvent(e);
+  if(m_pageList && (e->type() == QEvent::ApplicationPaletteChange ||
+                    e->type() == QEvent::PaletteChange))
+    refreshPageList();
+}
 
 QHBoxLayout *PreferencesDialog::makeThemeRow(QComboBox *combo,
                                              QToolButton *&refresh,
@@ -80,20 +170,38 @@ QHBoxLayout *PreferencesDialog::makeThemeRow(QComboBox *combo,
 
 PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
   setWindowTitle(tr("Preferences"));
-  resize(440, 340);
 
   // Force native window creation so the DWM dark-titlebar opt-in has an HWND to
   // target; the helper is a no-op on non-Windows builds.
   (void)winId();
   applyWindowsChrome(this);
 
-  auto *root = new QVBoxLayout(this);
+  // The pages are listed at the side, with the chosen one beside the list.
+  auto *outer = new QHBoxLayout(this);
+  outer->setContentsMargins(0, 0, 0, 0);
+  outer->setSpacing(0);
+  m_pageList = new QListWidget(this);
+  m_pageList->setAccessibleName(tr("Preferences pages"));
+  m_pageList->setFrameShape(QFrame::NoFrame);
+  m_pageList->setIconSize(QSize(kPageIconSize, kPageIconSize));
+  m_pageList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  outer->addWidget(m_pageList);
+  auto *root = new QVBoxLayout;
+  root->setContentsMargins(20, 16, 20, 16);
+  root->setSpacing(16);
+  outer->addLayout(root, /*stretch=*/1);
+  m_pages = new QStackedWidget(this);
+  root->addWidget(m_pages, /*stretch=*/1);
+  connect(m_pageList, &QListWidget::currentRowChanged, m_pages,
+          &QStackedWidget::setCurrentIndex);
+
+  QVBoxLayout *appearance = addPage(Codicon::SymbolColor, tr("Appearance"));
 
   // === Theme ===
   // Combo items show the human-readable name but carry the id (filename stem)
   // as userData so QSettings persists the unambiguous handle. All combos are
   // filled in by reload().
-  auto *themeGroup = new QGroupBox(tr("Theme"), this);
+  auto *themeGroup = new QGroupBox(tr("Theme"), appearance->parentWidget());
   auto *themeOuter = new QVBoxLayout(themeGroup);
 
   // Follow-system toggle + Import, which isn't tied to a single picker.
@@ -130,7 +238,7 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
   pairForm->addRow(tr("Preferred dark:"), darkRow);
   themeOuter->addWidget(m_pairWidget);
 
-  root->addWidget(themeGroup);
+  appearance->addWidget(themeGroup);
 
   connect(m_followSystem, &QCheckBox::toggled, this,
           &PreferencesDialog::updateThemeMode);
@@ -173,7 +281,7 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
   });
 
   // === Fonts ===
-  auto *fontsGroup = new QGroupBox(tr("Fonts"), this);
+  auto *fontsGroup = new QGroupBox(tr("Fonts"), appearance->parentWidget());
   auto *fontsLayout = new QFormLayout(fontsGroup);
 
   m_proseFont = new QFontComboBox(fontsGroup);
@@ -190,25 +298,26 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
   m_monoFont->setFontFilters(QFontComboBox::MonospacedFonts);
   fontsLayout->addRow(tr("Mono:"), m_monoFont);
 
-  root->addWidget(fontsGroup);
+  appearance->addWidget(fontsGroup);
+  appearance->addStretch();
 
   // === View ===
-  auto *viewGroup = new QGroupBox(tr("View"), this);
-  auto *viewLayout = new QVBoxLayout(viewGroup);
-  m_outlineDefault = new QCheckBox(tr("Show outline by default"), viewGroup);
+  QVBoxLayout *viewLayout = addPage(Codicon::Eye, tr("View"));
+  QWidget *viewPage = viewLayout->parentWidget();
+  m_outlineDefault = new QCheckBox(tr("Show outline by default"), viewPage);
   m_outlineDefault->setToolTip(
       tr("Newly opened documents start with the outline panel shown. Each "
          "document can still be toggled individually."));
   viewLayout->addWidget(m_outlineDefault);
   m_propertiesDefault =
-      new QCheckBox(tr("Show properties by default"), viewGroup);
+      new QCheckBox(tr("Show properties by default"), viewPage);
   m_propertiesDefault->setToolTip(
       tr("Newly opened documents show their front matter (title, date, tags "
          "and so on) above the text. Each document can still be toggled "
          "individually."));
   viewLayout->addWidget(m_propertiesDefault);
   // Indented under the setting it depends on.
-  m_propertiesExpanded = new QCheckBox(tr("Expanded"), viewGroup);
+  m_propertiesExpanded = new QCheckBox(tr("Expanded"), viewPage);
   m_propertiesExpanded->setToolTip(
       tr("Start with the properties listed, rather than as a single line to "
          "click."));
@@ -220,37 +329,38 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
   viewLayout->addLayout(expandedRow);
   connect(m_propertiesDefault, &QCheckBox::toggled, m_propertiesExpanded,
           &QWidget::setEnabled);
-  m_smoothJumping = new QCheckBox(tr("Smooth jumping"), viewGroup);
+  m_smoothJumping = new QCheckBox(tr("Smooth jumping"), viewPage);
   m_smoothJumping->setToolTip(
       tr("Glide to a new place in the document (from the outline, a link, "
          "Find, Page Up/Down or a click in the scrollbar) instead of "
          "switching to it at once. Jumps are always immediate when "
          "animations are turned off in the system settings."));
   viewLayout->addWidget(m_smoothJumping);
-  m_tabStatusColors =
-      new QCheckBox(tr("Show status colors in tabs"), viewGroup);
+  m_tabStatusColors = new QCheckBox(tr("Show status colors in tabs"), viewPage);
   m_tabStatusColors->setToolTip(
       tr("Turn a tab's name green when its file was updated while you were on "
          "another tab, and red when the file has been deleted. Only for "
          "documents watched for changes."));
   viewLayout->addWidget(m_tabStatusColors);
-  root->addWidget(viewGroup);
+  viewLayout->addStretch();
 
   // === Custom content ===
-  auto *contentGroup = new QGroupBox(tr("Custom content"), this);
-  auto *contentLayout = new QVBoxLayout(contentGroup);
-  m_contentFolder = new QLineEdit(contentGroup);
+  QVBoxLayout *contentLayout = addPage(Codicon::Folder, tr("Custom content"));
+  QWidget *contentPage = contentLayout->parentWidget();
+  m_contentFolder = new QLineEdit(contentPage);
   m_contentFolder->setToolTip(
       tr("Where mdv keeps the themes you import, and looks for themes and "
          "language grammars. Files already in the old folder stay there. Clear "
          "the box to go back to the usual folder."));
-  auto *browse = new QPushButton(tr("Browse..."), contentGroup);
+  auto *browse = new QPushButton(tr("Browse..."), contentPage);
   browse->setToolTip(tr("Choose a different folder."));
-  auto *open = new QPushButton(tr("Open"), contentGroup);
+  auto *open = new QPushButton(tr("Open"), contentPage);
   open->setToolTip(tr("Open this folder in the file manager."));
   // Enter in the box means OK, not one of these.
   browse->setAutoDefault(false);
   open->setAutoDefault(false);
+  contentLayout->addWidget(
+      new QLabel(tr("Folder for your own content:"), contentPage));
   // The box has the full width to itself, so the whole path shows.
   contentLayout->addWidget(m_contentFolder);
   auto *contentRow = new QHBoxLayout;
@@ -258,7 +368,7 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
   contentRow->addWidget(browse);
   contentRow->addWidget(open);
   contentLayout->addLayout(contentRow);
-  root->addWidget(contentGroup);
+  contentLayout->addStretch();
 
   connect(m_contentFolder, &QLineEdit::editingFinished, this,
           &PreferencesDialog::useTypedContentFolder);
@@ -267,7 +377,15 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
   connect(open, &QPushButton::clicked, this,
           &PreferencesDialog::onOpenContentFolder);
 
-  root->addStretch();
+  // As wide as the longest name needs, and no wider.
+  int widest = 0;
+  for(int i = 0; i < m_pageList->count(); ++i)
+    widest = qMax(widest, m_pageList->fontMetrics().horizontalAdvance(
+                              m_pageList->item(i)->text()));
+  // Beside the name: the icon, and the room around both.
+  m_pageList->setFixedWidth(widest + kPageIconSize + 64);
+  refreshPageList();
+  m_pageList->setCurrentRow(0);
 
   // === Buttons ===
   auto *buttons =

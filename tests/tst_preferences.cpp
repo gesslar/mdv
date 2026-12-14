@@ -7,9 +7,11 @@
 #include <QDesktopServices>
 #include <QDialogButtonBox>
 #include <QFontComboBox>
+#include <QListWidget>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QSpinBox>
+#include <QStackedWidget>
 
 #include "DocumentHarness.h"
 #include "EditorArea.h"
@@ -192,6 +194,50 @@ private slots:
     delete m_dialog;
     delete m_window;
     settle();
+  }
+
+  // === Pages ============================================================
+
+  void thePagesAreListedAtTheSide() {
+    auto *list = dialog()->findChild<QListWidget *>();
+    auto *pages = dialog()->findChild<QStackedWidget *>();
+    QVERIFY(list && pages);
+    QStringList names;
+    for(int i = 0; i < list->count(); ++i) names << list->item(i)->text();
+    QCOMPARE(names,
+             (QStringList{QStringLiteral("Appearance"), QStringLiteral("View"),
+                          QStringLiteral("Custom content")}));
+    QCOMPARE(pages->count(), list->count());
+
+    // Each name is readable in full, and shows its own page.
+    const Controls c(dialog());
+    const QList<QWidget *> onPage{c.theme, c.smoothJumping,
+                                  folderBox(dialog())};
+    QCOMPARE(list->currentRow(), 0);
+    for(int i = 0; i < list->count(); ++i) {
+      QVERIFY(list->visualItemRect(list->item(i)).width() >
+              list->fontMetrics().horizontalAdvance(names.at(i)));
+      QTest::mouseClick(list->viewport(), Qt::LeftButton, {},
+                        list->visualItemRect(list->item(i)).center());
+      for(int j = 0; j < onPage.size(); ++j)
+        QCOMPARE(onPage.at(j)->isVisible(), i == j);
+    }
+  }
+
+  void okSavesChangesFromEveryPage() {
+    const Controls c(dialog());
+    auto *list = dialog()->findChild<QListWidget *>();
+    c.size->setValue(c.size->value() + 1);
+    const int size = c.size->value();
+    list->setCurrentRow(1);
+    const bool smooth = !c.smoothJumping->isChecked();
+    c.smoothJumping->setChecked(smooth);
+    list->setCurrentRow(2);
+    c.ok->click();
+    PreferencesDialog again;
+    const Controls after(&again);
+    QCOMPARE(after.size->value(), size);
+    QCOMPARE(after.smoothJumping->isChecked(), smooth);
   }
 
   // === What the dialog shows =============================================
