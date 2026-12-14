@@ -61,6 +61,8 @@ Then:
 ```bash
 make            # dev build → build/mdv
 make run        # build, then launch
+make test       # build, then run the tests
+make benchmark  # time opening, reloading, zooming and more
 make dist       # OS-native installer → dist/
                 #   Linux:   .deb + .rpm via CPack
                 #   Windows: NSIS .exe with per-user / per-machine choice

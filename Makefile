@@ -19,6 +19,7 @@
 
 DEV_DIR     := build
 RELEASE_DIR := build-release
+BENCH_DIR   := build-benchmark
 DIST_DIR    := dist
 PREFIX      ?= $(HOME)/.local
 
@@ -45,7 +46,7 @@ EXE :=
 DIST_INCLUDE := Makefile.dist.linux
 endif
 
-.PHONY: all build release run test install uninstall clean distclean \
+.PHONY: all build release run test benchmark install uninstall clean distclean \
         format format-check tidy clazy lint
 
 # `make` on its own gives you a dev build.
@@ -62,6 +63,7 @@ all: build
 _CMD_LINE_OVERRIDES := $(filter command line,$(origin PREFIX_PATH))
 _DEV_NEEDS_CONFIGURE := $(or $(_CMD_LINE_OVERRIDES),$(if $(wildcard $(DEV_DIR)/build.ninja),,1))
 _REL_NEEDS_CONFIGURE := $(or $(_CMD_LINE_OVERRIDES),$(if $(wildcard $(RELEASE_DIR)/build.ninja),,1))
+_BENCH_NEEDS_CONFIGURE := $(or $(_CMD_LINE_OVERRIDES),$(if $(wildcard $(BENCH_DIR)/build.ninja),,1))
 
 # OS-specific include (bottom of this file) may append extra -D flags to the
 # release configure via this hook — e.g. Makefile.dist.windows sets
@@ -114,6 +116,21 @@ run: build
 test: build
 	ctest --test-dir $(DEV_DIR) --output-on-failure --no-tests=error $(if $(V),--verbose,)
 
+# Build mdv optimized, then time what a reader waits for: opening, reloading,
+# restyling, closing. Takes about a minute, and is best run with nothing else
+# going on.
+#
+#     make benchmark                      # print a table
+#     make benchmark SAVE=old.txt         # and keep the numbers
+#     make benchmark COMPARE=old.txt      # next to the ones kept earlier
+benchmark: export MDV_COMMIT = $(shell git describe --tags --always --dirty)
+benchmark:
+ifneq (,$(_BENCH_NEEDS_CONFIGURE))
+	cmake -S . -B $(BENCH_DIR) -G Ninja -DCMAKE_BUILD_TYPE=Release $(PREFIX_FLAG) -DMDV_BUILD_BENCHMARK=ON
+endif
+	cmake --build $(BENCH_DIR) --target mdv_benchmark
+	$(BENCH_DIR)/mdv_benchmark$(if $(filter Windows_NT,$(OS)),.exe) $(if $(SAVE),--save "$(SAVE)") $(if $(COMPARE),--compare "$(COMPARE)")
+
 # Install the release build to PREFIX (default ~/.local) via the install()
 # rules in CMakeLists.txt — the binary, the .desktop file, and the icon.
 #
@@ -146,7 +163,7 @@ clean:
 
 # Remove every build directory and the packaging output.
 distclean:
-	cmake -E rm -rf $(DEV_DIR) $(RELEASE_DIR) $(DIST_DIR)
+	cmake -E rm -rf $(DEV_DIR) $(RELEASE_DIR) $(BENCH_DIR) $(DIST_DIR)
 
 # Linting & formatting. Three layers, all over our own code only (Qt and
 # KSyntaxHighlighting headers are never touched). format and format-check
