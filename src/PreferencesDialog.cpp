@@ -29,6 +29,7 @@
 #include "CodiconFont.h"
 #include "ContentTheme.h"
 #include "UserContent.h"
+#include "UserGrammars.h"
 #include "WindowsChrome.h"
 
 namespace {
@@ -230,9 +231,9 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
   auto *contentLayout = new QVBoxLayout(contentGroup);
   m_contentFolder = new QLineEdit(contentGroup);
   m_contentFolder->setToolTip(
-      tr("Where mdv keeps the themes you import, and looks for them. Files "
-         "already in the old folder stay there. Clear the box to go back to "
-         "the usual folder."));
+      tr("Where mdv keeps the themes you import, and looks for themes and "
+         "language grammars. Files already in the old folder stay there. Clear "
+         "the box to go back to the usual folder."));
   auto *browse = new QPushButton(tr("Browse..."), contentGroup);
   browse->setToolTip(tr("Choose a different folder."));
   auto *open = new QPushButton(tr("Open"), contentGroup);
@@ -612,10 +613,12 @@ void PreferencesDialog::onBrowseContentFolder() {
 void PreferencesDialog::onOpenContentFolder() {
   useTypedContentFolder();
   const QString dir = UserContent::dir();
-  // Create on first use so there's a destination to land in, with the themes
-  // folder inside it to show where they go. If that fails (the location is
+  // Create on first use so there's a destination to land in, with the folders
+  // inside it to show where things go. If that fails (the location is
   // unwritable), a folder that is already there can still be opened.
-  if(!QDir().mkpath(ContentTheme::userThemesDir()) && !QDir(dir).exists()) {
+  QDir().mkpath(ContentTheme::userThemesDir());
+  QDir().mkpath(UserGrammars::dir());
+  if(!QDir(dir).exists()) {
     QMessageBox::warning(this, tr("Open Folder"),
                          tr("Couldn't create the folder:\n%1")
                              .arg(QDir::toNativeSeparators(dir)));

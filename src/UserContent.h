@@ -3,7 +3,8 @@
 #include <QString>
 
 // The folder that holds what the user adds to mdv. Each kind of content has
-// its own folder inside it (themes/, see ContentTheme::userThemesDir). It is
+// its own folder inside it: themes/ (see ContentTheme::userThemesDir) and
+// grammars/ (see UserGrammars.h). The folder is
 // the "content/dir" setting, or the per-user default when that is unset.
 namespace UserContent {
 

@@ -15,6 +15,8 @@
 #include <KSyntaxHighlighting/Theme>
 
 #include "ContentTheme.h"
+#include "TextMateGrammar.h"
+#include "UserGrammars.h"
 
 namespace mdv {
 
@@ -147,6 +149,20 @@ TokenStyle styleForTextStyle(KSH::Theme::TextStyle style) {
   }
 }
 
+// Add a piece of code to <html>, escaped and wrapped in its color.
+void appendRun(QString &html, QStringView text, KSH::Theme::TextStyle style) {
+  const QString escaped = text.toString().toHtmlEscaped();
+  const TokenStyle ts = styleForTextStyle(style);
+  if(ts.isEmpty()) {
+    html.append(escaped);
+    return;
+  }
+  QString css = QStringLiteral("color:%1").arg(ts.color);
+  if(ts.bold) css.append(QLatin1String(";font-weight:bold"));
+  if(ts.italic) css.append(QLatin1String(";font-style:italic"));
+  html.append(QStringLiteral("<span style=\"%1\">%2</span>").arg(css, escaped));
+}
+
 // Walks a snippet line by line and emits an HTML fragment of color-styled
 // <span> runs. KSyntaxHighlighting calls applyFormat() for each formatted run;
 // we fill the gaps between runs (and any trailing text) as un-styled Normal.
@@ -166,7 +182,7 @@ public:
       m_pos = 0;
       state = highlightLine(m_line, state);
       if(m_pos < m_line.size()) {
-        appendRun(m_line.sliced(m_pos), KSH::Theme::Normal);
+        appendRun(m_html, m_line.sliced(m_pos), KSH::Theme::Normal);
       }
       if(i + 1 < lines.size()) m_html.append(QLatin1Char('\n'));
     }
@@ -177,27 +193,14 @@ protected:
   void applyFormat(int offset, int length, const KSH::Format &format) override {
     if(length <= 0) return;
     if(offset > m_pos) {
-      appendRun(m_line.sliced(m_pos, offset - m_pos), KSH::Theme::Normal);
+      appendRun(m_html, m_line.sliced(m_pos, offset - m_pos),
+                KSH::Theme::Normal);
     }
-    appendRun(m_line.sliced(offset, length), format.textStyle());
+    appendRun(m_html, m_line.sliced(offset, length), format.textStyle());
     m_pos = offset + length;
   }
 
 private:
-  void appendRun(QStringView text, KSH::Theme::TextStyle style) {
-    const QString escaped = text.toString().toHtmlEscaped();
-    const TokenStyle ts = styleForTextStyle(style);
-    if(ts.isEmpty()) {
-      m_html.append(escaped);
-      return;
-    }
-    QString css = QStringLiteral("color:%1").arg(ts.color);
-    if(ts.bold) css.append(QLatin1String(";font-weight:bold"));
-    if(ts.italic) css.append(QLatin1String(";font-style:italic"));
-    m_html.append(
-        QStringLiteral("<span style=\"%1\">%2</span>").arg(css, escaped));
-  }
-
   QString m_html;
   QStringView m_line;
   int m_pos = 0;
@@ -206,7 +209,19 @@ private:
 }  // namespace
 
 QString highlightCode(const QString &code, const QString &language) {
-  const KSH::Definition def = definitionFor(language);
+  // A grammar the user added by that name wins over a built-in language.
+  TextMateGrammar *grammar = UserGrammars::forLabel(language);
+  const KSH::Definition def =
+      grammar ? KSH::Definition() : definitionFor(language);
+  if(!grammar && !def.isValid()) grammar = UserGrammars::forExtension(language);
+  if(grammar) {
+    QString html;
+    grammar->highlight(code,
+                       [&html](QStringView text, KSH::Theme::TextStyle style) {
+                         appendRun(html, text, style);
+                       });
+    return html;
+  }
   if(!def.isValid()) return code.toHtmlEscaped();
 
   FragmentHighlighter highlighter;

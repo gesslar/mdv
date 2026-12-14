@@ -160,7 +160,7 @@ QT_QPA_PLATFORM=offscreen build/tests/tst_markdown slugs
 | `tst_markdown` | Markdown → HTML, heading ids, the outline list, front matter |
 | `tst_linemap` | Following a place in the text through an edit |
 | `tst_pagepatch` | Changing only part of a page, checked against drawing it afresh |
-| `tst_highlighter` | Syntax highlighting of code blocks |
+| `tst_highlighter` | Syntax highlighting of code blocks, built in and from TextMate grammars |
 | `tst_contenttheme` | Themes: loading, colour rules, import/remove |
 | `tst_documentview` | One open document: rendering, links, properties panel, smooth jumping, find, zoom, hot reload, copy button |
 | `tst_editor` | Tabs, pinning, splits, dragging tabs between groups |
@@ -646,7 +646,11 @@ src/                        # the app
   Watermark.{h,cpp}         # logo and shortcuts shown by an empty group
   FrontMatter.{h,cpp}       # splits off and reads a document's front matter
   Markdown.{h,cpp}          # md4c → HTML, with code-block post-processing
-  Highlighter.{h,cpp}       # KSyntaxHighlighting → themed inline-styled spans
+  Highlighter.{h,cpp}       # a code block → themed inline-styled spans, through
+                            # KSyntaxHighlighting or a grammar the user added
+  UserGrammars.{h,cpp}      # the TextMate grammars in the user's content folder
+  TextMateGrammar.{h,cpp}   # reads a TextMate grammar and colors code with it
+  TextMateRegex.{h,cpp}     # Oniguruma expressions, rewritten for Qt's engine
   ContentTheme.{h,cpp}      # loads a bundled/imported theme JSON, resolves QSS
   Theme.{h,cpp}             # app (chrome) palette
   CodiconFont.{h,cpp}       # bundled icon font

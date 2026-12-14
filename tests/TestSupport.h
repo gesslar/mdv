@@ -27,6 +27,7 @@
 #include <QWidget>
 
 #include "ContentTheme.h"
+#include "UserGrammars.h"
 
 namespace mdvtest {
 
@@ -120,8 +121,8 @@ public:
 };
 inline void setAnimations(bool on) { TestStyle::animations = on; }
 
-// Wipe persisted state between test cases: all settings, all imported themes,
-// and the active theme back to the default.
+// Wipe persisted state between test cases: all settings, all imported themes
+// and grammars, and the active theme back to the default.
 inline void resetState() {
   // Chain in front of Qt Test's own message handler (installed once the run
   // has started, which is why this happens here and not in main()).
@@ -130,11 +131,13 @@ inline void resetState() {
   QSettings().clear();
   setAnimations(false);
   TestStyle::trackClicksGoThere = false;
-  const QString themes = ContentTheme::userThemesDir();
   // Belt and braces: only ever delete inside a directory that is recognisably
   // the test sandbox.
-  if(themes.contains(QStringLiteral("mdv-tests")))
-    QDir(themes).removeRecursively();
+  for(const QString &dir :
+      {ContentTheme::userThemesDir(), UserGrammars::dir()}) {
+    if(dir.contains(QStringLiteral("mdv-tests"))) QDir(dir).removeRecursively();
+  }
+  UserGrammars::refresh();
   ContentTheme::active().reload();
 }
 
