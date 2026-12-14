@@ -13,6 +13,7 @@
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QTableWidget>
+#include <QWindow>
 
 #include "DocumentHarness.h"
 #include "EditorArea.h"
@@ -234,6 +235,19 @@ private slots:
       for(int j = 0; j < onPage.size(); ++j)
         QCOMPARE(onPage.at(j)->isVisible(), i == j);
     }
+  }
+
+  // A window made before the dialog has its size goes back to what it was when
+  // shown on another screen, and Qt complains of widths below zero.
+  void itsWindowIsMadeAtItsFullSize() {
+    const PreferencesDialog d;
+    QCOMPARE(d.size(), d.sizeHint());
+    d.winId();  // created here, unless it was already
+    QCOMPARE(d.windowHandle()->size(), d.size());
+#if !defined(Q_OS_WIN)
+    const PreferencesDialog fresh;
+    QVERIFY(!fresh.testAttribute(Qt::WA_WState_Created));
+#endif
   }
 
   void okSavesChangesFromEveryPage() {

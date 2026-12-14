@@ -16,6 +16,6 @@ class QWidget;
 // underlying DWM calls return failure and the frame keeps its prior
 // appearance — no fallback handling needed.
 //
-// Caller's responsibility: ensure the widget has a native HWND
-// (e.g. (void)w->winId()) before calling.
+// This creates the widget's window if it has none yet, so give the widget its
+// size first.
 void applyWindowsChrome(QWidget *w);
