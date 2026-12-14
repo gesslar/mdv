@@ -179,8 +179,11 @@ private slots:
     QFETCH(Step, step);
     if(inUse() < 0) QSKIP("no way to count memory on this system");
 
+    // Counts on from one call to the next, so that an edit is always a new one:
+    // something kept for every version of a page would go unseen otherwise.
+    int round = 0;
     const auto rounds = [&](int count) {
-      for(int round = 0; round < count; ++round) {
+      for(const int end = round + count; round < end; ++round) {
         step(round);
         settle();
         if(QTest::currentTestFailed()) return;
