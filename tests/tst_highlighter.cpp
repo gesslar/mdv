@@ -317,6 +317,14 @@ private slots:
         << "'patterns':[{'match':'#(.*)$','captures':{'1':{'patterns':[" +
                number + "]}}}]"
         << "#a 1 b" << "#a {nu:1} b";
+    QTest::newRow("capture reaching past the match")
+        << "'patterns':[{'match':'(?=(ab))a','captures':{'1':{'patterns':["
+           "{'match':'.','name':'keyword.t'}]}}}]"
+        << "abc" << "{kw:a}bc";
+    QTest::newRow("plain capture reaching past the match")
+        << "'patterns':[{'match':'(?=(ab))a','captures':{'1':{"
+           "'name':'keyword.t'}}}]"
+        << "abc" << "{kw:a}bc";
     QTest::newRow("end quotes the beginning")
         << R"('patterns':[{'begin':'<<(\\w+)','end':'^\\1$',
             'name':'string.t'}])"

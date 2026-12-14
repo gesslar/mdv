@@ -561,8 +561,8 @@ void TextMateGrammar::Private::styleCaptures(
     Rule *rule = captures.value(i);
     if(!rule || match.capturedLength(i) <= 0) continue;
     const qsizetype from = match.capturedStart(i);
-    const qsizetype to = match.capturedEnd(i);
     // A lookahead can capture text beyond the match; that isn't ours to style.
+    const qsizetype to = qMin(match.capturedEnd(i), match.capturedEnd());
     if(from >= match.capturedEnd()) continue;
 
     closeUpTo(from);
