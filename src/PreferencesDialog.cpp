@@ -333,11 +333,12 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
          "switching to it at once. Jumps are always immediate when "
          "animations are turned off in the system settings."));
   viewLayout->addWidget(m_smoothJumping);
-  m_tabStatusColors = new QCheckBox(tr("Show status colors in tabs"), viewPage);
+  m_tabStatusColors = new QCheckBox(tr("Show status colors"), viewPage);
   m_tabStatusColors->setToolTip(
       tr("Turn a tab's name green when its file was updated while you were on "
-         "another tab, and red when the file has been deleted. Only for "
-         "documents watched for changes."));
+         "another tab, and red when the file has been deleted. The path at "
+         "the bottom of the window turns red too. Only for documents watched "
+         "for changes."));
   viewLayout->addWidget(m_tabStatusColors);
   viewLayout->addStretch();
 

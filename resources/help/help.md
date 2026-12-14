@@ -26,11 +26,11 @@ of the name on its tab tells you what happened:
 | Green | The file was updated while you were on another tab. The color goes away when you look at it. |
 | Red | The file was deleted. The page stays open, showing what the file last held. |
 
-With only one document open there are no tabs. The bottom left of the window
-says when its file was deleted.
+With only one document open there are no tabs. Its path, at the bottom left of the
+window, turns red when the file was deleted.
 
 Point at a tab to see the same thing in words. To turn the colors off, go to
-**File → Preferences** and clear **Show status colors in tabs**.
+**File → Preferences** and clear **Show status colors**.
 
 To stop one document from updating by itself, right-click its tab, or the page
 itself, and turn off **Watch for changes**. You can still bring it up to date

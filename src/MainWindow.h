@@ -48,7 +48,7 @@ private slots:
   void syncOutlineAction(DocumentView *doc);
   // The same for View ▸ Pin Tab.
   void syncPinAction(DocumentView *doc);
-  // Put the document's path in the status bar, and say so if the file is gone.
+  // Put the document's path in the status bar, in red if the file is gone.
   void showPath(DocumentView *doc);
   // Same for View ▸ Show Properties, which is also disabled while the
   // document has no front matter.
@@ -81,6 +81,7 @@ private:
   // Native-separator path of the current document, backing the status button's
   // copy / reveal actions. Empty when no file is open.
   QString m_currentPath;
+  bool m_pathInRed = false;  // its file is gone
   QMetaObject::Connection m_fileStateConn;
   QMenu *m_recentMenu = nullptr;
   QStringList m_recentFiles;

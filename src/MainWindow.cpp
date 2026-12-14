@@ -65,6 +65,12 @@ constexpr const char *kRecentFilesKey = "recentFiles";
 // select the file itself; elsewhere we fall back to opening its folder.
 void revealInFileManager(const QString &path) {
   const QFileInfo info(path);
+  // With the file gone there is nothing to point at, but the folder still
+  // opens.
+  if(!info.exists()) {
+    QDesktopServices::openUrl(QUrl::fromLocalFile(info.absolutePath()));
+    return;
+  }
 #if defined(Q_OS_WIN)
   QProcess::startDetached(QStringLiteral("explorer.exe"),
                           {QStringLiteral("/select,") +
@@ -259,6 +265,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   // widget is merely hidden under any temporary message and reappears once
   // the menu closes.
   m_statusButton = new QToolButton(this);
+  m_statusButton->setObjectName(QStringLiteral("documentPath"));
   m_statusButton->setText(tr("No file open."));
   m_statusButton->setEnabled(false);
   m_statusButton->setAutoRaise(true);
@@ -301,6 +308,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             QMenu menu;
             QAction *copy = menu.addAction(tr("Copy Path"));
             QAction *reveal = menu.addAction(tr("Open Containing Folder"));
+            reveal->setEnabled(QFileInfo(m_currentPath).dir().exists());
             QAction *chosen = menu.exec(m_statusButton->mapToGlobal(pos));
             if(chosen == copy) {
               QGuiApplication::clipboard()->setText(m_currentPath);
@@ -543,6 +551,8 @@ void MainWindow::onPreferencesApplied() {
   for(DocumentView *doc : docs) doc->refresh();
   const auto groups = findChildren<EditorGroup *>();
   for(EditorGroup *group : groups) group->refreshFileStates();
+  DocumentView *current = m_area->currentDocument();
+  if(current && !m_currentPath.isEmpty()) showPath(current);
 }
 
 void MainWindow::onSplitRight() { m_area->splitActive(EditorArea::Right); }
@@ -590,9 +600,11 @@ void MainWindow::refreshStatusBarStyle() {
           " color: %1; padding: 0px 8px 0px 4px; border-radius: 4px; }"
           "QStatusBar #zoomControls QToolButton { padding: 0px 1px; }"
           "QStatusBar QToolButton:disabled { color: %2; }"
+          "QStatusBar #documentPath:enabled { color: %5; }"
           "QStatusBar QToolButton:enabled:hover { background: %3; }"
           "QStatusBar QToolButton:enabled:pressed { background: %4; }")
-          .arg(fg, dis, hover, press);
+          .arg(fg, dis, hover, press,
+               m_pathInRed ? deletedFileColor(pal).name() : fg);
   if(sheet != statusBar()->styleSheet()) statusBar()->setStyleSheet(sheet);
 }
 
@@ -622,6 +634,7 @@ void MainWindow::onCurrentDocumentChanged(DocumentView *doc) {
   syncPropertiesAction(doc);
   syncZoom(doc);
   disconnect(m_fileStateConn);
+  m_pathInRed = false;
 
   if(!doc) {
     setWindowTitle(tr("mdv"));
@@ -629,6 +642,7 @@ void MainWindow::onCurrentDocumentChanged(DocumentView *doc) {
     m_statusButton->setText(tr("No file open."));
     m_statusButton->setToolTip(QString());
     m_statusButton->setEnabled(false);
+    refreshStatusBarStyle();
     return;
   }
   setWindowTitle(tr("%1 — mdv").arg(doc->displayName()));
@@ -637,10 +651,10 @@ void MainWindow::onCurrentDocumentChanged(DocumentView *doc) {
     m_statusButton->setText(doc->displayName());
     m_statusButton->setToolTip(QString());
     m_statusButton->setEnabled(false);
+    refreshStatusBarStyle();
     return;
   }
   m_currentPath = QDir::toNativeSeparators(doc->filePath());
-  m_statusButton->setToolTip(tr("Click to copy path"));
   m_statusButton->setEnabled(true);
   showPath(doc);
   m_fileStateConn =
@@ -650,11 +664,18 @@ void MainWindow::onCurrentDocumentChanged(DocumentView *doc) {
 }
 
 void MainWindow::showPath(DocumentView *doc) {
-  // A document on its own has no tab to turn red.
-  const QString path = literalLabel(m_currentPath);
-  m_statusButton->setText(doc->fileState() == DocumentView::FileState::Deleted
-                              ? tr("Deleted from disk: %1").arg(path)
-                              : path);
+  const bool deleted = doc->fileState() == DocumentView::FileState::Deleted;
+  m_statusButton->setText(literalLabel(m_currentPath));
+  const QString copy = tr("Click to copy path");
+  m_statusButton->setToolTip(deleted
+                                 ? tr("Unable to read %1").arg(m_currentPath) +
+                                       QLatin1Char('\n') + copy
+                                 : copy);
+  // The same as its tab, which a document on its own doesn't have.
+  m_pathInRed =
+      deleted &&
+      QSettings().value(QStringLiteral("view/tabStatusColors"), true).toBool();
+  refreshStatusBarStyle();
 }
 
 void MainWindow::sizeZoomLabel() {
