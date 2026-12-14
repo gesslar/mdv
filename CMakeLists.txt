@@ -400,6 +400,8 @@ qt_add_library(mdv_core OBJECT
     src/FrontMatter.h
     src/LineMap.cpp
     src/LineMap.h
+    src/PagePatch.cpp
+    src/PagePatch.h
     src/Markdown.cpp
     src/Markdown.h
     src/Highlighter.cpp
