@@ -14,6 +14,7 @@
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSettings>
@@ -27,6 +28,7 @@
 
 #include "CodiconFont.h"
 #include "ContentTheme.h"
+#include "UserContent.h"
 #include "WindowsChrome.h"
 
 namespace {
@@ -93,20 +95,15 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
   auto *themeGroup = new QGroupBox(tr("Theme"), this);
   auto *themeOuter = new QVBoxLayout(themeGroup);
 
-  // Follow-system toggle + the global actions (Import / Open) that aren't tied
-  // to a single picker. Import/Open are codicon toolbuttons.
+  // Follow-system toggle + Import, which isn't tied to a single picker.
   m_followSystem = new QCheckBox(tr("Follow system color scheme"), themeGroup);
   m_importTheme = makeCodiconButton(
       Codicon::NewFile, tr("Import"),
       tr("Import a theme JSON file into your themes folder."), themeGroup);
-  m_openThemesFolder = makeCodiconButton(
-      Codicon::FolderOpened, tr("Folder"),
-      tr("Open your themes folder in the file manager."), themeGroup);
   auto *followRow = new QHBoxLayout;
   followRow->addWidget(m_followSystem);
   followRow->addStretch(1);
   followRow->addWidget(m_importTheme);
-  followRow->addWidget(m_openThemesFolder);
   themeOuter->addLayout(followRow);
 
   // Manual mode (follow off): one picker for any theme, with the per-theme
@@ -149,8 +146,6 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
           &PreferencesDialog::onImportTheme);
   connect(m_deleteTheme, &QToolButton::clicked, this,
           &PreferencesDialog::onDeleteTheme);
-  connect(m_openThemesFolder, &QToolButton::clicked, this,
-          &PreferencesDialog::onOpenThemesFolder);
   // Reload and Delete are each scoped to their own combo's selection, so
   // neither commits a sibling picker's in-flight change behind Cancel's back.
   connect(m_lightRefresh, &QToolButton::clicked, this, [this] {
@@ -230,6 +225,37 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
   viewLayout->addWidget(m_tabStatusColors);
   root->addWidget(viewGroup);
 
+  // === Custom content ===
+  auto *contentGroup = new QGroupBox(tr("Custom content"), this);
+  auto *contentLayout = new QVBoxLayout(contentGroup);
+  m_contentFolder = new QLineEdit(contentGroup);
+  m_contentFolder->setToolTip(
+      tr("Where mdv keeps the themes you import, and looks for them. Files "
+         "already in the old folder stay there. Clear the box to go back to "
+         "the usual folder."));
+  auto *browse = new QPushButton(tr("Browse..."), contentGroup);
+  browse->setToolTip(tr("Choose a different folder."));
+  auto *open = new QPushButton(tr("Open"), contentGroup);
+  open->setToolTip(tr("Open this folder in the file manager."));
+  // Enter in the box means OK, not one of these.
+  browse->setAutoDefault(false);
+  open->setAutoDefault(false);
+  // The box has the full width to itself, so the whole path shows.
+  contentLayout->addWidget(m_contentFolder);
+  auto *contentRow = new QHBoxLayout;
+  contentRow->addStretch(1);
+  contentRow->addWidget(browse);
+  contentRow->addWidget(open);
+  contentLayout->addLayout(contentRow);
+  root->addWidget(contentGroup);
+
+  connect(m_contentFolder, &QLineEdit::editingFinished, this,
+          &PreferencesDialog::useTypedContentFolder);
+  connect(browse, &QPushButton::clicked, this,
+          &PreferencesDialog::onBrowseContentFolder);
+  connect(open, &QPushButton::clicked, this,
+          &PreferencesDialog::onOpenContentFolder);
+
   root->addStretch();
 
   // === Buttons ===
@@ -252,6 +278,10 @@ void PreferencesDialog::reload() {
   // each exec(). Idempotent — pulls every widget back to the persisted
   // value so cancelled edits don't leak into the next opening.
   QSettings s;
+
+  m_appliedContentFolder = UserContent::dir();
+  m_contentFolder->setText(QDir::toNativeSeparators(m_appliedContentFolder));
+  for(QString &theme : m_missingTheme) theme.clear();
 
   m_followSystem->setChecked(
       s.value(QStringLiteral("theme/followSystem"), false).toBool());
@@ -336,6 +366,9 @@ void PreferencesDialog::saveThemeSelection() {
 }
 
 void PreferencesDialog::saveToSettings() {
+  // First, because it decides which themes there are to choose from.
+  useTypedContentFolder();
+  m_appliedContentFolder = UserContent::dir();
   saveThemeSelection();
   QSettings s;
   // A font is saved once the user has picked one. With nothing saved, the
@@ -431,6 +464,7 @@ void PreferencesDialog::updateThemeMode() {
 }
 
 void PreferencesDialog::onImportTheme() {
+  useTypedContentFolder();
   const QString src = QFileDialog::getOpenFileName(
       this, tr("Import Theme"), QString(),
       tr("Theme files (*.json *.content.json);;All files (*)"));
@@ -509,8 +543,12 @@ void PreferencesDialog::deleteThemeFromCombo(QComboBox *combo) {
   populateTypedCombo(m_lightCombo, QStringLiteral("light"), selection[1]);
   populateTypedCombo(m_darkCombo, QStringLiteral("dark"), selection[2]);
 
-  // If documents were using it, re-render them with the replacement now.
-  if(storedChoiceChanged) emit preferencesApplied();
+  // If documents were using it, re-render them with the replacement now. That
+  // applies the folder it was deleted from along with it.
+  if(storedChoiceChanged) {
+    m_appliedContentFolder = UserContent::dir();
+    emit preferencesApplied();
+  }
 }
 
 void PreferencesDialog::refreshThemeFromCombo(QComboBox *combo,
@@ -520,22 +558,67 @@ void PreferencesDialog::refreshThemeFromCombo(QComboBox *combo,
   // theme/content or theme/light + theme/dark, and so which picker is even
   // live). Crucially we do NOT call saveThemeSelection(): writing the sibling
   // combos would commit their in-flight edits — and the font/outline widgets
-  // are left untouched too — so Cancel still discards everything else.
+  // are left untouched too — so Cancel still discards everything else. The
+  // content folder is kept, since that is where the theme was loaded from.
   // preferencesApplied() drives the reload + re-render.
+  m_appliedContentFolder = UserContent::dir();
   QSettings s;
   s.setValue(QStringLiteral("theme/followSystem"), m_followSystem->isChecked());
   s.setValue(settingsKey, combo->currentData().toString());
   emit preferencesApplied();
 }
 
-void PreferencesDialog::onOpenThemesFolder() {
-  const QString dir = ContentTheme::userThemesDir();
-  // Create on first use so there's a destination to land in. If that fails
-  // (AppDataLocation unwritable), warn rather than open a path that isn't
-  // there.
-  if(!QDir().mkpath(dir)) {
-    QMessageBox::warning(this, tr("Open Themes Folder"),
-                         tr("Couldn't create the themes folder:\n%1").arg(dir));
+void PreferencesDialog::reject() {
+  UserContent::setDir(m_appliedContentFolder);
+  QDialog::reject();
+}
+
+void PreferencesDialog::useTypedContentFolder() {
+  const QString before = UserContent::dir();
+  UserContent::setDir(m_contentFolder->text());
+  const QString now = UserContent::dir();
+  m_contentFolder->setText(QDir::toNativeSeparators(now));
+  if(now == before) return;
+
+  // Each picker keeps its selection if the new folder has that theme too. If
+  // not, it shows the slot's default and remembers what it was showing, so that
+  // going back to the old folder brings the imported theme back.
+  const QStringList available = ContentTheme::availableThemes();
+  const QStringList keys = ContentTheme::themeSettingKeys();
+  QComboBox *const pickers[] = {m_themeCombo, m_lightCombo, m_darkCombo};
+  QString selection[3];
+  for(int i = 0; i < 3; ++i) {
+    const QString fallback = ContentTheme::defaultThemeFor(keys[i]);
+    QString wanted = pickers[i]->currentData().toString();
+    if(wanted == fallback && !m_missingTheme[i].isEmpty())
+      wanted = m_missingTheme[i];
+    const bool found = available.contains(wanted);
+    selection[i] = found ? wanted : fallback;
+    m_missingTheme[i] = found ? QString() : wanted;
+  }
+  populateThemeCombo(selection[0]);
+  populateTypedCombo(m_lightCombo, QStringLiteral("light"), selection[1]);
+  populateTypedCombo(m_darkCombo, QStringLiteral("dark"), selection[2]);
+}
+
+void PreferencesDialog::onBrowseContentFolder() {
+  const QString dir = QFileDialog::getExistingDirectory(
+      this, tr("Custom Content Folder"), UserContent::dir());
+  if(dir.isEmpty()) return;
+  m_contentFolder->setText(QDir::toNativeSeparators(dir));
+  useTypedContentFolder();
+}
+
+void PreferencesDialog::onOpenContentFolder() {
+  useTypedContentFolder();
+  const QString dir = UserContent::dir();
+  // Create on first use so there's a destination to land in, with the themes
+  // folder inside it to show where they go. If that fails (the location is
+  // unwritable), a folder that is already there can still be opened.
+  if(!QDir().mkpath(ContentTheme::userThemesDir()) && !QDir(dir).exists()) {
+    QMessageBox::warning(this, tr("Open Folder"),
+                         tr("Couldn't create the folder:\n%1")
+                             .arg(QDir::toNativeSeparators(dir)));
     return;
   }
   QDesktopServices::openUrl(QUrl::fromLocalFile(dir));

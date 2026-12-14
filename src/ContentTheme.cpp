@@ -12,9 +12,10 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QSettings>
-#include <QStandardPaths>
 #include <QStringList>
 #include <QStyleHints>
+
+#include "UserContent.h"
 
 namespace {
 
@@ -239,6 +240,10 @@ QString ContentTheme::defaultThemeFor(const QString &settingsKey) {
 }
 
 bool ContentTheme::forgetMissingThemes() {
+  // With the whole folder out of reach (an unplugged drive), the themes in it
+  // aren't gone. Keep the choices for when it is back.
+  if(UserContent::isUnavailable()) return false;
+
   QSettings s;
   bool changed = false;
   for(const QString &key : themeSettingKeys()) {
@@ -340,8 +345,7 @@ bool ContentTheme::isBundled(const QString &id) {
 }
 
 QString ContentTheme::userThemesDir() {
-  return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) +
-         QStringLiteral("/themes");
+  return UserContent::dir() + QStringLiteral("/themes");
 }
 
 QString ContentTheme::userThemePath(const QString &id) {

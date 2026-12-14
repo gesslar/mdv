@@ -44,7 +44,8 @@ public:
   // Point any theme setting whose imported theme file no longer exists back at
   // its default (see defaultThemeFor). Returns true if anything was rewritten.
   // A file that exists but won't parse is left alone: that is a theme being
-  // edited, not one that was removed.
+  // edited, not one that was removed. So is everything while the user's chosen
+  // content folder can't be reached.
   static bool forgetMissingThemes();
 
   // All selectable theme ids. Bundled ids first (walks :/themes/), then any
@@ -66,8 +67,8 @@ public:
   // they cannot be imported over or deleted.
   static bool isBundled(const QString &id);
 
-  // User-space themes directory (created lazily on import). On Linux this is
-  // ~/.local/share/<org>/<app>/themes (QStandardPaths::AppDataLocation).
+  // User-space themes directory (created lazily on import): "themes" inside
+  // the user's content folder (see UserContent.h).
   static QString userThemesDir();
 
   // Absolute path of a user theme's JSON file, whether or not it exists.

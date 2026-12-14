@@ -7,6 +7,7 @@ class QCheckBox;
 class QComboBox;
 class QFontComboBox;
 class QHBoxLayout;
+class QLineEdit;
 class QSpinBox;
 class QToolButton;
 
@@ -30,6 +31,10 @@ public:
   // into the next opening.
   void reload();
 
+  // Cancel, Esc and the close button. Puts back the content folder that was in
+  // use, unless the new one has been applied.
+  void reject() override;
+
 signals:
   // Emitted after the user clicks Apply or OK and the new values have
   // been persisted to QSettings. MainWindow listens to this and
@@ -41,7 +46,8 @@ private slots:
   void onAccepted();
   void onImportTheme();
   void onDeleteTheme();
-  void onOpenThemesFolder();
+  void onBrowseContentFolder();
+  void onOpenContentFolder();
 
 private:
   void saveToSettings();
@@ -79,6 +85,11 @@ private:
   // manual, light, and dark Reload buttons.
   void refreshThemeFromCombo(QComboBox *combo, const QString &settingsKey);
 
+  // Switch to the content folder typed in the box and list its themes. Takes
+  // effect at once, so the pickers, Import, Delete and Reload all work on the
+  // folder the box shows; reject() undoes it.
+  void useTypedContentFolder();
+
   // Build a "picker row": <combo> followed by per-theme Reload/Delete
   // codicon buttons, returned via <refresh>/<del> for wiring and visibility.
   // Reused for the manual combo and both preferred light/dark combos.
@@ -98,7 +109,6 @@ private:
   QToolButton *m_refreshTheme = nullptr;
   QToolButton *m_importTheme = nullptr;
   QToolButton *m_deleteTheme = nullptr;
-  QToolButton *m_openThemesFolder = nullptr;
   QToolButton *m_lightRefresh = nullptr;
   QToolButton *m_lightDelete = nullptr;
   QToolButton *m_darkRefresh = nullptr;
@@ -112,6 +122,12 @@ private:
   // saved choice.
   QString m_proseDefaultShown;
   QString m_monoDefaultShown;
+  QLineEdit *m_contentFolder = nullptr;
+  // The folder Cancel goes back to.
+  QString m_appliedContentFolder;
+  // For each theme picker (manual, light, dark), the theme it would show if the
+  // current content folder had it. Empty when it shows what was picked.
+  QString m_missingTheme[3];
   QCheckBox *m_outlineDefault = nullptr;
   QCheckBox *m_propertiesDefault = nullptr;
   QCheckBox *m_propertiesExpanded = nullptr;

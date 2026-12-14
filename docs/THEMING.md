@@ -20,10 +20,15 @@ What a theme does **not** control, by design:
 
 - **Bundled** themes are `resources/themes/<id>.content.json`, registered in
   `resources/resources.qrc` and compiled into the binary.
-- **Imported** themes live in a per-user folder, created on first import (open
-  it from **File → Preferences → Open themes folder**):
+- **Imported** themes live in the `themes` folder inside your custom content
+  folder, created on first import. **File → Preferences → Custom content** shows
+  where that is, opens it, and lets you choose a different one. Unless you do,
+  the themes are in:
   - Linux: `~/.local/share/gesslar/mdv/themes/`
-  - Windows: `%LOCALAPPDATA%\gesslar\mdv\themes\`
+  - Linux, installed with Flatpak:
+    `~/.var/app/dev.gesslar.mdv/data/gesslar/mdv/themes/`
+  - Windows: `%APPDATA%\gesslar\mdv\themes\`
+  - macOS: `~/Library/Application Support/gesslar/mdv/themes/`
 - The **id** is the filename minus `.content.json` (e.g. `blackboard`); the
   **display name** in Preferences is the JSON `name` field. A bundled id wins
   over an imported one of the same name.
@@ -191,8 +196,9 @@ No rebuild needed:
    bucket by it.
 2. **File → Preferences → Import** and pick the file. It's copied into your
    themes folder (above) and selected.
-3. To iterate, edit the file in place (**Open themes folder** jumps there) and
-   hit **Refresh** to re-read and re-apply it — no re-import, no dialog.
+3. To iterate, edit the file in place (**Open**, under **Custom content**, takes
+   you there) and hit **Refresh** to re-read and re-apply it — no re-import, no
+   dialog.
    **Delete** removes the selected imported theme (bundled ones can't be
    deleted, so they show no Delete).
 

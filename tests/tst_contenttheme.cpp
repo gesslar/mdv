@@ -10,6 +10,7 @@
 
 #include "ContentTheme.h"
 #include "TestSupport.h"
+#include "UserContent.h"
 
 namespace {
 
@@ -558,6 +559,51 @@ private slots:
     QCOMPARE(ContentTheme::active().name(), QStringLiteral("Blackboard"));
     QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
              QStringLiteral("blackboard"));
+  }
+
+  // === The content folder ================================================
+
+  void theContentFolderIsReadTheWayPeopleTypeIt_data() {
+    QTest::addColumn<QString>("typed");
+    QTest::addColumn<QString>("used");
+    const QString home = QDir::homePath();
+    QTest::newRow("absolute") << home + "/a" << home + "/a";
+    QTest::newRow("trailing slash") << home + "/a/" << home + "/a";
+    QTest::newRow("spaces around") << " " + home + "/a " << home + "/a";
+    QTest::newRow("tilde") << "~/a" << home + "/a";
+    QTest::newRow("just a tilde") << "~" << home;
+    QTest::newRow("relative") << "a/b" << home + "/a/b";
+    QTest::newRow("empty") << "" << UserContent::defaultDir();
+  }
+
+  void theContentFolderIsReadTheWayPeopleTypeIt() {
+    QFETCH(QString, typed);
+    QFETCH(QString, used);
+    UserContent::setDir(typed);
+    QCOMPARE(UserContent::dir(), used);
+    QCOMPARE(ContentTheme::userThemesDir(), used + QStringLiteral("/themes"));
+  }
+
+  // A drive that isn't plugged in costs the reader their theme for now, not
+  // the choice itself.
+  void anUnreachableFolderKeepsTheThemeChoice() {
+    const QString away = mdvtest::sandbox().path() + QStringLiteral("/away");
+    UserContent::setDir(away);
+    QSettings().setValue(QStringLiteral("theme/content"),
+                         QStringLiteral("mine"));
+    QVERIFY(UserContent::isUnavailable());
+    QTest::ignoreMessage(QtWarningMsg,
+                         "ContentTheme: failed to load theme 'mine'");
+    ContentTheme::active().reload();
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Blackboard"));
+    QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
+             QStringLiteral("mine"));
+
+    mdvtest::writeFile(
+        away + QStringLiteral("/themes"), QStringLiteral("mine.content.json"),
+        "{\"name\":\"Mine\",\"type\":\"dark\",\"colors\":{\"a\":\"#fff\"}}");
+    ContentTheme::active().reload();
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Mine"));
   }
 
   // A file dropped into the themes folder by hand under a bundled name must
