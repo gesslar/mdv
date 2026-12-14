@@ -4,6 +4,7 @@
 
 #include <QAbstractButton>
 #include <algorithm>
+#include <optional>
 
 #include <QAction>
 #include <QApplication>
@@ -27,6 +28,7 @@
 #include <QTimer>
 #include <QtMath>
 
+#include "ChromeStyle.h"
 #include "DocumentHarness.h"
 #include "EditorArea.h"
 #include "EditorGroup.h"
@@ -270,22 +272,86 @@ private slots:
     QVERIFY(!statusButton()->isEnabled());
   }
 
+  QColor pathColor() {
+    statusButton()->ensurePolished();
+    return statusButton()->palette().color(QPalette::ButtonText);
+  }
+
+  // Right-click the path: can the folder be opened? Empty if the menu lacks it.
+  std::optional<bool> canOpenFolder() {
+    std::optional<bool> enabled;
+    QTimer::singleShot(100, this, [&enabled] {
+      auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+      if(!menu) return;
+      for(QAction *a : menu->actions())
+        if(a->text() == QLatin1String("Open Containing Folder"))
+          enabled = a->isEnabled();
+      menu->close();
+    });
+    emit statusButton() -> customContextMenuRequested(QPoint(5, 5));
+    return enabled;
+  }
+
   // On its own, a document has no tab to turn red.
-  void theStatusBarSaysWhenTheFileIsDeleted() {
+  void thePathTurnsRedWhenTheFileIsDeleted() {
     const QString path = file(QStringLiteral("a.md"));
     DocumentView *doc = window()->openFile(path);
     const QString shown = QDir::toNativeSeparators(doc->filePath());
+    const QColor plain = pathColor();
+    const QColor red = deletedFileColor(QGuiApplication::palette());
+    QCOMPARE(statusButton()->toolTip(), QStringLiteral("Click to copy path"));
     QTest::qWait(50);
     QVERIFY(QFile::remove(path));
-    QTRY_COMPARE_WITH_TIMEOUT(asDisplayed(statusButton()->text()),
-                              QStringLiteral("Deleted from disk: ") + shown,
-                              3000);
-    // Copying still gives the path alone.
+    QTRY_COMPARE_WITH_TIMEOUT(pathColor(), red, 3000);
+    QCOMPARE(asDisplayed(statusButton()->text()), shown);
+    QCOMPARE(statusButton()->toolTip(),
+             QStringLiteral("Unable to read ") + shown +
+                 QStringLiteral("\nClick to copy path"));
     statusButton()->click();
     QCOMPARE(QGuiApplication::clipboard()->text(), shown);
 
+    // It is about this document only.
+    DocumentView *other = window()->openFile(file(QStringLiteral("b.md")));
+    QCOMPARE(pathColor(), plain);
+    group()->closeTab(group()->indexOf(other));
+    settle();
+    QCOMPARE(pathColor(), red);
+
     file(QStringLiteral("a.md"));
-    QTRY_COMPARE_WITH_TIMEOUT(asDisplayed(statusButton()->text()), shown, 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(pathColor(), plain, 3000);
+    QCOMPARE(statusButton()->toolTip(), QStringLiteral("Click to copy path"));
+  }
+
+  void theRedPathFollowsThePreference() {
+    const QString path = file(QStringLiteral("a.md"));
+    window()->openFile(path);
+    const QColor plain = pathColor();
+    QTest::qWait(50);
+    QVERIFY(QFile::remove(path));
+    QTRY_VERIFY_WITH_TIMEOUT(pathColor() != plain, 3000);
+    QSettings().setValue(QStringLiteral("view/tabStatusColors"), false);
+    QMetaObject::invokeMethod(window(), "onPreferencesApplied");
+    QCOMPARE(pathColor(), plain);
+    QVERIFY(
+        statusButton()->toolTip().startsWith(QLatin1String("Unable to read ")));
+    QSettings().setValue(QStringLiteral("view/tabStatusColors"), true);
+    QMetaObject::invokeMethod(window(), "onPreferencesApplied");
+    QVERIFY(pathColor() != plain);
+  }
+
+  // Also when the whole folder goes at once.
+  void aMissingFolderCantBeOpened() {
+    const QString path = writeFile(m_dir + QStringLiteral("/sub"),
+                                   QStringLiteral("a.md"), "# a\n");
+    DocumentView *doc = window()->openFile(path);
+    QTest::qWait(50);
+    QCOMPARE(canOpenFolder(), std::optional(true));
+    QVERIFY(QFile::remove(path));
+    QTRY_COMPARE_WITH_TIMEOUT(doc->fileState(),
+                              DocumentView::FileState::Deleted, 3000);
+    QCOMPARE(canOpenFolder(), std::optional(true));  // it is still there
+    QVERIFY(QFileInfo(path).dir().removeRecursively());
+    QCOMPARE(canOpenFolder(), std::optional(false));
   }
 
   void theTitleFollowsTheActiveGroup() {

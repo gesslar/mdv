@@ -1,6 +1,8 @@
 #pragma once
 
+#include <QList>
 #include <QString>
+#include <QStringList>
 
 #include "UserContent.h"
 
@@ -13,6 +15,26 @@ namespace UserGrammars {
 // "grammars" inside the content folder: the one in use, unless given another.
 // It may not exist.
 QString dir(const QString &contentDir = UserContent::dir());
+
+// A grammar file in the folder.
+struct File {
+  QString name;      // the file's own name
+  QString language;  // what the grammar calls itself, or else the file's name
+  QStringList aliases;  // other names the grammar answers to, if it has any
+  QString problem;      // why mdv can't use it; empty if it can
+};
+
+// Every grammar file in the content folder, by file name.
+QList<File> files(const QString &contentDir = UserContent::dir());
+
+// Copy a grammar file into the content folder, in place of any file there with
+// the same name. One that mdv couldn't use is refused, and *error says why.
+bool importFile(const QString &path, QString *error,
+                const QString &contentDir = UserContent::dir());
+
+// Delete the file called <name> from the content folder.
+bool removeFile(const QString &name,
+                const QString &contentDir = UserContent::dir());
 
 // Notice files added, changed or removed since the last look. Cheap when
 // nothing has. Called before a document is rendered, so a reload is enough to

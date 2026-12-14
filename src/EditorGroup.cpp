@@ -22,6 +22,7 @@
 #include <QTimer>
 #include <QUrl>
 
+#include "ChromeStyle.h"
 #include "CodiconFont.h"
 #include "DocumentView.h"
 #include "EditorArea.h"
@@ -245,7 +246,7 @@ void EditorGroup::refreshFileStates() {
       tip += QLatin1Char('\n') + tr("Updated since you last looked");
       break;
     case DocumentView::FileState::Deleted:
-      color = dark ? QColor(0xf1, 0x4c, 0x4c) : QColor(0xad, 0x07, 0x07);
+      color = deletedFileColor(palette());
       tip += QLatin1Char('\n') + tr("Deleted from disk");
       break;
     }
