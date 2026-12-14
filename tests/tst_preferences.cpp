@@ -10,6 +10,7 @@
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QSpinBox>
+#include <QTableWidget>
 
 #include "DocumentHarness.h"
 #include "EditorArea.h"
@@ -30,6 +31,15 @@ QByteArray themeJson(const QByteArray &name, const QByteArray &type,
          "\",\"colors\":{\"text.foreground\":\"#808080\","
          "\"text.background\":\"" +
          background + "\"}}";
+}
+
+// A grammar that colors one word.
+QByteArray grammarJson(const QByteArray &name,
+                       const QByteArray &aliases = "[]") {
+  return "{\"aliases\":" + aliases + ",\"name\":\"" + name +
+         "\",\"scopeName\":\"source." + name +
+         "\",\"patterns\":[{\"match\":\"\\\\bzap\\\\b\","
+         "\"name\":\"keyword.control\"}]}";
 }
 
 // Stands in for the system file manager so nothing is really launched.
@@ -948,6 +958,148 @@ private slots:
              QDir(UserContent::dir()).absolutePath());
   }
 
+  // === Languages =========================================================
+
+  QTableWidget *languages() { return dialog()->findChild<QTableWidget *>(); }
+
+  QStringList languageRows() {
+    QStringList rows;
+    for(int i = 0; i < languages()->rowCount(); ++i)
+      rows << languages()->item(i, 0)->text() + QStringLiteral(" | ") +
+                  languages()->item(i, 1)->text() + QStringLiteral(" | ") +
+                  languages()->item(i, 2)->text();
+    return rows;
+  }
+
+  void importingALanguageListsItAndCopiesTheFile() {
+    QCOMPARE(languageRows(), QStringList());
+    QVERIFY(!pushButton(dialog(), QStringLiteral("Remove"))->isEnabled());
+    const QString src = writeFile(m_dir, QStringLiteral("zed.tmLanguage.json"),
+                                  grammarJson("Zed"));
+    QSignalSpy applied(dialog(), &PreferencesDialog::preferencesApplied);
+    const auto before = storedSettings();
+    bool asked = false;
+    answerNextFileDialog(src, &asked);
+    pushButton(dialog(), QStringLiteral("Import..."))->click();
+    if(!asked) QSKIP("the file chooser could not be driven on this platform");
+
+    QCOMPARE(languageRows(), QStringList({"Zed | zed | "}));
+    QVERIFY(QFile::exists(UserGrammars::dir() +
+                          QStringLiteral("/zed.tmLanguage.json")));
+    QCOMPARE(applied.count(), 1);
+    QCOMPARE(storedSettings(), before);
+    // It is selected, so a mistake can be undone straight away.
+    QVERIFY(pushButton(dialog(), QStringLiteral("Remove"))->isEnabled());
+  }
+
+  void importingAFileThatIsNoGrammarSaysWhy() {
+    const QString src =
+        writeFile(m_dir, QStringLiteral("junk.json"), "{\"a\":1}");
+    bool asked = false, warned = false;
+    QString message;
+    answerNextFileDialog(src, &asked);
+    answerNextMessageBox(QMessageBox::Ok, &warned, &message);
+    pushButton(dialog(), QStringLiteral("Import..."))->click();
+    if(!asked) QSKIP("the file chooser could not be driven on this platform");
+    QVERIFY(warned);
+    QVERIFY(message.contains(QStringLiteral("junk.json")));
+    QCOMPARE(languageRows(), QStringList());
+    QVERIFY(!QFile::exists(UserGrammars::dir() + QStringLiteral("/junk.json")));
+  }
+
+  void importingOverALanguageAsksFirst() {
+    const QString name = QStringLiteral("zed.json");
+    writeFile(UserGrammars::dir(), name, grammarJson("Old"));
+    const QString src = writeFile(m_dir, name, grammarJson("New"));
+    reopen();
+    bool asked = false, confirm = false;
+    answerNextFileDialog(src, &asked);
+    answerNextMessageBox(QMessageBox::No, &confirm);
+    pushButton(dialog(), QStringLiteral("Import..."))->click();
+    if(!asked) QSKIP("the file chooser could not be driven on this platform");
+    QVERIFY(confirm);
+    QCOMPARE(languageRows(), QStringList({"Old | zed | "}));
+
+    answerNextFileDialog(src);
+    answerNextMessageBox(QMessageBox::Yes);
+    pushButton(dialog(), QStringLiteral("Import..."))->click();
+    QCOMPARE(languageRows(), QStringList({"New | zed | "}));
+  }
+
+  // Picked from the grammars folder itself, the file is left as it is.
+  void importingAFileAlreadyInPlaceKeepsIt() {
+    const QString path = writeFile(
+        UserGrammars::dir(), QStringLiteral("zed.json"), grammarJson("Zed"));
+    QString error;
+    QVERIFY2(UserGrammars::importFile(path, &error), qPrintable(error));
+    QCOMPARE(QFileInfo(path).size(), grammarJson("Zed").size());
+  }
+
+  void removingALanguageAsksAndThenDeletesTheFile() {
+    const QString a = writeFile(UserGrammars::dir(), QStringLiteral("a.json"),
+                                grammarJson("Aye"));
+    const QString b = writeFile(UserGrammars::dir(), QStringLiteral("b.json"),
+                                grammarJson("Bee"));
+    reopen();
+    QPushButton *remove = pushButton(dialog(), QStringLiteral("Remove"));
+    languages()->selectRow(1);
+    bool asked = false;
+    answerNextMessageBox(QMessageBox::No, &asked);
+    remove->click();
+    QVERIFY(asked);
+    QVERIFY(QFile::exists(b));
+
+    QString text;
+    answerNextMessageBox(QMessageBox::Yes, nullptr, &text);
+    remove->click();
+    QVERIFY(text.contains(QStringLiteral("b.json")));
+    QVERIFY(!QFile::exists(b));
+    QVERIFY(QFile::exists(a));
+    QCOMPARE(languageRows(), QStringList({"Aye | a | "}));
+    QVERIFY(!remove->isEnabled());
+  }
+
+  void theLanguageListShowsAliases() {
+    writeFile(UserGrammars::dir(), QStringLiteral("zed.tmLanguage.json"),
+              grammarJson("Zed", R"(["zedlang", "zz"])"));
+    reopen();
+    QCOMPARE(languageRows(), QStringList({"Zed | zed | zedlang, zz"}));
+    // The whole name is a hover away.
+    QCOMPARE(languages()->item(0, 1)->toolTip(),
+             QStringLiteral("zed.tmLanguage.json"));
+  }
+
+  // A file put there by hand that doesn't work is listed, with the reason, and
+  // can be removed.
+  void aBrokenLanguageFileIsListedAsSuch() {
+    writeFile(UserGrammars::dir(), QStringLiteral("bad.json"), "{nope");
+    reopen();
+    QCOMPARE(languageRows(), QStringList({"bad (can't be used) | bad | "}));
+    QVERIFY(!languages()->item(0, 0)->toolTip().isEmpty());
+  }
+
+  // Like the themes, the list is of the folder in the box, and documents only
+  // change for the folder they use.
+  void theLanguagesAreThoseOfTheFolderInTheBox() {
+    writeFile(UserGrammars::dir(), QStringLiteral("a.json"),
+              grammarJson("Aye"));
+    writeFile(m_dir + QStringLiteral("/grammars"), QStringLiteral("b.json"),
+              grammarJson("Bee"));
+    reopen();
+    QCOMPARE(languageRows(), QStringList({"Aye | a | "}));
+    folderBox(dialog())->setText(m_dir);
+    emit folderBox(dialog())->editingFinished();
+    QCOMPARE(languageRows(), QStringList({"Bee | b | "}));
+
+    QSignalSpy applied(dialog(), &PreferencesDialog::preferencesApplied);
+    languages()->selectRow(0);
+    answerNextMessageBox(QMessageBox::Yes);
+    pushButton(dialog(), QStringLiteral("Remove"))->click();
+    QCOMPARE(languageRows(), QStringList());
+    QCOMPARE(applied.count(), 0);
+    QVERIFY(QFile::exists(UserGrammars::dir() + QStringLiteral("/a.json")));
+  }
+
   // === Through the real window ===========================================
 
   // Ctrl+, → change things → OK: every open document picks them up, in
@@ -996,6 +1148,40 @@ private slots:
         m_window->openFile(writeFile(m_dir, QStringLiteral("c.md"), "# C\n"));
     QVERIFY(fresh->outlineVisible());
     QCOMPARE(browserOf(fresh)->document()->defaultFont().pointSize(), 23);
+  }
+
+  void removingALanguageUncolorsOpenDocuments() {
+    writeFile(UserGrammars::dir(), QStringLiteral("zed.json"),
+              grammarJson("Zed"));
+    m_window = new MainWindow;
+    m_window->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_window));
+    DocumentView *doc = m_window->openFile(
+        writeFile(m_dir, QStringLiteral("a.md"), "```zed\nzap other\n```\n"));
+    const auto colorOf = [doc](const QString &word) {
+      return browserOf(doc)
+          ->document()
+          ->find(word)
+          .charFormat()
+          .foreground()
+          .color();
+    };
+    QVERIFY(colorOf(QStringLiteral("zap")) != colorOf(QStringLiteral("other")));
+
+    QAction *prefs = nullptr;
+    for(QAction *act : m_window->findChildren<QAction *>())
+      if(act->text().remove(QLatin1Char('&')) ==
+         QLatin1String("Preferences..."))
+        prefs = act;
+    QVERIFY(prefs);
+    onNextModal<PreferencesDialog>([](PreferencesDialog *d) {
+      d->findChild<QTableWidget *>()->selectRow(0);
+      answerNextMessageBox(QMessageBox::Yes);
+      pushButton(d, QStringLiteral("Remove"))->click();
+      d->reject();
+    });
+    prefs->trigger();
+    QCOMPARE(colorOf(QStringLiteral("zap")), colorOf(QStringLiteral("other")));
   }
 
   void cancellingPreferencesLeavesOpenDocumentsAlone() {

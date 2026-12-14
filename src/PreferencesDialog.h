@@ -8,7 +8,9 @@ class QComboBox;
 class QFontComboBox;
 class QHBoxLayout;
 class QLineEdit;
+class QPushButton;
 class QSpinBox;
+class QTableWidget;
 class QToolButton;
 
 // Modal dialog accessed via File → Preferences (Ctrl+,). Owns the user
@@ -42,6 +44,8 @@ private slots:
   void onAccepted();
   void onImportTheme();
   void onDeleteTheme();
+  void onImportLanguage();
+  void onRemoveLanguage();
   void onBrowseContentFolder();
   void onOpenContentFolder();
 
@@ -82,9 +86,15 @@ private:
   void refreshThemeFromCombo(QComboBox *combo, const QString &settingsKey);
 
   // Look in the content folder typed in the box from now on, and list its
-  // themes. The pickers, Import and Delete all work on the folder the box
-  // shows; documents keep using the saved one until OK or Apply.
+  // themes and languages. The pickers, Import and Delete all work on the folder
+  // the box shows; documents keep using the saved one until OK or Apply.
   void useTypedContentFolder();
+
+  // List the grammar files in the folder in the box.
+  void showLanguages();
+  // A grammar file came or went. Documents show the difference at once, if it
+  // was in the folder they use.
+  void languagesChanged();
 
   // Fill all three pickers from the folder in the box, selecting <wanted>
   // (manual, light, dark). One that isn't there is remembered in
@@ -123,6 +133,8 @@ private:
   // saved choice.
   QString m_proseDefaultShown;
   QString m_monoDefaultShown;
+  QTableWidget *m_languages = nullptr;
+  QPushButton *m_removeLanguage = nullptr;
   QLineEdit *m_contentFolder = nullptr;
   // The folder the box shows, which is the saved one until it is edited.
   QString m_folder;

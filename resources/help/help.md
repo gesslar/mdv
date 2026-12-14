@@ -72,7 +72,9 @@ You can also
 [make your own theme](https://github.com/gesslar/mdv/blob/main/docs/THEMING.md).
 
 If mdv doesn't color the code in a language you use, you can
-[add the language](https://github.com/gesslar/mdv/blob/main/docs/GRAMMARS.md).
+[add the language](https://github.com/gesslar/mdv/blob/main/docs/GRAMMARS.md):
+under **Languages** in **File → Preferences**, choose **Import**. To take one out
+again, select it and choose **Remove**, which deletes its file.
 
 Your themes and languages are kept in the folder shown under **Custom content**
 in **File → Preferences**. Choose **Open** to see what is in it, or **Browse** to

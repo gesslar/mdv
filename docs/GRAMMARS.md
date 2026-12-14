@@ -6,9 +6,10 @@ colors in a way you don't like, you can add a **TextMate grammar**: the
 
 ## Install a grammar
 
-1. Choose **File → Preferences**, and under **Custom content** choose **Open**.
-2. Put the grammar file in the `grammars` folder.
-3. Reload the document (`Ctrl+R`).
+1. Choose **File → Preferences**.
+2. Under **Languages**, choose **Import** and pick the grammar file.
+
+Open documents show the new colors right away.
 
 For LPC, for example, the file is `lpc.tmLanguage.json` from
 [lpc-language-tmgrammar-hl](https://github.com/gesslar/lpc-language-tmgrammar-hl).
@@ -20,7 +21,12 @@ int query_hp() { return hp; }
 ```
 ````
 
-To remove a language, delete its file.
+To remove a language, select it under **Languages** and choose **Remove**. That
+deletes its file.
+
+The files are in the `grammars` folder inside the **Custom content** folder. You
+can also add and delete them there yourself; reload the document (`Ctrl+R`) to
+see the change.
 
 ## Which label it answers to
 
@@ -73,5 +79,5 @@ A scope that isn't listed has the color of what is around it.
 - A few expressions have no equivalent in the engine mdv uses. A rule with one is
   left out, and the rest of the grammar works.
 
-If a grammar has no effect, start mdv from a terminal. It says there which files
-it skipped, and why.
+A file mdv can't use is marked in the list under **Languages**. Point at it to see
+why.
