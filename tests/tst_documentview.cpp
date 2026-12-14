@@ -2344,6 +2344,48 @@ private slots:
              QStringLiteral("Chapter 12"));
   }
 
+  // A section too near the end to scroll to, picked in the outline, is still
+  // the marked one on coming back to a page that was redrawn meanwhile.
+  void aPickedHeadingSurvivesARedrawOutOfSight_data() {
+    QTest::addColumn<QString>("change");
+    for(const char *change : {"nothing", "a word", "all of it", "the font"})
+      QTest::newRow(change) << QString::fromLatin1(change);
+  }
+
+  void aPickedHeadingSurvivesARedrawOutOfSight() {
+    QFETCH(QString, change);
+    const QByteArray end = "## Credits\n\nShort.\n\n## License\n\nShort.\n";
+    DocumentView *view = open(longDocument(6, 6) + end);
+    vbarOf(view)->setValue(vbarOf(view)->maximum());
+    QTreeWidget *tree = outlineTreeOf(view);
+    view->setOutlineVisible(true);
+    QTest::qWait(20);
+    const auto found = tree->findItems(QStringLiteral("Credits"),
+                                       Qt::MatchExactly | Qt::MatchRecursive);
+    QCOMPARE(found.size(), 1);
+    tree->scrollToItem(found.first());
+    QTest::mouseClick(tree->viewport(), Qt::LeftButton, {},
+                      tree->visualItemRect(found.first()).center());
+    QCOMPARE(tree->currentItem()->text(0), QStringLiteral("Credits"));
+
+    view->hide();
+    QByteArray text = longDocument(6, 6);
+    if(change == QLatin1String("a word"))
+      text.replace("Paragraph 3.3", "Paragraph three");
+    if(change == QLatin1String("all of it")) text.replace("lorem", "dolor");
+    if(change == QLatin1String("the font")) {
+      QSettings().setValue(QStringLiteral("fonts/prose.size"), 18);
+      view->refresh();
+    } else {
+      writeFile(dir(), QStringLiteral("doc.md"), text + end);
+      view->reload();
+    }
+    view->show();
+    QTest::qWait(60);
+    QVERIFY(tree->currentItem());
+    QCOMPARE(tree->currentItem()->text(0), QStringLiteral("Credits"));
+  }
+
   // Saved again while the page is being redrawn for the save before.
   void aSaveDuringTheRedrawIsNotMissed_data() {
     QTest::addColumn<bool>("opening");

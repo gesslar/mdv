@@ -967,8 +967,9 @@ void DocumentView::onLaidOut() {
   m_headingYDirty = true;
   // What follows asks where things are, which has Qt finish the layout on the
   // spot. That is wasted on one about to be done over: a page with no tab to
-  // give it a size yet, or in the middle of a zoom.
-  m_layoutUnseen = m_restyling || !m_shown;
+  // give it a size yet, or in the middle of a zoom. A reload needs it finished
+  // anyway, to keep the reader's place.
+  m_layoutUnseen = m_restyling || !(m_shown || m_reloading);
   if(m_layoutUnseen) return;
 
   // Heading positions moved; recompute so the outline highlight tracks reflow
@@ -1089,12 +1090,12 @@ void DocumentView::updateOutline() {
   // It won't announce the same id twice, so put the highlight back here;
   // otherwise the outline stays unmarked until the reader scrolls into a
   // different section.
-  if(m_shown) {
+  if(m_shown || m_reloading) {
     m_lastHeadingId = currentHeadingId();
     m_outline->setCurrentHeading(m_lastHeadingId);
     return;
   }
-  // Out of sight, that can wait for the page to be shown, at its real size.
+  // Just opened, that can wait for the page to be shown, at its real size.
   m_lastHeadingId.clear();
   m_laidOutSize = {};
   m_layoutUnseen = true;
