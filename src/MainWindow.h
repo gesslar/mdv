@@ -22,12 +22,16 @@ public:
   // now looking at, or nullptr on load failure.
   DocumentView *openFile(const QString &path);
 
+  // Fill the screen with the current document's page, or go back.
+  void setFullScreen(bool on);
+
 protected:
   void dragEnterEvent(QDragEnterEvent *e) override;
   void dropEvent(QDropEvent *e) override;
   // Re-pull the status bar stylesheet when the system palette shifts (accent
   // or light/dark), so it keeps belonging to the desktop around it.
   void changeEvent(QEvent *e) override;
+  void keyPressEvent(QKeyEvent *e) override;
 
 private slots:
   void onOpen();
@@ -66,6 +70,9 @@ private slots:
   void updateFileMenuState();
 
 private:
+  // The window has become full screen, or stopped being it, whoever asked.
+  void applyFullScreen();
+
   // Rebuild the status-bar stylesheet for the current color scheme. The app
   // themes via QStyleHints, not the Qt palette, so the button's text colour
   // has to be re-applied on every scheme change.
@@ -97,6 +104,9 @@ private:
   QAction *m_reopenAllAction = nullptr;
   // View ▸ Reload, enabled while a document is open.
   QAction *m_reloadAction = nullptr;
+  // View ▸ Full Screen, enabled while a document is open, and to leave it.
+  QAction *m_fullScreenAction = nullptr;
+  bool m_fullScreen = false;  // what the window is laid out for
 
   // View ▸ Outline toggle, kept in sync with the active document's outline.
   // m_outlineConn follows that document's outlineVisibilityChanged.

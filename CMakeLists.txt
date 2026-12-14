@@ -393,7 +393,9 @@ qt_add_library(mdv_core OBJECT
     src/FindBar.cpp
     src/FindBar.h
     src/OutlinePanel.cpp
+    src/OverlayScrollBar.cpp
     src/OutlinePanel.h
+    src/OverlayScrollBar.h
     src/EditorGroup.cpp
     src/EditorGroup.h
     src/EditorArea.cpp

@@ -3,6 +3,7 @@
 // actions, and how files reach it (links, drops, the outline toggle).
 
 #include <QAbstractButton>
+#include <algorithm>
 #include <optional>
 
 #include <QAction>
@@ -10,15 +11,19 @@
 #include <QClipboard>
 #include <QDialog>
 #include <QDropEvent>
+#include <QGraphicsOpacityEffect>
 #include <QLabel>
 #include <QMenu>
+#include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPushButton>
 #include <QScopeGuard>
+#include <QSplitter>
 #include <QStatusBar>
 #include <QStyle>
 #include <QStyleHints>
+#include <QStyleOptionSlider>
 #include <QTabBar>
 #include <QTimer>
 #include <QtMath>
@@ -28,8 +33,10 @@
 #include "EditorArea.h"
 #include "EditorGroup.h"
 #include "FindBar.h"
+#include "JumpScrollBar.h"
 #include "MainWindow.h"
 #include "OutlinePanel.h"
+#include "OverlayScrollBar.h"
 #include "TestSupport.h"
 #include "Watermark.h"
 
@@ -809,7 +816,7 @@ private slots:
         ++checked;
       }
     }
-    QCOMPARE(checked, 24);
+    QCOMPARE(checked, 25);
   }
 
   void preferencesCanBeOpenedFromTheKeyboard() {
@@ -1012,6 +1019,452 @@ private slots:
     QTest::keyClick(window(), Qt::Key_F8);
     QVERIFY(!a->isPinned());
     QVERIFY(b->isPinned());
+  }
+
+  // === View ▸ Full Screen =================================================
+
+  static OverlayScrollBar *overlayBarOf(DocumentView *doc) {
+    for(OverlayScrollBar *b :
+        browserOf(doc)->findChildren<OverlayScrollBar *>())
+      if(b->orientation() == Qt::Vertical) return b;
+    return nullptr;
+  }
+
+  void pressKey(Qt::Key key) {
+    window()->activateWindow();
+    QTRY_VERIFY(QApplication::activeWindow() == window());
+    QWidget *focus = QApplication::focusWidget();
+    QTest::keyClick(focus ? focus : window(), key);
+    QTest::qWait(20);
+  }
+
+  void fullScreenShowsOnlyThePage_data() {
+    QTest::addColumn<Qt::Key>("leaveWith");
+    QTest::newRow("Esc") << Qt::Key_Escape;
+    QTest::newRow("F11") << Qt::Key_F11;
+  }
+
+  void fullScreenShowsOnlyThePage() {
+    QFETCH(Qt::Key, leaveWith);
+    window()->openFile(file(QStringLiteral("a.md")));
+    DocumentView *doc =
+        window()->openFile(file(QStringLiteral("b.md"), longDocument()));
+    doc->setOutlineVisible(true);
+    const int outlineWidth = outlineOf(doc)->width();
+
+    pressKey(Qt::Key_F11);
+    QVERIFY(window()->isFullScreen());
+    QVERIFY(!window()->menuBar()->isVisible() ||
+            window()->menuBar()->isNativeMenuBar());
+    QVERIFY(!window()->statusBar()->isVisible());
+    QVERIFY(!group()->tabBar()->isVisible());
+    QVERIFY(!outlineOf(doc)->isVisible());
+    QVERIFY(!vbarOf(doc)->isVisible());
+    QCOMPARE(browserOf(doc)->viewport()->mapTo(window(), QPoint(0, 0)),
+             QPoint(0, 0));
+    QCOMPARE(browserOf(doc)->viewport()->size(), window()->size());
+
+    pressKey(leaveWith);
+    QVERIFY(!window()->isFullScreen());
+    QVERIFY(window()->statusBar()->isVisible());
+    QVERIFY(group()->tabBar()->isVisible());
+    QVERIFY(outlineOf(doc)->isVisible());
+    QCOMPARE(outlineOf(doc)->width(), outlineWidth);
+    QVERIFY(vbarOf(doc)->isVisible());
+  }
+
+  // Tabs stay away in full screen whatever opens or closes there, and what
+  // comes back afterwards fits the documents that are open by then.
+  void fullScreenAndALoneDocumentAgreeOnTabs() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    QVERIFY(!group()->tabBar()->isVisible());
+    pressKey(Qt::Key_F11);
+    QVERIFY(!group()->tabBar()->isVisible());
+    pressKey(Qt::Key_F11);
+    QVERIFY(!group()->tabBar()->isVisible());
+
+    pressKey(Qt::Key_F11);
+    window()->openFile(file(QStringLiteral("b.md")));
+    QTest::qWait(20);
+    QVERIFY(!group()->tabBar()->isVisible());
+    pressKey(Qt::Key_F11);
+    QVERIFY(group()->tabBar()->isVisible());
+
+    pressKey(Qt::Key_F11);
+    QTest::keyClick(window(), Qt::Key_W, Qt::ControlModifier);
+    settle();
+    QVERIFY(!group()->tabBar()->isVisible());
+    pressKey(Qt::Key_F11);
+    QVERIFY(!group()->tabBar()->isVisible());
+  }
+
+  void fullScreenNeedsADocument() {
+    QAction *full =
+        menuAction(QStringLiteral("View"), QStringLiteral("Full Screen"));
+    QVERIFY(full);
+    QVERIFY(!full->isEnabled());
+    window()->openFile(file(QStringLiteral("a.md")));
+    QVERIFY(full->isEnabled());
+    full->trigger();
+    QVERIFY(window()->isFullScreen());
+    QVERIFY(full->isChecked());
+    // Emptied meanwhile, there is still a way out.
+    area()->closeAllEverywhere();
+    settle();
+    QVERIFY(full->isEnabled());
+    pressKey(Qt::Key_Escape);
+    QVERIFY(!window()->isFullScreen());
+    QVERIFY(!full->isEnabled());
+  }
+
+  void aMaximizedWindowComesBackMaximized() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    window()->showMaximized();
+    pressKey(Qt::Key_F11);
+    QVERIFY(window()->isFullScreen());
+    pressKey(Qt::Key_F11);
+    QVERIFY(window()->isMaximized());
+    QVERIFY(!window()->isFullScreen());
+  }
+
+  void escapeClosesTheFindBarBeforeFullScreen() {
+    DocumentView *doc = window()->openFile(file(QStringLiteral("a.md")));
+    pressKey(Qt::Key_F11);
+    doc->showFindBar();
+    pressKey(Qt::Key_Escape);
+    QVERIFY(!findBarOf(doc)->isVisible());
+    QVERIFY(window()->isFullScreen());
+
+    // The same after clicking back into the page.
+    doc->showFindBar();
+    QTest::mouseClick(browserOf(doc)->viewport(), Qt::LeftButton, {},
+                      browserOf(doc)->viewport()->rect().center());
+    QVERIFY(!findInputOf(doc)->hasFocus());
+    pressKey(Qt::Key_Escape);
+    QVERIFY(!findBarOf(doc)->isVisible());
+    QVERIFY(window()->isFullScreen());
+
+    pressKey(Qt::Key_Escape);
+    QVERIFY(!window()->isFullScreen());
+  }
+
+  // Also for a document in another tab, and on the other side of a split.
+  void fullScreenKeepsEveryOutlinesWidth() {
+    const auto dragOutline = [](DocumentView *doc, int by) {
+      QWidget *handle =
+          qobject_cast<QSplitter *>(outlineOf(doc)->parentWidget())->handle(1);
+      const QPoint at = handle->rect().center();
+      QTest::mousePress(handle, Qt::LeftButton, {}, at);
+      QTest::mouseMove(handle, at + QPoint(by, 0));
+      QTest::mouseRelease(handle, Qt::LeftButton, {}, at);
+      QTest::qWait(20);
+    };
+    window()->resize(1400, 700);
+    DocumentView *a = window()->openFile(file(QStringLiteral("a.md")));
+    a->setOutlineVisible(true);
+    QTest::qWait(20);
+    const int before = outlineOf(a)->width();
+    dragOutline(a, -60);
+    const int widthA = outlineOf(a)->width();
+    QVERIFY(widthA < before);
+    DocumentView *b = window()->openFile(file(QStringLiteral("b.md")));
+    b->setOutlineVisible(true);
+    QTest::qWait(20);
+    dragOutline(b, -30);
+    const int widthB = outlineOf(b)->width();
+    QVERIFY(widthB != widthA);
+    area()->splitActive(EditorArea::Right);
+    window()->openFile(file(QStringLiteral("c.md")));
+
+    pressKey(Qt::Key_F11);
+    pressKey(Qt::Key_F11);
+    QCOMPARE(outlineOf(b)->width(), widthB);
+    EditorGroup *left = area()->findChildren<EditorGroup *>().first();
+    if(left->indexOf(a) < 0)
+      left = area()->findChildren<EditorGroup *>().last();
+    left->setCurrentIndex(left->indexOf(a));
+    QTest::qWait(20);
+    QCOMPARE(outlineOf(a)->width(), widthA);
+  }
+
+  // The menu bar is hidden, but its shortcuts work, and what they bring up
+  // fills the screen too.
+  void shortcutsWorkInFullScreen() {
+    DocumentView *a = window()->openFile(file(QStringLiteral("a.md")));
+    DocumentView *b = window()->openFile(file(QStringLiteral("b.md")));
+    pressKey(Qt::Key_F11);
+    QTest::keyClick(window(), Qt::Key_PageUp, Qt::ControlModifier);
+    QVERIFY(a->isVisible());
+    QVERIFY(!b->isVisible());
+    QTest::keyClick(window(), Qt::Key_F1);
+    DocumentView *help = area()->currentDocument();
+    QVERIFY(help->isBundled());
+    QTest::qWait(20);
+    QCOMPARE(browserOf(help)->viewport()->size(), window()->size());
+    QTest::keyClick(window(), Qt::Key_W, Qt::ControlModifier);
+    settle();
+    QVERIFY(!area()->currentDocument()->isBundled());
+    QVERIFY(window()->isFullScreen());
+  }
+
+  void fullScreenShowsOneSideOfASplit() {
+    DocumentView *a = window()->openFile(file(QStringLiteral("a.md")));
+    EditorGroup *left = group();
+    area()->splitActive(EditorArea::Right);
+    DocumentView *b = window()->openFile(file(QStringLiteral("b.md")));
+    area()->splitActive(EditorArea::Bottom);
+    DocumentView *c = window()->openFile(file(QStringLiteral("c.md")));
+    auto *split = qobject_cast<QSplitter *>(left->parentWidget());
+    QVERIFY(split);
+    split->setSizes({300, 600});
+    QTest::qWait(20);
+    const int width = left->width();
+
+    b->setFocus();
+    QTRY_COMPARE(area()->currentDocument(), b);
+    pressKey(Qt::Key_F11);
+    QVERIFY(!a->isVisible());
+    QVERIFY(!c->isVisible());
+    QCOMPARE(browserOf(b)->viewport()->size(), window()->size());
+    QCOMPARE(area()->currentDocument(), b);
+
+    pressKey(Qt::Key_Escape);
+    QVERIFY(a->isVisible());
+    QVERIFY(b->isVisible());
+    QVERIFY(c->isVisible());
+    QCOMPARE(area()->currentDocument(), b);
+    QVERIFY2(qAbs(left->width() - width) <= 2,
+             qPrintable(QString::number(left->width())));
+
+    // Closing the one on show brings up another.
+    pressKey(Qt::Key_F11);
+    QTest::keyClick(window(), Qt::Key_W, Qt::ControlModifier);
+    settle();
+    DocumentView *next = area()->currentDocument();
+    QVERIFY(next);
+    QCOMPARE(browserOf(next)->viewport()->size(), window()->size());
+    pressKey(Qt::Key_Escape);
+    QVERIFY(a->isVisible());
+    QVERIFY(c->isVisible());
+  }
+
+  void theScrollBarShowsWhileScrollingInFullScreen() {
+    DocumentView *doc =
+        window()->openFile(file(QStringLiteral("a.md"), longDocument(40)));
+    OverlayScrollBar *bar = nullptr;
+    for(OverlayScrollBar *b :
+        browserOf(doc)->findChildren<OverlayScrollBar *>())
+      if(b->orientation() == Qt::Vertical) bar = b;
+    QVERIFY(bar);
+    vbarOf(doc)->setValue(200);
+    QVERIFY(!bar->isVisible());
+
+    pressKey(Qt::Key_F11);
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 6000);
+    const int width = browserOf(doc)->viewport()->width();
+    vbarOf(doc)->setValue(500);
+    QVERIFY(bar->isVisible());
+    QCOMPARE(bar->value(), 500);
+    QCOMPARE(bar->maximum(), vbarOf(doc)->maximum());
+    QCOMPARE(browserOf(doc)->viewport()->width(), width);
+    bar->setValue(800);  // dragged
+    QCOMPARE(vbarOf(doc)->value(), 800);
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 6000);
+  }
+
+  void movingTheMouseShowsTheFullScreenScrollBar() {
+    DocumentView *doc =
+        window()->openFile(file(QStringLiteral("a.md"), longDocument(40)));
+    OverlayScrollBar *bar = overlayBarOf(doc);
+    QWidget *page = browserOf(doc)->viewport();
+    QTest::mouseMove(page, QPoint(100, 100));
+    QTest::qWait(20);
+    QVERIFY(!bar->isVisible());
+
+    pressKey(Qt::Key_F11);
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 6000);
+    const int place = vbarOf(doc)->value();
+    QTest::mouseMove(page, QPoint(140, 120));
+    QTRY_VERIFY(bar->isVisible());
+    QCOMPARE(vbarOf(doc)->value(), place);
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 6000);
+    // Reported again without having moved, it stays away.
+    QTest::mouseMove(page, QPoint(140, 120));
+    QTest::qWait(50);
+    QVERIFY(!bar->isVisible());
+
+    // A page that fits has nothing to show.
+    DocumentView *small = window()->openFile(file(QStringLiteral("b.md")));
+    QTest::mouseMove(browserOf(small)->viewport(), QPoint(200, 160));
+    QTest::qWait(50);
+    QVERIFY(!overlayBarOf(small)->isVisible());
+  }
+
+  void theFullScreenScrollBarFades_data() {
+    QTest::addColumn<bool>("animated");
+    QTest::newRow("fading") << true;
+    QTest::newRow("animations off") << false;
+  }
+
+  void theFullScreenScrollBarFades() {
+    QFETCH(bool, animated);
+    setAnimations(animated);
+    DocumentView *doc =
+        window()->openFile(file(QStringLiteral("a.md"), longDocument(40)));
+    OverlayScrollBar *bar = overlayBarOf(doc);
+    auto *effect =
+        qobject_cast<QGraphicsOpacityEffect *>(bar->graphicsEffect());
+    QVERIFY(effect);
+    pressKey(Qt::Key_F11);
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 6000);
+
+    QList<qreal> seen;
+    connect(effect, &QGraphicsOpacityEffect::opacityChanged, bar,
+            [&seen](qreal opacity) {
+              seen << opacity;
+            });
+    const auto halfway = [&seen] {
+      return std::any_of(seen.cbegin(), seen.cend(), [](qreal o) {
+        return o > 0.05 && o < 0.95;
+      });
+    };
+    vbarOf(doc)->setValue(500);
+    QVERIFY(bar->isVisible());
+    QTRY_COMPARE(effect->opacity(), 1.0);
+    QCOMPARE(halfway(), animated);
+    seen.clear();
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 6000);
+    QCOMPARE(effect->opacity(), 0.0);
+    QCOMPARE(halfway(), animated);
+  }
+
+  void clickingTheFullScreenScrollBarGlides_data() {
+    QTest::addColumn<bool>("goesThere");
+    QTest::newRow("by a page") << false;
+    QTest::newRow("to the spot") << true;
+  }
+
+  void clickingTheFullScreenScrollBarGlides() {
+    QFETCH(bool, goesThere);
+    setAnimations(true);
+    TestStyle::trackClicksGoThere = goesThere;
+    DocumentView *doc =
+        window()->openFile(file(QStringLiteral("a.md"), longDocument(40)));
+    pressKey(Qt::Key_F11);
+    QTest::qWait(400);
+    QScrollBar *real = vbarOf(doc);
+    real->setValue(10);
+    OverlayScrollBar *bar = nullptr;
+    for(OverlayScrollBar *b :
+        browserOf(doc)->findChildren<OverlayScrollBar *>())
+      if(b->orientation() == Qt::Vertical) bar = b;
+    QVERIFY(bar && bar->isVisible());
+
+    QList<int> places;
+    connect(real, &QAbstractSlider::valueChanged, bar, [&places](int value) {
+      places << value;
+    });
+    QTest::mouseClick(bar, Qt::LeftButton, {},
+                      QPoint(bar->width() / 2, bar->height() * 3 / 4));
+    QCOMPARE(real->value(), 10);  // on its way, not there yet
+    QTRY_VERIFY(real->value() > 200);
+    QTest::qWait(400);
+    QVERIFY2(places.size() > 2, "it should pass through places on the way");
+    QCOMPARE(bar->value(), real->value());
+    if(!goesThere) QCOMPARE(real->value(), 10 + real->pageStep());
+  }
+
+  void quickClicksOnTheFullScreenScrollBarAddUp() {
+    setAnimations(true);
+    TestStyle::trackClicksGoThere = false;
+    DocumentView *doc =
+        window()->openFile(file(QStringLiteral("a.md"), longDocument(60)));
+    pressKey(Qt::Key_F11);
+    QTest::qWait(400);
+    QScrollBar *real = vbarOf(doc);
+    real->setValue(10);
+    OverlayScrollBar *bar = overlayBarOf(doc);
+    const QPoint low(bar->width() / 2, bar->height() * 9 / 10);
+    for(int i = 0; i < 3; ++i) {
+      QTest::mouseClick(bar, Qt::LeftButton, {}, low);
+      QTest::qWait(50);  // on its way, but not there
+    }
+    QTRY_COMPARE(real->value(), 10 + 3 * real->pageStep());
+    QTest::qWait(300);
+    QCOMPARE(real->value(), 10 + 3 * real->pageStep());
+  }
+
+  void takingTheFullScreenHandleStopsTheGlide() {
+    setAnimations(true);
+    DocumentView *doc =
+        window()->openFile(file(QStringLiteral("a.md"), longDocument(60)));
+    pressKey(Qt::Key_F11);
+    QTest::qWait(400);
+    auto *real = static_cast<JumpScrollBar *>(vbarOf(doc));
+    real->setValue(10);
+    OverlayScrollBar *bar = overlayBarOf(doc);
+    real->jumpTo(real->maximum());
+    QTRY_VERIFY(real->value() > 10);
+    QVERIFY(real->isJumping());
+    QStyleOptionSlider option;
+    option.initFrom(bar);
+    option.subControls = QStyle::SC_All;
+    option.orientation = Qt::Vertical;
+    option.minimum = bar->minimum();
+    option.maximum = bar->maximum();
+    option.pageStep = bar->pageStep();
+    option.sliderPosition = option.sliderValue = bar->value();
+    const QPoint handle = bar->style()
+                              ->subControlRect(QStyle::CC_ScrollBar, &option,
+                                               QStyle::SC_ScrollBarSlider, bar)
+                              .center();
+    QTest::mousePress(bar, Qt::LeftButton, {}, handle);
+    QVERIFY(bar->isSliderDown());
+    QVERIFY(!real->isJumping());
+    const int stopped = real->value();
+    QTest::qWait(300);
+    QCOMPARE(real->value(), stopped);
+    QTest::mouseRelease(bar, Qt::LeftButton, {}, handle);
+  }
+
+  void fullScreenKeepsTheSelection() {
+    DocumentView *doc =
+        window()->openFile(file(QStringLiteral("a.md"), longDocument(40)));
+    QTest::qWait(50);
+    // Selected, then scrolled away from.
+    QTextCursor selection(browserOf(doc)->document());
+    selection.movePosition(QTextCursor::NextWord, QTextCursor::KeepAnchor, 4);
+    browserOf(doc)->setTextCursor(selection);
+    const QString text = selection.selectedText();
+    QVERIFY(!text.isEmpty());
+    doc->scrollToHeading(QStringLiteral("section-20"));
+    QTest::qWait(400);
+    browserOf(doc)->setTextCursor(selection);
+    doc->scrollToHeading(QStringLiteral("section-20"));
+    QTest::qWait(400);
+    browserOf(doc)->setFocus();
+    const QString top = topBlockText(doc);
+    for(int i = 0; i < 2; ++i) {
+      pressKey(Qt::Key_F11);
+      QTest::qWait(400);
+      QCOMPARE(browserOf(doc)->textCursor().selectedText(), text);
+      QCOMPARE(topBlockText(doc), top);
+    }
+  }
+
+  void fullScreenKeepsTheReadersPlace() {
+    DocumentView *doc =
+        window()->openFile(file(QStringLiteral("a.md"), longDocument(40)));
+    QTest::qWait(50);
+    doc->scrollToHeading(QStringLiteral("section-20"));
+    QTest::qWait(400);
+    const QString top = topBlockText(doc);
+    pressKey(Qt::Key_F11);
+    QTest::qWait(400);
+    QCOMPARE(topBlockText(doc), top);
+    pressKey(Qt::Key_Escape);
+    QTest::qWait(400);
+    QCOMPARE(topBlockText(doc), top);
   }
 
   // === View ▸ Show Properties =============================================

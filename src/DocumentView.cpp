@@ -58,6 +58,7 @@
 #include "LineMap.h"
 #include "Markdown.h"
 #include "OutlinePanel.h"
+#include "OverlayScrollBar.h"
 #include "PagePatch.h"
 
 namespace {
@@ -217,6 +218,9 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   m_vbar = new JumpScrollBar(Qt::Vertical, m_browser);
   m_browser->setVerticalScrollBar(m_vbar);
   m_browser->setHorizontalScrollBar(new SidewaysScrollBar(m_browser));
+  // These follow the two above, so they come after.
+  for(Qt::Orientation o : {Qt::Vertical, Qt::Horizontal})
+    m_overlayBars << new OverlayScrollBar(o, m_browser);
   applySmoothJumping();
   // Handle every link click ourselves. With openLinks left on, QTextBrowser
   // navigates the view onto the target (setSource) — which for a local file
@@ -296,6 +300,11 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   m_splitter = new QSplitter(Qt::Horizontal, this);
   m_splitter->setChildrenCollapsible(false);
   m_splitter->setHandleWidth(1);
+  // Noted as it is dragged: in full screen, the width of a document in another
+  // tab can't be read off its panel any more.
+  connect(m_splitter, &QSplitter::splitterMoved, this, [this] {
+    m_outlineWidth = m_outline->width();
+  });
 
   // The panel talks only to its own document — no MainWindow plumbing.
   // A click in the outline scrolls there and makes that row the current one,
@@ -955,7 +964,7 @@ void DocumentView::setOutlineVisible(bool on) {
   if(m_outlineVisible == on) return;
   if(!on && m_outline->width() > 0) m_outlineWidth = m_outline->width();
   m_outlineVisible = on;
-  m_outline->setVisible(on);
+  m_outline->setVisible(on && !m_pageOnly);
   if(on) applyOutlineArrangement();  // restore the panel's splitter share
 
   // Visibility is per-document runtime state — the "show outline by default"
@@ -964,6 +973,20 @@ void DocumentView::setOutlineVisible(bool on) {
   QSettings().setValue(QStringLiteral("outline/width"), m_outlineWidth);
 
   emit outlineVisibilityChanged(on);
+}
+
+void DocumentView::setPageOnly(bool on) {
+  if(m_pageOnly == on) return;
+  if(on) m_frameShape = m_browser->frameShape();
+  m_pageOnly = on;
+
+  m_outline->setVisible(m_outlineVisible && !on);
+  if(m_outlineVisible && !on) applyOutlineArrangement();
+  m_browser->setFrameShape(on ? QFrame::NoFrame : QFrame::Shape(m_frameShape));
+  const auto policy = on ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAsNeeded;
+  m_browser->setVerticalScrollBarPolicy(policy);
+  m_browser->setHorizontalScrollBarPolicy(policy);
+  for(OverlayScrollBar *bar : std::as_const(m_overlayBars)) bar->setActive(on);
 }
 
 void DocumentView::toggleOutlineSide() {
@@ -1283,8 +1306,9 @@ bool DocumentView::tryApplyAnchor() {
 
   // Move the text cursor to the anchor too, so Qt's "keep cursor
   // visible" behavior on focus / show events doesn't yank the scroll
-  // back to wherever the cursor was previously parked.
-  m_browser->setTextCursor(cursor);
+  // back to wherever the cursor was previously parked. Selected text stays
+  // selected, though: going full screen doesn't change the page.
+  if(!m_browser->textCursor().hasSelection()) m_browser->setTextCursor(cursor);
   // blockBoundingRect is in document coordinates, where content starts at
   // y == documentMargin (the top margin sits above the first block). The
   // scrollbar value is the document-y shown at the top of the viewport, so a
@@ -1320,6 +1344,14 @@ void DocumentView::onContextMenuRequested(const QPoint &pos) {
   if(group) {
     menu->addSeparator();
     group->populateTabContextMenu(menu, this);
+  }
+  // With the menu bar gone, a way back for anyone who doesn't know the key.
+  if(window()->isFullScreen()) {
+    menu->addSeparator();
+    connect(menu->addAction(tr("Leave &Full Screen")), &QAction::triggered,
+            window(), [w = window()] {
+              w->setWindowState(w->windowState() & ~Qt::WindowFullScreen);
+            });
   }
 
   menu->exec(m_browser->mapToGlobal(pos));
@@ -1841,6 +1873,12 @@ void DocumentView::revealMatch(int i) {
   const int bottom = m_vbar->value() + r.bottom();
   const int shown = m_vbar->destination();
   if(top < shown || bottom > shown + viewH) m_vbar->jumpTo(top - (viewH / 3));
+}
+
+bool DocumentView::closeFindBar() {
+  if(!m_findBar->isVisible()) return false;
+  m_findBar->deactivate();
+  return true;
 }
 
 void DocumentView::clearFind() {

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QHash>
+#include <QList>
 #include <QWidget>
 
 #include "Watermark.h"
@@ -57,6 +59,10 @@ public:
   // The commands every group shows while it is empty, groups added later too.
   void setHints(const QList<Watermark::Hint> &hints);
 
+  // Show the current document's page and nothing else: no tabs, no other
+  // groups. Follows the current document; off again, everything is as it was.
+  void setFullScreen(bool on);
+
   // How many documents are open, over all groups.
   int documentCount() const;
 
@@ -107,8 +113,13 @@ private:
   // level — caller is responsible for any cascading collapse.
   void replaceInParent(QWidget *child, QWidget *replacement);
 
+  // Bring what is on show in line with setFullScreen().
+  void applyFullScreen();
+  // Under `w`, show only what leads to the active group, or everything.
+  void showGroups(QWidget *w);
   // Tabs are for telling documents apart, so a document on its own has none.
-  // A split window keeps them, to drag between the groups.
+  // A split window keeps them, to drag between the groups. Full screen never
+  // has any.
   void updateTabBars();
 
   EditorGroup *makeGroup();
@@ -117,6 +128,10 @@ private:
   QVBoxLayout *m_layout = nullptr;
   QWidget *m_root = nullptr;  // EditorGroup or QSplitter
   EditorGroup *m_active = nullptr;
+
+  bool m_fullScreen = false;
+  // How each splitter was divided before full screen hid parts of it.
+  QHash<QSplitter *, QList<int>> m_sizesBefore;
 
   // Most-recently-closed-first list of file paths, fed by every group's
   // tabClosed signal. Capped to keep memory bounded.

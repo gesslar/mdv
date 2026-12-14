@@ -14,6 +14,7 @@
 #include <QFontMetrics>
 #include <QGuiApplication>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMimeData>
@@ -436,6 +437,24 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
       },
       m_zoomResetButton));
   syncZoom(m_area->currentDocument());
+
+  viewMenu->addSeparator();
+  m_fullScreenAction = viewMenu->addAction(tr("&Full Screen"));
+  m_fullScreenAction->setCheckable(true);
+  m_fullScreenAction->setEnabled(false);
+  // F11 everywhere, along with the platform's own keys (Ctrl+Cmd+F on macOS).
+  QList<QKeySequence> fullScreenKeys{QKeySequence(Qt::Key_F11)};
+  for(const QKeySequence &k :
+      QKeySequence::keyBindings(QKeySequence::FullScreen))
+    if(!fullScreenKeys.contains(k)) fullScreenKeys.append(k);
+  m_fullScreenAction->setShortcuts(fullScreenKeys);
+  connect(m_fullScreenAction, &QAction::triggered, this,
+          &MainWindow::setFullScreen);
+
+  // A hidden menu bar takes its shortcuts with it, so the window has them too.
+  for(const QMenu *menu : {fileMenu, viewMenu, helpMenu})
+    for(QAction *action : menu->actions())
+      if(!action->isSeparator() && !action->menu()) addAction(action);
 }
 
 MainWindow::~MainWindow() = default;
@@ -610,6 +629,9 @@ void MainWindow::refreshStatusBarStyle() {
 
 void MainWindow::changeEvent(QEvent *e) {
   QMainWindow::changeEvent(e);
+  if(e->type() == QEvent::WindowStateChange && m_fullScreenAction &&
+     isFullScreen() != m_fullScreen)
+    applyFullScreen();
   // The explicit stylesheet would otherwise stay frozen at its old colors.
   // ApplicationPaletteChange is what Linux delivers when the app palette swaps;
   // Windows delivers PaletteChange to the widget instead. Both arrive *after*
@@ -627,7 +649,40 @@ void MainWindow::changeEvent(QEvent *e) {
   }
 }
 
+void MainWindow::setFullScreen(bool on) {
+  // The rest follows from the change of state; see applyFullScreen(). Set this
+  // way, a maximized window comes back maximized.
+  setWindowState(windowState().setFlag(Qt::WindowFullScreen, on));
+}
+
+void MainWindow::applyFullScreen() {
+  const bool on = m_fullScreen = isFullScreen();
+  m_fullScreenAction->setChecked(on);
+  m_fullScreenAction->setEnabled(on || m_area->currentDocument());
+
+  // The text is about to be wrapped to another width.
+  DocumentView *doc = m_area->currentDocument();
+  const int place = doc ? doc->topAnchor() : 0;
+  // On macOS the menu bar belongs to the screen, and hides by itself.
+  if(!menuBar()->isNativeMenuBar()) menuBar()->setVisible(!on);
+  statusBar()->setVisible(!on);
+  m_area->setFullScreen(on);
+  if(doc) doc->scrollToAnchor(place);
+}
+
+void MainWindow::keyPressEvent(QKeyEvent *e) {
+  // Only gets here if nothing nearer had a use for it, such as the box in the
+  // find bar. The bar goes first even when the page has the focus.
+  if(e->key() == Qt::Key_Escape && isFullScreen()) {
+    DocumentView *doc = m_area->currentDocument();
+    if(!doc || !doc->closeFindBar()) setFullScreen(false);
+    return;
+  }
+  QMainWindow::keyPressEvent(e);
+}
+
 void MainWindow::onCurrentDocumentChanged(DocumentView *doc) {
+  if(m_fullScreenAction) m_fullScreenAction->setEnabled(doc || isFullScreen());
   m_reloadAction->setEnabled(doc != nullptr);
   syncOutlineAction(doc);
   syncPinAction(doc);
