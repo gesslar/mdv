@@ -32,9 +32,9 @@ says when its file was deleted.
 Point at a tab to see the same thing in words. To turn the colors off, go to
 **File → Preferences** and clear **Show status colors in tabs**.
 
-To stop one document from updating by itself, right-click its tab and turn off
-**Watch for changes**. You can still bring it up to date yourself with
-**View → Reload**.
+To stop one document from updating by itself, right-click its tab, or the page
+itself, and turn off **Watch for changes**. You can still bring it up to date
+yourself with **View → Reload**.
 
 ## Find your way around
 
@@ -61,8 +61,8 @@ Tabs appear when you open a second document, or split the window.
 - Choose **View → Split Right** or **Split Down** for two groups of tabs side by
   side.
 - Drag a tab onto another group to move it there.
-- Right-click a tab to pin it. The commands that close several tabs leave pinned
-  ones open. A pinned tab stays in its group.
+- Right-click a tab, or the page itself, to pin it. The commands that close
+  several tabs leave pinned ones open. A pinned tab stays in its group.
 
 Closing the last document closes mdv. To clear everything and keep mdv open,
 choose **File → Close All Tabs**.
