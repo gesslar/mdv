@@ -117,6 +117,10 @@ private:
   void applyFullScreen();
   // Under `w`, show only what leads to the active group, or everything.
   void showGroups(QWidget *w);
+  // Tabs are for telling documents apart, so a document on its own has none.
+  // A split window keeps them, to drag between the groups. Full screen never
+  // has any.
+  void updateTabBars();
 
   EditorGroup *makeGroup();
   QList<EditorGroup *> allGroups() const;

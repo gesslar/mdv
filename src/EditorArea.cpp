@@ -187,6 +187,7 @@ void EditorArea::onGroupEmpty() {
 
   group->setParent(nullptr);
   group->deleteLater();
+  updateTabBars();
 
   // If the splitter now has only one child, collapse it into its parent.
   if(parentSplit->count() == 1) {
@@ -262,10 +263,10 @@ void EditorArea::applyFullScreen() {
   }
   showGroups(m_root);
   if(!m_fullScreen) m_sizesBefore.clear();
+  updateTabBars();
 
   const auto groups = allGroups();
   for(EditorGroup *group : groups) {
-    group->tabBar()->setVisible(!m_fullScreen);
     for(int i = 0; i < group->count(); ++i)
       if(DocumentView *doc = group->documentAt(i))
         doc->setPageOnly(m_fullScreen);
@@ -293,6 +294,8 @@ void EditorArea::showGroups(QWidget *w) {
 
 void EditorArea::registerGroup(EditorGroup *group) {
   connect(group, &EditorGroup::activated, this, &EditorArea::onGroupActivated);
+  connect(group, &EditorGroup::tabCountChanged, this,
+          &EditorArea::updateTabBars);
   connect(group, &EditorGroup::becameEmpty, this, &EditorArea::onGroupEmpty);
   connect(group, &EditorGroup::currentDocumentChanged, this,
           &EditorArea::onGroupCurrentDocumentChanged);
@@ -354,7 +357,14 @@ EditorGroup *EditorArea::makeGroup() {
   auto *group = new EditorGroup(this);
   group->setHints(m_hints);
   registerGroup(group);
+  updateTabBars();
   return group;
+}
+
+void EditorArea::updateTabBars() {
+  const auto groups = allGroups();
+  const bool show = !m_fullScreen && (groups.size() > 1 || documentCount() > 1);
+  for(EditorGroup *group : groups) group->tabBar()->setVisible(show);
 }
 
 QList<EditorGroup *> EditorArea::allGroups() const {

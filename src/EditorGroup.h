@@ -76,6 +76,8 @@ public:
 
 signals:
   void activated();
+  // A tab was added or taken out.
+  void tabCountChanged();
   void currentDocumentChanged(DocumentView *doc);
   void becameEmpty();
 

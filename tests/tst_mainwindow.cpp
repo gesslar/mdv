@@ -267,6 +267,24 @@ private slots:
     QVERIFY(!statusButton()->isEnabled());
   }
 
+  // On its own, a document has no tab to turn red.
+  void theStatusBarSaysWhenTheFileIsDeleted() {
+    const QString path = file(QStringLiteral("a.md"));
+    DocumentView *doc = window()->openFile(path);
+    const QString shown = QDir::toNativeSeparators(doc->filePath());
+    QTest::qWait(50);
+    QVERIFY(QFile::remove(path));
+    QTRY_COMPARE_WITH_TIMEOUT(asDisplayed(statusButton()->text()),
+                              QStringLiteral("Deleted from disk: ") + shown,
+                              3000);
+    // Copying still gives the path alone.
+    statusButton()->click();
+    QCOMPARE(QGuiApplication::clipboard()->text(), shown);
+
+    file(QStringLiteral("a.md"));
+    QTRY_COMPARE_WITH_TIMEOUT(asDisplayed(statusButton()->text()), shown, 3000);
+  }
+
   void theTitleFollowsTheActiveGroup() {
     window()->openFile(file(QStringLiteral("left.md")));
     area()->splitActive(EditorArea::Right);
@@ -984,6 +1002,31 @@ private slots:
     QVERIFY(outlineOf(doc)->isVisible());
     QCOMPARE(outlineOf(doc)->width(), outlineWidth);
     QVERIFY(vbarOf(doc)->isVisible());
+  }
+
+  // Tabs stay away in full screen whatever opens or closes there, and what
+  // comes back afterwards fits the documents that are open by then.
+  void fullScreenAndALoneDocumentAgreeOnTabs() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    QVERIFY(!group()->tabBar()->isVisible());
+    pressKey(Qt::Key_F11);
+    QVERIFY(!group()->tabBar()->isVisible());
+    pressKey(Qt::Key_F11);
+    QVERIFY(!group()->tabBar()->isVisible());
+
+    pressKey(Qt::Key_F11);
+    window()->openFile(file(QStringLiteral("b.md")));
+    QTest::qWait(20);
+    QVERIFY(!group()->tabBar()->isVisible());
+    pressKey(Qt::Key_F11);
+    QVERIFY(group()->tabBar()->isVisible());
+
+    pressKey(Qt::Key_F11);
+    QTest::keyClick(window(), Qt::Key_W, Qt::ControlModifier);
+    settle();
+    QVERIFY(!group()->tabBar()->isVisible());
+    pressKey(Qt::Key_F11);
+    QVERIFY(!group()->tabBar()->isVisible());
   }
 
   void fullScreenNeedsADocument() {
