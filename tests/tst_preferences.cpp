@@ -7,9 +7,12 @@
 #include <QDesktopServices>
 #include <QDialogButtonBox>
 #include <QFontComboBox>
+#include <QListWidget>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QSpinBox>
+#include <QStackedWidget>
+#include <QWindow>
 
 #include "DocumentHarness.h"
 #include "EditorArea.h"
@@ -192,6 +195,63 @@ private slots:
     delete m_dialog;
     delete m_window;
     settle();
+  }
+
+  // === Pages ============================================================
+
+  void thePagesAreListedAtTheSide() {
+    auto *list = dialog()->findChild<QListWidget *>();
+    auto *pages = dialog()->findChild<QStackedWidget *>();
+    QVERIFY(list && pages);
+    QStringList names;
+    for(int i = 0; i < list->count(); ++i) names << list->item(i)->text();
+    QCOMPARE(names,
+             (QStringList{QStringLiteral("Appearance"), QStringLiteral("View"),
+                          QStringLiteral("Custom content")}));
+    QCOMPARE(pages->count(), list->count());
+
+    // Each name is readable in full, and shows its own page.
+    const Controls c(dialog());
+    const QList<QWidget *> onPage{c.theme, c.smoothJumping,
+                                  folderBox(dialog())};
+    QCOMPARE(list->currentRow(), 0);
+    for(int i = 0; i < list->count(); ++i) {
+      QVERIFY(list->visualItemRect(list->item(i)).width() >
+              list->fontMetrics().horizontalAdvance(names.at(i)));
+      QTest::mouseClick(list->viewport(), Qt::LeftButton, {},
+                        list->visualItemRect(list->item(i)).center());
+      for(int j = 0; j < onPage.size(); ++j)
+        QCOMPARE(onPage.at(j)->isVisible(), i == j);
+    }
+  }
+
+  // A window made before the dialog has its size goes back to what it was when
+  // shown on another screen, and Qt complains of widths below zero.
+  void itsWindowIsMadeAtItsFullSize() {
+    const PreferencesDialog d;
+    QCOMPARE(d.size(), d.sizeHint());
+    d.winId();  // created here, unless it was already
+    QCOMPARE(d.windowHandle()->size(), d.size());
+#if !defined(Q_OS_WIN)
+    const PreferencesDialog fresh;
+    QVERIFY(!fresh.testAttribute(Qt::WA_WState_Created));
+#endif
+  }
+
+  void okSavesChangesFromEveryPage() {
+    const Controls c(dialog());
+    auto *list = dialog()->findChild<QListWidget *>();
+    c.size->setValue(c.size->value() + 1);
+    const int size = c.size->value();
+    list->setCurrentRow(1);
+    const bool smooth = !c.smoothJumping->isChecked();
+    c.smoothJumping->setChecked(smooth);
+    list->setCurrentRow(2);
+    c.ok->click();
+    PreferencesDialog again;
+    const Controls after(&again);
+    QCOMPARE(after.size->value(), size);
+    QCOMPARE(after.smoothJumping->isChecked(), smooth);
   }
 
   // === What the dialog shows =============================================
@@ -755,10 +815,13 @@ private slots:
               QStringLiteral("there.content.json"), themeJson("There", "dark"));
     const Controls c(dialog());
     QLineEdit *box = folderBox(dialog());
+    dialog()->findChild<QListWidget *>()->setCurrentRow(2);
     box->setFocus();
+    QTRY_VERIFY(box->hasFocus());
     box->selectAll();
     QTest::keyClicks(box, QDir::toNativeSeparators(m_dir));
     QTest::keyClick(box, Qt::Key_Tab);
+    QVERIFY(!box->hasFocus());
     QVERIFY(itemsOf(c.theme).contains(QStringLiteral("there")));
     QVERIFY(itemsOf(c.dark).contains(QStringLiteral("there")));
     QVERIFY(selectTheme(c.theme, QStringLiteral("there")));
