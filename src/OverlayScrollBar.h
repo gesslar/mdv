@@ -20,6 +20,7 @@ public:
 
 protected:
   bool eventFilter(QObject *watched, QEvent *event) override;
+  void mousePressEvent(QMouseEvent *e) override;
 
 private:
   void follow();

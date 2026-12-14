@@ -650,9 +650,11 @@ void MainWindow::applyFullScreen() {
 }
 
 void MainWindow::keyPressEvent(QKeyEvent *e) {
-  // Only gets here if nothing nearer had a use for it, such as the find bar.
+  // Only gets here if nothing nearer had a use for it, such as the box in the
+  // find bar. The bar goes first even when the page has the focus.
   if(e->key() == Qt::Key_Escape && isFullScreen()) {
-    setFullScreen(false);
+    DocumentView *doc = m_area->currentDocument();
+    if(!doc || !doc->closeFindBar()) setFullScreen(false);
     return;
   }
   QMainWindow::keyPressEvent(e);

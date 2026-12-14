@@ -973,8 +973,57 @@ private slots:
     pressKey(Qt::Key_Escape);
     QVERIFY(!findBarOf(doc)->isVisible());
     QVERIFY(window()->isFullScreen());
+
+    // The same after clicking back into the page.
+    doc->showFindBar();
+    QTest::mouseClick(browserOf(doc)->viewport(), Qt::LeftButton, {},
+                      browserOf(doc)->viewport()->rect().center());
+    QVERIFY(!findInputOf(doc)->hasFocus());
+    pressKey(Qt::Key_Escape);
+    QVERIFY(!findBarOf(doc)->isVisible());
+    QVERIFY(window()->isFullScreen());
+
     pressKey(Qt::Key_Escape);
     QVERIFY(!window()->isFullScreen());
+  }
+
+  // Also for a document in another tab, and on the other side of a split.
+  void fullScreenKeepsEveryOutlinesWidth() {
+    const auto dragOutline = [](DocumentView *doc, int by) {
+      QWidget *handle =
+          qobject_cast<QSplitter *>(outlineOf(doc)->parentWidget())->handle(1);
+      const QPoint at = handle->rect().center();
+      QTest::mousePress(handle, Qt::LeftButton, {}, at);
+      QTest::mouseMove(handle, at + QPoint(by, 0));
+      QTest::mouseRelease(handle, Qt::LeftButton, {}, at);
+      QTest::qWait(20);
+    };
+    window()->resize(1400, 700);
+    DocumentView *a = window()->openFile(file(QStringLiteral("a.md")));
+    a->setOutlineVisible(true);
+    QTest::qWait(20);
+    const int before = outlineOf(a)->width();
+    dragOutline(a, -60);
+    const int widthA = outlineOf(a)->width();
+    QVERIFY(widthA < before);
+    DocumentView *b = window()->openFile(file(QStringLiteral("b.md")));
+    b->setOutlineVisible(true);
+    QTest::qWait(20);
+    dragOutline(b, -30);
+    const int widthB = outlineOf(b)->width();
+    QVERIFY(widthB != widthA);
+    area()->splitActive(EditorArea::Right);
+    window()->openFile(file(QStringLiteral("c.md")));
+
+    pressKey(Qt::Key_F11);
+    pressKey(Qt::Key_F11);
+    QCOMPARE(outlineOf(b)->width(), widthB);
+    EditorGroup *left = area()->findChildren<EditorGroup *>().first();
+    if(left->indexOf(a) < 0)
+      left = area()->findChildren<EditorGroup *>().last();
+    left->setCurrentIndex(left->indexOf(a));
+    QTest::qWait(20);
+    QCOMPARE(outlineOf(a)->width(), widthA);
   }
 
   // The menu bar is hidden, but its shortcuts work, and what they bring up
@@ -1060,6 +1109,42 @@ private slots:
     bar->setValue(800);  // dragged
     QCOMPARE(vbarOf(doc)->value(), 800);
     QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 3000);
+  }
+
+  void clickingTheFullScreenScrollBarGlides_data() {
+    QTest::addColumn<bool>("goesThere");
+    QTest::newRow("by a page") << false;
+    QTest::newRow("to the spot") << true;
+  }
+
+  void clickingTheFullScreenScrollBarGlides() {
+    QFETCH(bool, goesThere);
+    setAnimations(true);
+    TestStyle::trackClicksGoThere = goesThere;
+    DocumentView *doc =
+        window()->openFile(file(QStringLiteral("a.md"), longDocument(40)));
+    pressKey(Qt::Key_F11);
+    QTest::qWait(400);
+    QScrollBar *real = vbarOf(doc);
+    real->setValue(10);
+    OverlayScrollBar *bar = nullptr;
+    for(OverlayScrollBar *b :
+        browserOf(doc)->findChildren<OverlayScrollBar *>())
+      if(b->orientation() == Qt::Vertical) bar = b;
+    QVERIFY(bar && bar->isVisible());
+
+    QList<int> places;
+    connect(real, &QAbstractSlider::valueChanged, bar, [&places](int value) {
+      places << value;
+    });
+    QTest::mouseClick(bar, Qt::LeftButton, {},
+                      QPoint(bar->width() / 2, bar->height() * 3 / 4));
+    QCOMPARE(real->value(), 10);  // on its way, not there yet
+    QTRY_VERIFY(real->value() > 200);
+    QTest::qWait(400);
+    QVERIFY2(places.size() > 2, "it should pass through places on the way");
+    QCOMPARE(bar->value(), real->value());
+    if(!goesThere) QCOMPARE(real->value(), 10 + real->pageStep());
   }
 
   void fullScreenKeepsTheReadersPlace() {

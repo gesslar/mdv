@@ -2,8 +2,11 @@
 
 #include <QAbstractScrollArea>
 #include <QEvent>
+#include <QMouseEvent>
 #include <QSignalBlocker>
 #include <QTimer>
+
+#include "JumpScrollBar.h"
 
 namespace {
 
@@ -33,7 +36,27 @@ OverlayScrollBar::OverlayScrollBar(Qt::Orientation orientation,
           &OverlayScrollBar::follow);
   connect(this, &QAbstractSlider::valueChanged, m_real,
           &QAbstractSlider::setValue);
+  // A page at a time while the track is held down: the page's scrollbar knows
+  // how to get there, gliding or not.
+  connect(this, &QAbstractSlider::actionTriggered, this, [this](int action) {
+    if(action != SliderPageStepAdd && action != SliderPageStepSub) return;
+    setSliderPosition(value());
+    m_real->triggerAction(SliderAction(action));
+  });
   page->installEventFilter(this);
+}
+
+void OverlayScrollBar::mousePressEvent(QMouseEvent *e) {
+  // Let Qt work out where the press leads, unseen, and go there the way the
+  // page's own scrollbar would. Taking hold of the handle leads nowhere yet.
+  {
+    const QSignalBlocker quiet(this);
+    QScrollBar::mousePressEvent(e);
+  }
+  const int target = value();
+  if(target == m_real->value()) return;
+  if(auto *jumps = qobject_cast<JumpScrollBar *>(m_real)) jumps->jumpTo(target);
+  else m_real->setValue(target);
 }
 
 void OverlayScrollBar::setActive(bool on) {

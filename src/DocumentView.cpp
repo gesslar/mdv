@@ -276,6 +276,11 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   m_splitter = new QSplitter(Qt::Horizontal, this);
   m_splitter->setChildrenCollapsible(false);
   m_splitter->setHandleWidth(1);
+  // Noted as it is dragged: in full screen, the width of a document in another
+  // tab can't be read off its panel any more.
+  connect(m_splitter, &QSplitter::splitterMoved, this, [this] {
+    m_outlineWidth = m_outline->width();
+  });
 
   // The panel talks only to its own document — no MainWindow plumbing.
   // A click in the outline scrolls there and makes that row the current one,
@@ -948,10 +953,7 @@ void DocumentView::setOutlineVisible(bool on) {
 
 void DocumentView::setPageOnly(bool on) {
   if(m_pageOnly == on) return;
-  if(on) {
-    if(m_outline->isVisible()) m_outlineWidth = m_outline->width();
-    m_frameShape = m_browser->frameShape();
-  }
+  if(on) m_frameShape = m_browser->frameShape();
   m_pageOnly = on;
 
   m_outline->setVisible(m_outlineVisible && !on);
@@ -1846,6 +1848,12 @@ void DocumentView::revealMatch(int i) {
   const int bottom = m_vbar->value() + r.bottom();
   const int shown = m_vbar->destination();
   if(top < shown || bottom > shown + viewH) m_vbar->jumpTo(top - (viewH / 3));
+}
+
+bool DocumentView::closeFindBar() {
+  if(!m_findBar->isVisible()) return false;
+  m_findBar->deactivate();
+  return true;
 }
 
 void DocumentView::clearFind() {

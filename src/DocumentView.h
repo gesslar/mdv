@@ -140,6 +140,8 @@ public:
   // when there is one, VS Code-style. Re-running while already open just
   // refocuses and re-selects the field.
   void showFindBar();
+  // Close it if it is open. Returns whether it was.
+  bool closeFindBar();
 
   bool isWatching() const { return m_watching; }
   // Start/stop watching the file on disk. While watching, an external write
