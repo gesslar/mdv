@@ -18,9 +18,7 @@ namespace {
 
 // How long it stays after the page stops moving.
 constexpr int kLingerMs = 2000;
-// Quick to come when wanted, slower to go.
-constexpr int kFadeInMs = 300;
-constexpr int kFadeOutMs = 500;
+constexpr int kFadeMs = 300;
 
 }  // namespace
 
@@ -31,6 +29,7 @@ OverlayScrollBar::OverlayScrollBar(Qt::Orientation orientation,
                                          : page->horizontalScrollBar()),
       m_hide(new QTimer(this)), m_opacity(new QGraphicsOpacityEffect(this)),
       m_fade(new QVariantAnimation(this)) {
+  m_fade->setDuration(kFadeMs);
   hide();
   setCursor(Qt::ArrowCursor);
   m_hide->setSingleShot(true);
@@ -120,7 +119,6 @@ void OverlayScrollBar::fadeTo(qreal opacity) {
   }
   // From wherever it is, so turning back halfway doesn't jump.
   if(m_opacity->opacity() == opacity) return;
-  m_fade->setDuration(opacity > 0 ? kFadeInMs : kFadeOutMs);
   m_fade->setStartValue(m_opacity->opacity());
   m_fade->setEndValue(opacity);
   m_fade->start();
