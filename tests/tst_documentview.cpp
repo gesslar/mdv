@@ -21,6 +21,7 @@
 #include <QUrl>
 
 #include <QTreeWidgetItemIterator>
+#include <utility>
 
 #include "DocumentHarness.h"
 #include "TestSupport.h"
@@ -2184,6 +2185,110 @@ private slots:
     QTest::qWait(QApplication::doubleClickInterval() + 50);
     QTest::mouseDClick(vp, Qt::LeftButton, {}, at(8));
     QCOMPARE(b->textCursor().selectedText(), QStringLiteral("bravo"));
+  }
+
+  // A small change is made to the page where it is, and gives what opening the
+  // file again would.
+  void aSmallChangeUpdatesThePageInPlace_data() {
+    QTest::addColumn<int>("zoom");
+    QTest::addColumn<QByteArray>("replace");
+    QTest::addColumn<QByteArray>("by");
+    const QByteArray line = "Paragraph 5.4";
+    QTest::newRow("text") << 0 << line << QByteArray("New *text* here");
+    QTest::newRow("a heading") << 0 << line << QByteArray("### New\n\n" + line);
+    QTest::newRow("the first code block")
+        << 0 << line << QByteArray("```cpp\n\tint x;\n```\n\n" + line);
+    QTest::newRow("zoomed in") << 360 << line << QByteArray("### New\n\nText");
+    QTest::newRow("a property")
+        << 0 << QByteArray("first") << QByteArray("second");
+  }
+
+  void aSmallChangeUpdatesThePageInPlace() {
+    QFETCH(int, zoom);
+    QFETCH(QByteArray, replace);
+    QFETCH(QByteArray, by);
+    const QByteArray before =
+        "---\ntitle: first\n---\n\n" + longDocument(10, 8);
+    QByteArray after = before;
+    after.replace(after.indexOf(replace), replace.size(), by);
+    QVERIFY(after != before);
+
+    DocumentView *view = open(before);
+    if(zoom) wheel(view, zoom, Qt::ControlModifier);
+    const QTextDocument *page = browserOf(view)->document();
+    reloadWith(view, after, false);
+    if(QTest::currentTestFailed()) return;
+    QCOMPARE(browserOf(view)->document(), page);
+
+    DocumentView *fresh = open(after);
+    if(zoom) wheel(fresh, zoom, Qt::ControlModifier);
+    QTest::qWait(50);
+    QCOMPARE(browserOf(view)->toHtml(), browserOf(fresh)->toHtml());
+    QCOMPARE(browserOf(view)->document()->size(),
+             browserOf(fresh)->document()->size());
+    QCOMPARE(
+        browserOf(view)->document()->defaultTextOption().tabStopDistance(),
+        browserOf(fresh)->document()->defaultTextOption().tabStopDistance());
+  }
+
+  // An image drawn again under the same name shows, whatever else changed and
+  // however the page asks for it.
+  void aChangedImageShowsAfterAReload_data() {
+    QTest::addColumn<QByteArray>("image");
+    QTest::addColumn<bool>("textToo");
+    const std::pair<const char *, QByteArray> images[] = {
+        {"markdown", "![chart](my%20chart.png)"},
+        {"double quotes", "<img src=\"my chart.png\">"},
+        {"single quotes", "<img src='my chart.png'>"},
+        {"no quotes", "<img alt=x src=my%20chart.png>"},
+        {"in a table", "| a |\n| - |\n| ![chart](my%20chart.png) |"},
+    };
+    for(const auto &[name, image] : images) {
+      QTest::addRow("%s", name) << image << false;
+      QTest::addRow("%s, and the text elsewhere", name) << image << true;
+    }
+  }
+
+  void aChangedImageShowsAfterAReload() {
+    QFETCH(QByteArray, image);
+    QFETCH(bool, textToo);
+    const QString picture = dir() + QStringLiteral("/my chart.png");
+    const auto draw = [&](int size) {
+      QImage drawn(size, size, QImage::Format_RGB32);
+      drawn.fill(Qt::red);
+      QVERIFY(drawn.save(picture));
+    };
+    draw(20);
+    // Well away from where the text changes.
+    const QByteArray text = image + "\n\n" + longDocument(6, 6);
+    DocumentView *view = open(text);
+    QTest::qWait(50);
+    const qreal before = browserOf(view)->document()->size().height();
+    draw(220);
+    reloadWith(view, text + (textToo ? "\nMore.\n" : ""), false);
+    if(QTest::currentTestFailed()) return;
+    QVERIFY(browserOf(view)->document()->size().height() > before + 180);
+  }
+
+  // Taken off the page, drawn again, and put back.
+  void anImageThatComesBackIsTheNewOne() {
+    const QString picture = dir() + QStringLiteral("/chart.png");
+    const auto draw = [&](int size) {
+      QImage drawn(size, size, QImage::Format_RGB32);
+      drawn.fill(Qt::red);
+      QVERIFY(drawn.save(picture));
+    };
+    draw(20);
+    const QByteArray text = longDocument(6, 6);
+    const QByteArray with = text + "\n![chart](chart.png)\n";
+    DocumentView *view = open(with);
+    QTest::qWait(50);
+    const qreal before = browserOf(view)->document()->size().height();
+    reloadWith(view, text, false);
+    draw(220);
+    reloadWith(view, with, false);
+    if(QTest::currentTestFailed()) return;
+    QVERIFY(browserOf(view)->document()->size().height() > before + 180);
   }
 
   // Saved again while the page is being redrawn for the save before.
