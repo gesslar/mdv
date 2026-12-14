@@ -586,12 +586,21 @@ private slots:
 
   // A drive that isn't plugged in costs the reader their theme for now, not
   // the choice itself.
+  void anUnreachableFolderKeepsTheThemeChoice_data() {
+    QTest::addColumn<bool>("mountPointRemains");
+    QTest::newRow("gone") << false;
+    QTest::newRow("empty mount point") << true;
+  }
+
   void anUnreachableFolderKeepsTheThemeChoice() {
+    QFETCH(bool, mountPointRemains);
     const QString away = mdvtest::sandbox().path() + QStringLiteral("/away");
+    QDir(away).removeRecursively();
+    if(mountPointRemains) QVERIFY(QDir().mkpath(away));
     UserContent::setDir(away);
     QSettings().setValue(QStringLiteral("theme/content"),
                          QStringLiteral("mine"));
-    QVERIFY(UserContent::isUnavailable());
+    QVERIFY(ContentTheme::themesUnreachable());
     QTest::ignoreMessage(QtWarningMsg,
                          "ContentTheme: failed to load theme 'mine'");
     ContentTheme::active().reload();

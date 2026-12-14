@@ -795,6 +795,80 @@ private slots:
     QCOMPARE(UserContent::dir(), UserContent::defaultDir());
   }
 
+  // Documents can be redrawn while the dialog is open: the system switching
+  // between light and dark does it. They use the saved folder until OK.
+  void aFolderThatIsNotAppliedYetIsOnlySeenByTheDialog() {
+    QVERIFY(ContentTheme::importThemeFile(
+        themeFile(QStringLiteral("night.json"), themeJson("Night", "dark")),
+        nullptr, nullptr));
+    QSettings().setValue(QStringLiteral("theme/content"),
+                         QStringLiteral("night"));
+    QDir().mkpath(m_dir + QStringLiteral("/themes"));
+    reopen();
+    const auto before = storedSettings();
+    const Controls c(dialog());
+    folderBox(dialog())->setText(m_dir);
+    emit folderBox(dialog())->editingFinished();
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("blackboard"));
+    ContentTheme::active().reload();
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Night"));
+    c.cancel->click();
+    QCOMPARE(storedSettings(), before);
+  }
+
+  // With the drive unplugged, saving some other preference must not cost the
+  // reader the theme that is on it. Picking another theme still works.
+  void savingWhileTheFolderIsAwayKeepsTheThemeChoice() {
+    UserContent::setDir(m_dir + QStringLiteral("/away"));
+    QSettings s;
+    s.setValue(QStringLiteral("theme/content"), QStringLiteral("mine"));
+    s.setValue(QStringLiteral("theme/light"), QStringLiteral("mine-light"));
+    reopen();
+    const Controls c(dialog());
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("blackboard"));
+    QCOMPARE(c.light->currentData().toString(), QStringLiteral("whiteboard"));
+    c.size->setValue(20);
+    c.apply->click();
+    QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
+             QStringLiteral("mine"));
+    QCOMPARE(QSettings().value(QStringLiteral("theme/light")).toString(),
+             QStringLiteral("mine-light"));
+
+    // Choosing the one already shown counts as a choice.
+    c.theme->setFocus();
+    emit c.theme->activated(c.theme->currentIndex());
+    c.ok->click();
+    QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
+             QStringLiteral("blackboard"));
+    QCOMPARE(QSettings().value(QStringLiteral("theme/light")).toString(),
+             QStringLiteral("mine-light"));
+  }
+
+  // Deleting from a folder that isn't applied yet leaves the theme of the same
+  // name in the saved folder, and the choice of it, alone.
+  void deletingInAnotherFolderLeavesTheSavedChoice() {
+    QVERIFY(ContentTheme::importThemeFile(
+        themeFile(QStringLiteral("night.json"), themeJson("Night", "dark")),
+        nullptr, nullptr));
+    QSettings().setValue(QStringLiteral("theme/content"),
+                         QStringLiteral("night"));
+    const QString copy = writeFile(m_dir + QStringLiteral("/themes"),
+                                   QStringLiteral("night.content.json"),
+                                   themeJson("Night", "dark"));
+    reopen();
+    const Controls c(dialog());
+    folderBox(dialog())->setText(m_dir);
+    emit folderBox(dialog())->editingFinished();
+    answerNextMessageBox(QMessageBox::Yes);
+    toolButton(dialog(), QStringLiteral("Delete"), c.theme)->click();
+    QVERIFY(!QFile::exists(copy));
+    c.cancel->click();
+    QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
+             QStringLiteral("night"));
+    QVERIFY(
+        QFile::exists(ContentTheme::userThemePath(QStringLiteral("night"))));
+  }
+
   // Going back to the old folder within the dialog brings its theme back too.
   void clearingTheBoxGoesBackToTheUsualFolder() {
     QVERIFY(ContentTheme::importThemeFile(
@@ -808,7 +882,7 @@ private slots:
     box->setText(m_dir);
     QTest::keyClick(box, Qt::Key_Tab);
     emit box->editingFinished();
-    QCOMPARE(UserContent::dir(), m_dir);
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("blackboard"));
     box->clear();
     emit box->editingFinished();
     QCOMPARE(box->text(), QDir::toNativeSeparators(UserContent::defaultDir()));

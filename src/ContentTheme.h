@@ -3,6 +3,8 @@
 #include <QHash>
 #include <QString>
 
+#include "UserContent.h"
+
 // Loads a content theme JSON, resolves the structural QSS template against
 // it (plus font values from QSettings), and exposes the final stylesheet
 // for setDefaultStyleSheet on a QTextDocument.
@@ -44,24 +46,35 @@ public:
   // Point any theme setting whose imported theme file no longer exists back at
   // its default (see defaultThemeFor). Returns true if anything was rewritten.
   // A file that exists but won't parse is left alone: that is a theme being
-  // edited, not one that was removed. So is everything while the user's chosen
-  // content folder can't be reached.
+  // edited, not one that was removed. So is everything while
+  // themesUnreachable().
   static bool forgetMissingThemes();
+
+  // True if the user chose a content folder and its themes can't be read: an
+  // unplugged drive, or a share that isn't mounted. The mount point of one can
+  // still be there, as an empty folder, so it is the themes folder that counts.
+  static bool themesUnreachable();
+
+  // The functions below look in the content folder in use, unless given
+  // another one. Preferences does that to show a folder before it is applied.
 
   // All selectable theme ids. Bundled ids first (walks :/themes/), then any
   // user-imported ids whose stem doesn't shadow a bundled one (walks
   // userThemesDir()). Each group is sorted; the .content.json suffix is
   // stripped.
-  static QStringList availableThemes();
+  static QStringList
+  availableThemes(const QString &contentDir = UserContent::dir());
 
   // The human-readable "name" field from a theme's JSON (e.g. "Blackboard"
   // for the "blackboard" id), resolving bundled or user themes. Falls back
   // to the id verbatim if the JSON is missing or doesn't set a name.
-  static QString displayNameFor(const QString &id);
+  static QString displayNameFor(const QString &id,
+                                const QString &contentDir = UserContent::dir());
 
   // The "type" field ("light" or "dark") from a theme's JSON, bundled or
   // user. Empty if unset. Used to bucket themes into the light/dark pickers.
-  static QString typeFor(const QString &id);
+  static QString typeFor(const QString &id,
+                         const QString &contentDir = UserContent::dir());
 
   // True if <id> is a bundled (qrc) theme. Bundled themes are read-only:
   // they cannot be imported over or deleted.
@@ -69,10 +82,11 @@ public:
 
   // User-space themes directory (created lazily on import): "themes" inside
   // the user's content folder (see UserContent.h).
-  static QString userThemesDir();
+  static QString userThemesDir(const QString &contentDir = UserContent::dir());
 
   // Absolute path of a user theme's JSON file, whether or not it exists.
-  static QString userThemePath(const QString &id);
+  static QString userThemePath(const QString &id,
+                               const QString &contentDir = UserContent::dir());
 
   // Copy a theme JSON from srcPath into userThemesDir(), normalizing its
   // name to <id>.content.json. Validates that it parses as a theme object
@@ -81,10 +95,12 @@ public:
   // id; on failure returns false and sets *error to a user-facing message.
   // Overwrites an existing user theme of the same id.
   static bool importThemeFile(const QString &srcPath, QString *outId,
-                              QString *error);
+                              QString *error,
+                              const QString &contentDir = UserContent::dir());
 
   // Delete a user theme by id. No-op returning false for bundled ids.
-  static bool removeUserTheme(const QString &id);
+  static bool removeUserTheme(const QString &id,
+                              const QString &contentDir = UserContent::dir());
 
   // Resolved stylesheet ready for QTextDocument::setDefaultStyleSheet.
   QString qss() const;

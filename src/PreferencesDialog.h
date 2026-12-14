@@ -31,10 +31,6 @@ public:
   // into the next opening.
   void reload();
 
-  // Cancel, Esc and the close button. Puts back the content folder that was in
-  // use, unless the new one has been applied.
-  void reject() override;
-
 signals:
   // Emitted after the user clicks Apply or OK and the new values have
   // been persisted to QSettings. MainWindow listens to this and
@@ -85,10 +81,15 @@ private:
   // manual, light, and dark Reload buttons.
   void refreshThemeFromCombo(QComboBox *combo, const QString &settingsKey);
 
-  // Switch to the content folder typed in the box and list its themes. Takes
-  // effect at once, so the pickers, Import, Delete and Reload all work on the
-  // folder the box shows; reject() undoes it.
+  // Look in the content folder typed in the box from now on, and list its
+  // themes. The pickers, Import and Delete all work on the folder the box
+  // shows; documents keep using the saved one until OK or Apply.
   void useTypedContentFolder();
+
+  // Fill all three pickers from the folder in the box, selecting <wanted>
+  // (manual, light, dark). One that isn't there is remembered in
+  // m_missingTheme, and its picker shows the default for that setting.
+  void showThemes(const QStringList &wanted);
 
   // Build a "picker row": <combo> followed by per-theme Reload/Delete
   // codicon buttons, returned via <refresh>/<del> for wiring and visibility.
@@ -123,10 +124,11 @@ private:
   QString m_proseDefaultShown;
   QString m_monoDefaultShown;
   QLineEdit *m_contentFolder = nullptr;
-  // The folder Cancel goes back to.
-  QString m_appliedContentFolder;
+  // The folder the box shows, which is the saved one until it is edited.
+  QString m_folder;
   // For each theme picker (manual, light, dark), the theme it would show if the
-  // current content folder had it. Empty when it shows what was picked.
+  // current content folder had it. Empty when it shows what was picked, and
+  // once the user picks something themselves.
   QString m_missingTheme[3];
   QCheckBox *m_outlineDefault = nullptr;
   QCheckBox *m_propertiesDefault = nullptr;
