@@ -171,11 +171,6 @@ QHBoxLayout *PreferencesDialog::makeThemeRow(QComboBox *combo,
 PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
   setWindowTitle(tr("Preferences"));
 
-  // Force native window creation so the DWM dark-titlebar opt-in has an HWND to
-  // target; the helper is a no-op on non-Windows builds.
-  (void)winId();
-  applyWindowsChrome(this);
-
   // The pages are listed at the side, with the chosen one beside the list.
   auto *outer = new QHBoxLayout(this);
   outer->setContentsMargins(0, 0, 0, 0);
@@ -400,6 +395,12 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
   reload();
+
+  // Last, since it creates the window on Windows. One created before the dialog
+  // has its size goes back to that size on its way to another screen, and the
+  // dialog is laid out far too small.
+  resize(sizeHint());
+  applyWindowsChrome(this);
 }
 
 void PreferencesDialog::reload() {
