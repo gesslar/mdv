@@ -49,6 +49,16 @@ To stop one document from updating by itself, right-click its tab and turn off
   kept. Click it to copy that, or right-click it and choose **Open Containing
   Folder**.
 
+## Full screen
+
+Press `F11`, or choose **View → Full Screen**, to fill the screen with the page
+you are reading. `Esc` or `F11` brings the rest of mdv back, and so does
+**Leave Full Screen** when you right-click the page. The scroll bar shows while
+you scroll.
+
+To start that way, run `mdv --fullscreen notes.md todo.md`. The last file is the
+one you see.
+
 ## Tabs and splits
 
 - Drag a tab to reorder it, or drop it at the edge of the page to split the
@@ -105,6 +115,7 @@ menus show the right one.
 | Split right | `Ctrl+\` |
 | Split down | `Ctrl+Shift+\` |
 | Reload the document | `Ctrl+R` or `F5` |
+| Full screen, on or off | `F11` |
 | Find | `Ctrl+F` |
 | Next match | `F3` |
 | Previous match | `Shift+F3` |

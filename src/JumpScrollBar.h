@@ -45,6 +45,7 @@ private:
   void onAction(int action);
   bool canGlide() const;
 
+  QWidget *m_page = nullptr;  // what it scrolls
   QVariantAnimation *m_glide = nullptr;
   bool m_smooth = true;
   bool m_ownMove = false;  // the change under way is the glide's, or a probe

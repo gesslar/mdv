@@ -19,6 +19,7 @@
 class FindBar;
 class JumpScrollBar;
 class OutlinePanel;
+class OverlayScrollBar;
 class QFile;
 class QFileSystemWatcher;
 class QSplitter;
@@ -95,6 +96,10 @@ public:
   bool outlineVisible() const { return m_outlineVisible; }
   void setOutlineVisible(bool on);
   void toggleOutline() { setOutlineVisible(!m_outlineVisible); }
+
+  // Nothing but the page, for full screen: no outline, no frame, and scrollbars
+  // only while scrolling. outlineVisible() keeps its answer for afterwards.
+  void setPageOnly(bool on);
 
   // Properties panel: the document's front matter, drawn at the top of the
   // page as a bar that expands to the list. Two independent states, both per
@@ -211,6 +216,10 @@ private:
   QTextBrowser *m_browser = nullptr;
   // The browser's vertical scrollbar, which glides when the page jumps.
   JumpScrollBar *m_vbar = nullptr;
+  // What shows instead of the scrollbars in full screen.
+  QList<OverlayScrollBar *> m_overlayBars;
+  bool m_pageOnly = false;
+  int m_frameShape = 0;  // the browser's, outside full screen
   QSplitter *m_splitter = nullptr;
   OutlinePanel *m_outline = nullptr;
   FindBar *m_findBar = nullptr;

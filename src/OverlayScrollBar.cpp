@@ -1,0 +1,81 @@
+#include "OverlayScrollBar.h"
+
+#include <QAbstractScrollArea>
+#include <QEvent>
+#include <QSignalBlocker>
+#include <QTimer>
+
+namespace {
+
+// How long it stays after the page stops moving.
+constexpr int kLingerMs = 1000;
+
+}  // namespace
+
+OverlayScrollBar::OverlayScrollBar(Qt::Orientation orientation,
+                                   QAbstractScrollArea *page)
+    : QScrollBar(orientation, page), m_page(page),
+      m_real(orientation == Qt::Vertical ? page->verticalScrollBar()
+                                         : page->horizontalScrollBar()),
+      m_hide(new QTimer(this)) {
+  hide();
+  setCursor(Qt::ArrowCursor);
+  m_hide->setSingleShot(true);
+  m_hide->setInterval(kLingerMs);
+  connect(m_hide, &QTimer::timeout, this, [this] {
+    // Not from under the pointer.
+    if(isSliderDown() || underMouse()) m_hide->start();
+    else hide();
+  });
+  connect(m_real, &QAbstractSlider::valueChanged, this,
+          &OverlayScrollBar::reveal);
+  connect(m_real, &QAbstractSlider::rangeChanged, this,
+          &OverlayScrollBar::follow);
+  connect(this, &QAbstractSlider::valueChanged, m_real,
+          &QAbstractSlider::setValue);
+  page->installEventFilter(this);
+}
+
+void OverlayScrollBar::setActive(bool on) {
+  m_active = on;
+  if(!on) {
+    m_hide->stop();
+    hide();
+  }
+}
+
+void OverlayScrollBar::follow() {
+  const QSignalBlocker quiet(this);  // the page is already there
+  setPageStep(m_real->pageStep());
+  setSingleStep(m_real->singleStep());
+  setRange(m_real->minimum(), m_real->maximum());
+  setValue(m_real->value());
+  if(maximum() <= minimum()) hide();
+}
+
+void OverlayScrollBar::reveal() {
+  if(!m_active) return;
+  follow();
+  if(maximum() <= minimum()) return;
+  place();
+  show();
+  raise();
+  m_hide->start();
+}
+
+void OverlayScrollBar::place() {
+  const QRect page = m_page->rect();
+  const QSize size = sizeHint();
+  if(orientation() == Qt::Vertical)
+    setGeometry(page.right() + 1 - size.width(), 0, size.width(),
+                page.height());
+  else
+    setGeometry(0, page.bottom() + 1 - size.height(), page.width(),
+                size.height());
+}
+
+bool OverlayScrollBar::eventFilter(QObject *watched, QEvent *event) {
+  if(watched == m_page && event->type() == QEvent::Resize && isVisible())
+    place();
+  return QScrollBar::eventFilter(watched, event);
+}

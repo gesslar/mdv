@@ -55,8 +55,11 @@ The packages and repositories are signed with the key published at
   off in Preferences
 - **Zoom** — `Ctrl`+scroll, `Ctrl`+`+`/`-` (`Ctrl`+`0` resets), or the zoom
   buttons at the right of the status bar, which show the current percentage
+- **Full screen** — `F11` fills the screen with the page and nothing else; `Esc`
+  or `F11` leaves it
 - **Help** — press `F1` for a guide to everything above, itself a Markdown file
-- **CLI** — pass one or more file paths: `mdv a.md b.md`
+- **CLI** — pass one or more file paths: `mdv a.md b.md`. With
+  `--fullscreen`, the last one opens in full screen
 
 ## Building
 

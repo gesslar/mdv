@@ -58,7 +58,11 @@ int main(int argc, char *argv[]) {
   parser.setApplicationDescription("An offline Markdown viewer.");
   parser.addHelpOption();
   parser.addVersionOption();
-  parser.addPositionalArgument("file", "Markdown file to open.", "[file]");
+  parser.addPositionalArgument("file", "Markdown file to open.", "[file...]");
+  const QCommandLineOption fullScreen(
+      QStringLiteral("fullscreen"),
+      "Show the last file in full screen. Esc or F11 leaves it.");
+  parser.addOption(fullScreen);
   parser.process(app);
 
   MainWindow window;
@@ -69,10 +73,17 @@ int main(int argc, char *argv[]) {
     window.raise();
     window.activateWindow();
   };
-  window.show();
 
   const QStringList args = parser.positionalArguments();
-  for(const QString &path : args) window.openFile(path);
+  // From the start, rather than as an ordinary window first.
+  if(parser.isSet(fullScreen) && !args.isEmpty()) window.setFullScreen(true);
+  window.show();
+
+  DocumentView *shown = nullptr;
+  for(const QString &path : args)
+    if(DocumentView *doc = window.openFile(path)) shown = doc;
+  // Nothing to fill the screen with.
+  if(!shown) window.setFullScreen(false);
 
   return app.exec();
 }

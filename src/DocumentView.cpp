@@ -58,6 +58,7 @@
 #include "LineMap.h"
 #include "Markdown.h"
 #include "OutlinePanel.h"
+#include "OverlayScrollBar.h"
 #include "PagePatch.h"
 
 namespace {
@@ -194,6 +195,8 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   m_browser = browser;
   m_vbar = new JumpScrollBar(Qt::Vertical, m_browser);
   m_browser->setVerticalScrollBar(m_vbar);
+  for(Qt::Orientation o : {Qt::Vertical, Qt::Horizontal})
+    m_overlayBars << new OverlayScrollBar(o, m_browser);
   applySmoothJumping();
   // Handle every link click ourselves. With openLinks left on, QTextBrowser
   // navigates the view onto the target (setSource) — which for a local file
@@ -932,7 +935,7 @@ void DocumentView::setOutlineVisible(bool on) {
   if(m_outlineVisible == on) return;
   if(!on && m_outline->width() > 0) m_outlineWidth = m_outline->width();
   m_outlineVisible = on;
-  m_outline->setVisible(on);
+  m_outline->setVisible(on && !m_pageOnly);
   if(on) applyOutlineArrangement();  // restore the panel's splitter share
 
   // Visibility is per-document runtime state — the "show outline by default"
@@ -941,6 +944,23 @@ void DocumentView::setOutlineVisible(bool on) {
   QSettings().setValue(QStringLiteral("outline/width"), m_outlineWidth);
 
   emit outlineVisibilityChanged(on);
+}
+
+void DocumentView::setPageOnly(bool on) {
+  if(m_pageOnly == on) return;
+  if(on) {
+    if(m_outline->isVisible()) m_outlineWidth = m_outline->width();
+    m_frameShape = m_browser->frameShape();
+  }
+  m_pageOnly = on;
+
+  m_outline->setVisible(m_outlineVisible && !on);
+  if(m_outlineVisible && !on) applyOutlineArrangement();
+  m_browser->setFrameShape(on ? QFrame::NoFrame : QFrame::Shape(m_frameShape));
+  const auto policy = on ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAsNeeded;
+  m_browser->setVerticalScrollBarPolicy(policy);
+  m_browser->setHorizontalScrollBarPolicy(policy);
+  for(OverlayScrollBar *bar : std::as_const(m_overlayBars)) bar->setActive(on);
 }
 
 void DocumentView::toggleOutlineSide() {
@@ -1297,6 +1317,14 @@ void DocumentView::onContextMenuRequested(const QPoint &pos) {
   if(group) {
     menu->addSeparator();
     group->populateTabContextMenu(menu, this);
+  }
+  // With the menu bar gone, a way back for anyone who doesn't know the key.
+  if(window()->isFullScreen()) {
+    menu->addSeparator();
+    connect(menu->addAction(tr("Leave &Full Screen")), &QAction::triggered,
+            window(), [w = window()] {
+              w->setWindowState(w->windowState() & ~Qt::WindowFullScreen);
+            });
   }
 
   menu->exec(m_browser->mapToGlobal(pos));

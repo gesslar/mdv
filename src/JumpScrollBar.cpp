@@ -18,7 +18,8 @@ constexpr int kGlideMs = 200;
 }  // namespace
 
 JumpScrollBar::JumpScrollBar(Qt::Orientation orientation, QWidget *parent)
-    : QScrollBar(orientation, parent), m_glide(new QVariantAnimation(this)) {
+    : QScrollBar(orientation, parent), m_page(parent),
+      m_glide(new QVariantAnimation(this)) {
   m_glide->setDuration(kGlideMs);
   m_glide->setEasingCurve(QEasingCurve::OutCubic);
   connect(m_glide, &QVariantAnimation::valueChanged, this,
@@ -42,7 +43,9 @@ int JumpScrollBar::destination() const {
 }
 
 bool JumpScrollBar::canGlide() const {
-  return m_smooth && isVisible() &&
+  // The page, not the bar, which full screen keeps hidden.
+  const QWidget *page = m_page ? m_page : this;
+  return m_smooth && page->isVisible() &&
          style()->styleHint(QStyle::SH_Widget_Animation_Duration, nullptr,
                             this) > 0;
 }

@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QSplitter>
+#include <QTabBar>
 #include <QVBoxLayout>
 
 #include "DocumentView.h"
@@ -193,6 +194,7 @@ void EditorArea::onGroupEmpty() {
     survivor->setParent(nullptr);  // detach from parentSplit
     replaceInParent(parentSplit, survivor);
     parentSplit->deleteLater();
+    m_sizesBefore.remove(parentSplit);
   }
 
   // The active group is gone: promote a surviving group so File→Open has a
@@ -208,7 +210,9 @@ void EditorArea::onGroupEmpty() {
 
 void EditorArea::onGroupCurrentDocumentChanged(DocumentView *doc) {
   // Only the active group's current-doc changes surface upward.
-  if(sender() == m_active) emit currentDocumentChanged(doc);
+  if(sender() != m_active) return;
+  if(m_fullScreen) applyFullScreen();  // it may be a new one
+  emit currentDocumentChanged(doc);
 }
 
 void EditorArea::onFocusChanged(QWidget *, QWidget *now) {
@@ -234,7 +238,57 @@ void EditorArea::setRoot(QWidget *w) {
 void EditorArea::setActive(EditorGroup *group) {
   if(m_active == group) return;
   m_active = group;
+  if(m_fullScreen) applyFullScreen();
   emit currentDocumentChanged(group ? group->currentDocument() : nullptr);
+}
+
+void EditorArea::setFullScreen(bool on) {
+  if(m_fullScreen == on) return;
+  m_fullScreen = on;
+  applyFullScreen();
+}
+
+void EditorArea::applyFullScreen() {
+  // The active group first, and the focus in it: hiding a group that has the
+  // focus would pass it on to some other one.
+  if(m_active) {
+    m_active->show();
+    const QWidget *focus = QApplication::focusWidget();
+    if(m_fullScreen && focus && isAncestorOf(focus) &&
+       !m_active->isAncestorOf(focus)) {
+      if(DocumentView *doc = m_active->currentDocument()) doc->setFocus();
+      else m_active->setFocus();
+    }
+  }
+  showGroups(m_root);
+  if(!m_fullScreen) m_sizesBefore.clear();
+
+  const auto groups = allGroups();
+  for(EditorGroup *group : groups) {
+    group->tabBar()->setVisible(!m_fullScreen);
+    for(int i = 0; i < group->count(); ++i)
+      if(DocumentView *doc = group->documentAt(i))
+        doc->setPageOnly(m_fullScreen);
+  }
+}
+
+void EditorArea::showGroups(QWidget *w) {
+  auto *split = qobject_cast<QSplitter *>(w);
+  if(!split) return;
+  if(m_fullScreen && !m_sizesBefore.contains(split))
+    m_sizesBefore.insert(split, split->sizes());
+  for(int i = 0; i < split->count(); ++i) {
+    QWidget *child = split->widget(i);
+    child->setVisible(!m_fullScreen || child == m_active ||
+                      child->isAncestorOf(m_active));
+    showGroups(child);
+  }
+  if(m_fullScreen) return;
+  // Evenly, if it came about or changed in full screen.
+  const QList<int> sizes = m_sizesBefore.value(split);
+  split->setSizes(sizes.size() == split->count()
+                      ? sizes
+                      : QList<int>(split->count(), 1 << 16));
 }
 
 void EditorArea::registerGroup(EditorGroup *group) {
