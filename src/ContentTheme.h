@@ -31,7 +31,8 @@ public:
   // Re-read the currently-selected theme name from QSettings and reload the
   // JSON. Runs at startup and whenever Preferences or the system colour
   // scheme changes. A setting that names an imported theme whose file is gone
-  // (deleted outside mdv) is first reset to its default, exactly as deleting
+  // (deleted outside mdv) is first reset to its default (see
+  // forgetMissingThemes for when), exactly as deleting
   // it in Preferences would have done.
   void reload();
 
@@ -46,14 +47,13 @@ public:
   // Point any theme setting whose imported theme file no longer exists back at
   // its default (see defaultThemeFor). Returns true if anything was rewritten.
   // A file that exists but won't parse is left alone: that is a theme being
-  // edited, not one that was removed. So is everything while
-  // themesUnreachable().
+  // edited, not one that was removed.
+  //
+  // Only for the default content folder. One the user chose can be on a drive
+  // or a share that comes and goes, and nothing tells "deleted" from "not here
+  // now" for certain. There, a missing theme stays chosen until the user picks
+  // another or deletes it in Preferences.
   static bool forgetMissingThemes();
-
-  // True if the user chose a content folder and its themes can't be read: an
-  // unplugged drive, or a share that isn't mounted. The mount point of one can
-  // still be there, as an empty folder, so it is the themes folder that counts.
-  static bool themesUnreachable();
 
   // The functions below look in the content folder in use, unless given
   // another one. Preferences does that to show a folder before it is applied.

@@ -237,14 +237,8 @@ QString ContentTheme::defaultThemeFor(const QString &settingsKey) {
              : QStringLiteral("blackboard");
 }
 
-bool ContentTheme::themesUnreachable() {
-  return UserContent::isChosen() && !QFileInfo(userThemesDir()).isReadable();
-}
-
 bool ContentTheme::forgetMissingThemes() {
-  // With the whole folder out of reach, the themes in it aren't gone. Keep the
-  // choices for when it is back.
-  if(themesUnreachable()) return false;
+  if(UserContent::isChosen()) return false;
 
   QSettings s;
   bool changed = false;

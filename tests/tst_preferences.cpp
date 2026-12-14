@@ -844,6 +844,35 @@ private slots:
              QStringLiteral("mine-light"));
   }
 
+  // The drive coming back with the dialog open is no reason to save the default
+  // it was showing. Nor is an empty folder, such as Open makes.
+  void theThemeChoiceSurvivesTheFolderComingBack_data() {
+    QTest::addColumn<bool>("withTheTheme");
+    QTest::newRow("with the theme") << true;
+    QTest::newRow("empty") << false;
+  }
+
+  void theThemeChoiceSurvivesTheFolderComingBack() {
+    QFETCH(bool, withTheTheme);
+    const QString away = m_dir + QStringLiteral("/away");
+    UserContent::setDir(away);
+    QSettings().setValue(QStringLiteral("theme/content"),
+                         QStringLiteral("mine"));
+    reopen();
+    const Controls c(dialog());
+    QVERIFY(QDir().mkpath(away + QStringLiteral("/themes")));
+    if(withTheTheme)
+      writeFile(away + QStringLiteral("/themes"),
+                QStringLiteral("mine.content.json"), themeJson("Mine", "dark"));
+    c.ok->click();
+    ContentTheme::active().reload();
+    QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
+             QStringLiteral("mine"));
+    QCOMPARE(ContentTheme::active().name(), withTheTheme
+                                                ? QStringLiteral("Mine")
+                                                : QStringLiteral("Blackboard"));
+  }
+
   // Deleting from a folder that isn't applied yet leaves the theme of the same
   // name in the saved folder, and the choice of it, alone.
   void deletingInAnotherFolderLeavesTheSavedChoice() {

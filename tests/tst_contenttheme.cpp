@@ -600,7 +600,6 @@ private slots:
     UserContent::setDir(away);
     QSettings().setValue(QStringLiteral("theme/content"),
                          QStringLiteral("mine"));
-    QVERIFY(ContentTheme::themesUnreachable());
     QTest::ignoreMessage(QtWarningMsg,
                          "ContentTheme: failed to load theme 'mine'");
     ContentTheme::active().reload();
