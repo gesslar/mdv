@@ -228,6 +228,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   splitDownAction->setShortcut(QKeySequence(tr("Ctrl+Shift+\\")));
   connect(splitDownAction, &QAction::triggered, this, &MainWindow::onSplitDown);
 
+  m_pinAction = viewMenu->addAction(tr("&Pin Tab"));
+  m_pinAction->setCheckable(true);
+  m_pinAction->setShortcut(QKeySequence(Qt::Key_F8));
+  connect(m_pinAction, &QAction::toggled, this, [this](bool on) {
+    if(auto *doc = m_area->currentDocument()) doc->setPinned(on);
+  });
+  syncPinAction(m_area->currentDocument());
+
   // Tab navigation / reordering shortcuts. No menu items — these are
   // pure keyboard affordances that everybody-expects. addAction() puts
   // them in scope for the window's shortcut context without showing them
@@ -334,6 +342,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   viewMenu->addSeparator();
   m_outlineAction = viewMenu->addAction(tr("Show &Outline"));
   m_outlineAction->setCheckable(true);
+  m_outlineAction->setShortcut(QKeySequence(Qt::Key_F9));
   connect(m_outlineAction, &QAction::toggled, this, [this](bool on) {
     if(auto *doc = m_area->currentDocument()) doc->setOutlineVisible(on);
   });
@@ -664,6 +673,7 @@ void MainWindow::onCurrentDocumentChanged(DocumentView *doc) {
   if(m_fullScreenAction) m_fullScreenAction->setEnabled(doc || isFullScreen());
   m_reloadAction->setEnabled(doc != nullptr);
   syncOutlineAction(doc);
+  syncPinAction(doc);
   syncPropertiesAction(doc);
   syncZoom(doc);
 
@@ -731,6 +741,18 @@ void MainWindow::syncOutlineAction(DocumentView *doc) {
   if(doc)
     m_outlineConn = connect(doc, &DocumentView::outlineVisibilityChanged,
                             m_outlineAction, &QAction::setChecked);
+}
+
+void MainWindow::syncPinAction(DocumentView *doc) {
+  disconnect(m_pinConn);
+  m_pinAction->setEnabled(doc != nullptr);
+  {
+    const QSignalBlocker block(m_pinAction);
+    m_pinAction->setChecked(doc && doc->isPinned());
+  }
+  if(doc)
+    m_pinConn = connect(doc, &DocumentView::pinnedChanged, m_pinAction,
+                        &QAction::setChecked);
 }
 
 void MainWindow::syncPropertiesAction(DocumentView *doc) {

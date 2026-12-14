@@ -727,7 +727,7 @@ private slots:
         ++checked;
       }
     }
-    QCOMPARE(checked, 23);
+    QCOMPARE(checked, 25);
   }
 
   void preferencesCanBeOpenedFromTheKeyboard() {
@@ -890,6 +890,46 @@ private slots:
     settle();
     QVERIFY(!outline->isEnabled());
     QVERIFY(!outline->isChecked());
+  }
+
+  void f9ShowsAndHidesTheOutline() {
+    DocumentView *a = window()->openFile(file(QStringLiteral("a.md")));
+    window()->activateWindow();
+    QTRY_VERIFY(QApplication::activeWindow() == window());
+    QTest::keyClick(window(), Qt::Key_F9);
+    QVERIFY(a->outlineVisible());
+    QTest::keyClick(window(), Qt::Key_F9);
+    QVERIFY(!a->outlineVisible());
+  }
+
+  // === View ▸ Pin Tab =====================================================
+
+  void f8PinsAndUnpinsTheCurrentTab() {
+    QAction *pin =
+        menuAction(QStringLiteral("View"), QStringLiteral("Pin Tab"));
+    QVERIFY(pin);
+    QVERIFY(!pin->isEnabled());  // nothing open
+
+    DocumentView *a = window()->openFile(file(QStringLiteral("a.md")));
+    DocumentView *b = window()->openFile(file(QStringLiteral("b.md")));
+    window()->activateWindow();
+    QTRY_VERIFY(QApplication::activeWindow() == window());
+    QTest::keyClick(window(), Qt::Key_F8);
+    QVERIFY(b->isPinned());
+    QVERIFY(!a->isPinned());
+    QCOMPARE(area()->currentDocument(), b);
+    QVERIFY(pin->isChecked());
+
+    // The menu follows the current tab, and a pin changed elsewhere.
+    group()->setCurrentIndex(group()->indexOf(a));
+    QVERIFY(!pin->isChecked());
+    QVERIFY(b->isPinned());
+    a->setPinned(true);
+    QVERIFY(pin->isChecked());
+
+    QTest::keyClick(window(), Qt::Key_F8);
+    QVERIFY(!a->isPinned());
+    QVERIFY(b->isPinned());
   }
 
   // === View ▸ Full Screen =================================================
