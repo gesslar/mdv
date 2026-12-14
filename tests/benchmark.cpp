@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <functional>
 #include <memory>
@@ -54,6 +55,7 @@
 #endif
 
 using namespace mdvtest;
+using namespace std::chrono_literals;
 
 namespace {
 
@@ -61,6 +63,17 @@ namespace {
 // different versions aren't compared.
 constexpr int kVersion = 1;
 constexpr int kPasses = 7;
+
+// How long to let timers and deferred work run, between measurements...
+constexpr auto kRest = 20ms;
+// ...and where something slower has to finish first: a new window, the file
+// watcher starting up, memory being given back.
+constexpr auto kSettle = 200ms;
+// How often to look at what the page shows.
+constexpr auto kLookEvery = 2ms;
+// When to give up on something that should have happened long ago.
+constexpr auto kGiveUp = 10s;
+constexpr int kGiveUpMs = std::chrono::milliseconds(kGiveUp).count();
 
 [[noreturn]] void fail(const QString &why) {
   QTextStream(stderr) << "benchmark: " << why << '\n';
@@ -171,7 +184,7 @@ QString powerSetting() {
   // "powermode 2" on Macs with a choice of three, "lowpowermode 1" on others.
   QProcess pmset;
   pmset.start(QStringLiteral("/usr/bin/pmset"), {QStringLiteral("-g")});
-  if(!pmset.waitForFinished(5000)) return {};
+  if(!pmset.waitForFinished(kGiveUpMs)) return {};
   for(const QByteArray &line : pmset.readAllStandardOutput().split('\n')) {
     const QByteArrayList part = line.simplified().split(' ');
     if(part.size() < 2 || !part[0].endsWith("powermode")) continue;
@@ -375,13 +388,13 @@ double timed(const std::function<void()> &work) {
 }
 
 // Let timers and deferred deletes run between two measurements.
-void rest(int ms = 20) {
+void rest(std::chrono::milliseconds time = kRest) {
   QElapsedTimer timer;
   timer.start();
   do {
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+    QCoreApplication::processEvents(QEventLoop::AllEvents, kLookEvery);
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-  } while(timer.elapsed() < ms);
+  } while(timer.durationElapsed() < time);
 }
 
 QByteArray prose(int paragraphs) {
@@ -555,7 +568,7 @@ void measureDocument(Run &run, const QString &key, const QString &name,
 void measureLive(Run &run) {
   resetState();
   constexpr int kWrites = 40;
-  constexpr int kEvery = 100;
+  constexpr auto kEvery = 100ms;
   const QByteArray body = prose(800);
   const auto content = [&](int version) {
     QByteArray md = "Status " + QByteArray::number(version) + "\n\n" + body;
@@ -572,7 +585,7 @@ void measureLive(Run &run) {
   require(view != nullptr, "opening the live file");
   finish(&area, view);
   vbarOf(view)->setValue(vbarOf(view)->maximum() / 2);
-  rest(300);
+  rest(kSettle);
 
   QTextBrowser *browser = browserOf(view);
   const int reading = browser->cursorForPosition(QPoint(2, 40)).blockNumber();
@@ -592,8 +605,8 @@ void measureLive(Run &run) {
   const std::unique_ptr<QThread> writer(QThread::create([&] {
     for(int version = 1; version <= kWrites; ++version) {
       const QByteArray next = content(version);
-      const qint64 early = qint64(version) * kEvery - clock.elapsed();
-      if(early > 0) QThread::msleep(early);
+      const auto early = version * kEvery - clock.durationElapsed();
+      if(early > 0ms) QThread::sleep(early);
       writtenAt[version] = clock.elapsed();
       writeFile(sandbox().path(), name, next);
     }
@@ -602,9 +615,10 @@ void measureLive(Run &run) {
 
   int seen = 0, updates = 0, moved = 0;
   double late = 0;
-  while(seen < kWrites && clock.elapsed() < kWrites * kEvery + 10000) {
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 2);
-    QThread::usleep(200);
+  while(seen < kWrites &&
+        clock.durationElapsed() < kWrites * kEvery + kGiveUp) {
+    QCoreApplication::processEvents(QEventLoop::AllEvents, kLookEvery);
+    QThread::sleep(200us);  // or this spins, and competes with the writer
     const int now =
         browser->document()->firstBlock().text().section(' ', 1).toInt();
     moved = std::max(moved, std::abs(y() - start));
@@ -638,13 +652,13 @@ void measureMemory(Run &run) {
   // Once, so what is loaded on first use isn't counted against the document.
   finish(&area, area.openFile(path));
   area.activeGroup()->closeTab(0);
-  rest(200);
+  rest(kSettle);
 
   const double empty = memoryNow();
   DocumentView *view = area.openFile(path);
   finish(&area, view);
   view->setWatching(false);
-  rest(200);
+  rest(kSettle);
   const double one = memoryNow();
   const auto reloads = [&](int from, int count) {
     for(int i = from; i < from + count; ++i) {
@@ -652,9 +666,9 @@ void measureMemory(Run &run) {
                 "Version " + QByteArray::number(i) + "\n\n" + text);
       view->reload();
       finish(&area, view);
-      rest(1);
+      rest(1ms);
     }
-    rest(200);
+    rest(kSettle);
   };
   reloads(0, 10);
   const double before = memoryNow();
@@ -682,7 +696,7 @@ void measureStart(Run &run) {
     const double ms = timed([&] {
       child.start(QCoreApplication::applicationFilePath(),
                   {QStringLiteral("--start"), path});
-      require(child.waitForFinished(60000) && child.exitCode() == 0,
+      require(child.waitForFinished(kGiveUpMs) && child.exitCode() == 0,
               "starting mdv");
     });
     if(i == 0 || ms < best) best = ms;
