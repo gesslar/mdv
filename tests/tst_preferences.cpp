@@ -18,6 +18,7 @@
 #include "PreferencesDialog.h"
 #include "TestSupport.h"
 #include "UserContent.h"
+#include "UserGrammars.h"
 
 using namespace mdvtest;
 
@@ -939,8 +940,9 @@ private slots:
     pushButton(dialog(), QStringLiteral("Open"))->click();
     QDesktopServices::unsetUrlHandler(QStringLiteral("file"));
     // The folder is created on demand so there is something to open, with a
-    // place for themes inside it.
+    // place for themes and one for grammars inside it.
     QVERIFY(QDir(ContentTheme::userThemesDir()).exists());
+    QVERIFY(QDir(UserGrammars::dir()).exists());
     QCOMPARE(catcher.urls.size(), 1);
     QCOMPARE(QDir(catcher.urls[0].toLocalFile()).absolutePath(),
              QDir(UserContent::dir()).absolutePath());

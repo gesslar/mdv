@@ -1,0 +1,45 @@
+#pragma once
+
+#include <functional>
+#include <memory>
+
+#include <QJsonObject>
+#include <QString>
+#include <QStringView>
+
+#include <KSyntaxHighlighting/Theme>
+
+// Colors code with a TextMate grammar (.tmLanguage), the format VS Code,
+// Sublime Text and others use. It works the way VS Code does: line by line,
+// with a stack of the begin/end rules that are still open.
+//
+// A grammar names things with scopes ("keyword.control.lpc"). Those are mapped
+// onto KSyntaxHighlighting's text styles, so a theme colors a user's language
+// with the same syntax.* keys as a built-in one.
+//
+// Left out: injections (grammars that add to other grammars).
+class TextMateGrammar {
+public:
+  using Style = KSyntaxHighlighting::Theme::TextStyle;
+  // Finds another grammar by its scope name, for a rule that includes it. An
+  // empty object if there is none.
+  using Lookup = std::function<QJsonObject(const QString &scopeName)>;
+  // Receives the code piece by piece, in order and complete: the pieces put
+  // together are exactly the code that went in.
+  using Sink = std::function<void(QStringView text, Style style)>;
+
+  TextMateGrammar(const QJsonObject &grammar, Lookup lookup);
+  ~TextMateGrammar();
+  TextMateGrammar(const TextMateGrammar &) = delete;
+  TextMateGrammar &operator=(const TextMateGrammar &) = delete;
+
+  void highlight(const QString &code, const Sink &sink);
+
+  // The grammar in a file, JSON or the older XML property list. On failure the
+  // object is empty and *error says why.
+  static QJsonObject readFile(const QString &path, QString *error);
+
+private:
+  class Private;
+  std::unique_ptr<Private> d;
+};

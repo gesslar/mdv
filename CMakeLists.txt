@@ -418,6 +418,12 @@ qt_add_library(mdv_core OBJECT
     src/Markdown.h
     src/Highlighter.cpp
     src/Highlighter.h
+    src/TextMateGrammar.cpp
+    src/TextMateGrammar.h
+    src/TextMateRegex.cpp
+    src/TextMateRegex.h
+    src/UserGrammars.cpp
+    src/UserGrammars.h
     src/PreferencesDialog.cpp
     src/PreferencesDialog.h
     resources/resources.qrc

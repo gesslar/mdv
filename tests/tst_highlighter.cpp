@@ -8,7 +8,10 @@
 
 #include "ContentTheme.h"
 #include "Highlighter.h"
+#include "Markdown.h"
 #include "TestSupport.h"
+#include "TextMateRegex.h"
+#include "UserGrammars.h"
 
 using mdv::highlightCode;
 
@@ -33,6 +36,30 @@ void useTheme(const QByteArray &colorsJson) {
       mdvtest::sandbox().path(), QStringLiteral("highlighter-theme.json"),
       "{\"name\":\"T\",\"type\":\"dark\",\"colors\":" + colorsJson + "}");
   QVERIFY(ContentTheme::active().loadFile(path));
+}
+
+// A theme whose "colors" are short names, for marked() to show.
+void useShortNames() {
+  useTheme("{\"syntax.keyword\":\"kw\",\"syntax.comment\":\"co\","
+           "\"syntax.string\":\"st\",\"syntax.number\":\"nu\","
+           "\"syntax.function\":\"fn\",\"syntax.variable\":\"va\","
+           "\"syntax.type\":\"ty\",\"syntax.operator\":\"op\"}");
+}
+
+// "{kw:if} x" for a keyword followed by plain text.
+QString marked(QString html) {
+  static const QRegularExpression span(
+      QStringLiteral("<span style=\"color:(\\w+)\">([^<]*)</span>"));
+  return visibleText(html.replace(span, QStringLiteral("{\\1:\\2}")));
+}
+
+// Put a grammar in the user's folder. <body> is the inside of its JSON object,
+// with ' for ".
+void addGrammar(const QString &fileName, QString body) {
+  body.replace(u'\'', u'"');
+  mdvtest::writeFile(UserGrammars::dir(), fileName,
+                     QByteArray("{" + body.toUtf8() + "}"));
+  UserGrammars::refresh();
 }
 
 }  // namespace
@@ -198,6 +225,321 @@ private slots:
                  !lines[1].contains(QStringLiteral(
                      "<span style=\"color:#778899\">   second */ int x;")),
              qPrintable(lines[1]));
+  }
+
+  // === Languages the user adds (src/UserGrammars.*, src/TextMateGrammar.*) ==
+
+  // The expressions in grammars are written for another engine than Qt's.
+  void grammarExpressionsMeanWhatTheirAuthorsMeant_data() {
+    QTest::addColumn<QString>("source");
+    QTest::addColumn<QString>("text");
+    QTest::addColumn<QString>("match");  // null: no match
+
+    const QString none;
+    QTest::newRow("hex digit") << R"(\h+)" << "xyz1Fq" << "1F";
+    QTest::newRow("hex digit in a class") << R"([\h_]+)" << "xa_1z" << "a_1";
+    QTest::newRow("not a hex digit") << R"(\H+)" << "12xyz" << "xyz";
+    QTest::newRow("up to") << "^a{,2}" << "aaa" << "aa";
+    QTest::newRow("range back to front") << "^a{3,1}" << "aaaa" << "aaa";
+    QTest::newRow("literal brace") << "{a" << "x{a" << "{a";
+    QTest::newRow("escaped brace") << R"(\{,2})" << "{,2}" << "{,2}";
+    QTest::newRow("dot matches newline") << "(?m)a.b" << "a\nb" << "a\nb";
+    QTest::newRow("dot doesn't") << "a.b" << "a\nb" << none;
+    QTest::newRow("code point") << R"(\u0041)" << "xA" << "A";
+    QTest::newRow("code points") << R"([\x{41 42}]+)" << "xABC" << "AB";
+    QTest::newRow("property") << R"(\p{Alnum}+)" << "-a1-" << "a1";
+    QTest::newRow("not a property") << R"(\p{^Alnum}+)" << "a--1" << "--";
+    QTest::newRow("posix class") << "[[:alpha:]_]+" << "1a_b" << "a_b";
+    QTest::newRow("class in a class") << "[a[bc]]+" << "xabcd" << "abc";
+    QTest::newRow("negated class in a class") << "[a[^a-z]]+" << "ba1b" << "a1";
+    QTest::newRow("intersection") << "[a-z&&[^aeiou]]+" << "aebcde" << "bcd";
+    QTest::newRow("negated intersection") << "[^a-z&&[^x]]+" << "abx1c" << "x1";
+    QTest::newRow("dash after a set") << R"([\w-.]+)" << " a-b.c " << "a-b.c";
+    QTest::newRow("bracket first") << "[]a]+" << "x]a]" << "]a]";
+    QTest::newRow("comment with syntax in it")
+        << "(?x) a # {,2} [ (\n b" << "xab" << "ab";
+    QTest::newRow("same name twice") << "(?<n>a)|(?<n>b)" << "xb" << "b";
+    const QString twice = QStringLiteral(R"(^(?:(?<n>a)|(x)|(?<n>b))\k<n>)");
+    QTest::newRow("repeated name, first") << twice << "aa" << "aa";
+    QTest::newRow("repeated name, second") << twice << "bb" << "bb";
+    QTest::newRow("repeated name, different text") << twice << "ab" << none;
+    QTest::newRow("repeated name, in quotes")
+        << R"(^(?:(?'n'a)|(?'n'b))\k'n')" << "bb" << "bb";
+    QTest::newRow("repeated name, both matched")
+        << R"(^(?<n>a)(?<n>b)\k<n>)" << "abb" << "abb";
+    QTest::newRow("name with a dash")
+        << R"((?<a-b>\d)x\g<a-b>\k<a-b>)" << "1x21" << "1x21";
+    QTest::newRow("up to the end marker") << R"(/\*(?~\*/)\*/)" << "/* a */ */"
+                                          << "/* a */";
+  }
+
+  void grammarExpressionsMeanWhatTheirAuthorsMeant() {
+    QFETCH(QString, source);
+    QFETCH(QString, text);
+    QFETCH(QString, match);
+    const TextMateRegex re(source);
+    QVERIFY2(re.isValid(), qPrintable(TextMateRegex::translated(source)));
+    const auto m = re.expression(true, true).match(text);
+    QCOMPARE(m.hasMatch(), !match.isNull());
+    if(m.hasMatch()) QCOMPARE(m.captured(0), match);
+  }
+
+  void anExpressionWithNoEquivalentIsInvalidRatherThanWrong() {
+    QVERIFY(!TextMateRegex(QStringLiteral("[abc")).isValid());
+    QVERIFY(!TextMateRegex(QStringLiteral("(?<=a+)b")).isValid());
+    QVERIFY(!TextMateRegex(QStringLiteral("a\\")).isValid());
+  }
+
+  void aGrammarColorsItsLanguage_data() {
+    QTest::addColumn<QString>("grammar");  // ' stands for "
+    QTest::addColumn<QString>("code");
+    QTest::addColumn<QString>("expected");
+
+    const QString word =
+        R"({'match':'\\b(if|else)\\b','name':'keyword.control.toy'})";
+    const QString number = R"({'match':'\\d+','name':'constant.numeric.toy'})";
+
+    QTest::newRow("match") << "'patterns':[" + word + "," + number + "]"
+                           << "if x 12" << "{kw:if} x {nu:12}";
+    QTest::newRow("across lines")
+        << R"('patterns':[{'begin':'/\\*','end':'\\*/','name':'comment.b'}])"
+        << "a /* b\nc */ d" << "a {co:/* b}\n{co:c */} d";
+    QTest::newRow("never closed")
+        << R"('patterns':[{'begin':'/\\*','end':'\\*/','name':'comment.b'}])"
+        << "a /* b\n\nc" << "a {co:/* b}\n\n{co:c}";
+    QTest::newRow("content apart from its ends")
+        << "'patterns':[{'begin':'<','end':'>','name':'keyword.x',"
+           "'contentName':'string.y','patterns':[" +
+               number + "]}]"
+        << "<a 1>" << "{kw:<}{st:a }{nu:1}{kw:>}";
+    QTest::newRow("captures")
+        << R"('patterns':[{'match':'(\\w+)(\\()(\\w+)\\)','captures':{
+            '1':{'name':'entity.name.function.t'},
+            '3':{'name':'variable.t'}}}])"
+        << "f(x)" << "{fn:f}({va:x})";
+    QTest::newRow("capture inside a capture")
+        << R"('patterns':[{'match':'(a(b)c)d','captures':{
+            '1':{'name':'string.t'},'2':{'name':'variable.t'}}}])"
+        << "abcd" << "{st:a}{va:b}{st:c}d";
+    QTest::newRow("capture with patterns")
+        << "'patterns':[{'match':'#(.*)$','captures':{'1':{'patterns':[" +
+               number + "]}}}]"
+        << "#a 1 b" << "#a {nu:1} b";
+    QTest::newRow("capture reaching past the match")
+        << "'patterns':[{'match':'(?=(ab))a','captures':{'1':{'patterns':["
+           "{'match':'.','name':'keyword.t'}]}}}]"
+        << "abc" << "{kw:a}bc";
+    QTest::newRow("plain capture reaching past the match")
+        << "'patterns':[{'match':'(?=(ab))a','captures':{'1':{"
+           "'name':'keyword.t'}}}]"
+        << "abc" << "{kw:a}bc";
+    QTest::newRow("end quotes the beginning")
+        << R"('patterns':[{'begin':'<<(\\w+)','end':'^\\1$',
+            'name':'string.t'}])"
+        << "<<EOT\nEOS\nEOT\nx" << "{st:<<EOT}\n{st:EOS}\n{st:EOT}\nx";
+    QTest::newRow("while")
+        << R"('patterns':[{'begin':'^>','while':'^>','name':'string.t'}])"
+        << "> a\n> b\nc" << "{st:> a}\n{st:> b}\nc";
+    QTest::newRow("includes itself")
+        << R"('patterns':[{'include':'#p'},{'include':'#n'}],'repository':{
+            'p':{'begin':'\\(','end':'\\)','patterns':[{'include':'$self'}]},
+            'n':{'match':'\\d','name':'constant.numeric.t'}})"
+        << "(1(2)3" << "({nu:1}({nu:2}){nu:3}";
+    QTest::newRow("straight after the beginning")
+        << R"('patterns':[{'begin':'=','end':'$','patterns':[
+            {'match':'\\Ga','name':'keyword.t'}]}])"
+        << "=aa\na" << "={kw:a}a\na";
+    QTest::newRow("starts afresh inside a string")
+        << R"('patterns':[{'begin':'`','end':'`','name':'string.t','patterns':[
+            {'begin':'\\$\\{','end':'\\}','name':'meta.embedded.t'}]}])"
+        << "`a${b}c`" << "{st:`a}${b}{st:c`}";
+    QTest::newRow("the missing and the broken are left out")
+        << "'patterns':[{'include':'#gone'},{'include':'source.gone'},"
+           "{'match':'(?<=a+)1','name':'string.t'},"
+           "{'begin':'2','end':'(','name':'string.t'}," +
+               number + "]"
+        << "a1 2" << "a{nu:1} {nu:2}";
+  }
+
+  void aGrammarColorsItsLanguage() {
+    QFETCH(QString, grammar);
+    QFETCH(QString, code);
+    QFETCH(QString, expected);
+    useShortNames();
+    addGrammar(QStringLiteral("toy.tmLanguage.json"),
+               QStringLiteral("'scopeName':'source.toy',") + grammar);
+    const QString html = highlightCode(code, QStringLiteral("toy"));
+    QCOMPARE(marked(html), expected);
+    QCOMPARE(visibleText(html), code);
+  }
+
+  // Rules that match nothing at all are legal, and could go on for ever.
+  void aGrammarCanNotHangTheApp_data() {
+    QTest::addColumn<QString>("patterns");
+    QTest::newRow("empty match") << "{'match':'','name':'string.t'}";
+    QTest::newRow("empty begin and end")
+        << "{'begin':'(?=a)','end':'(?=a)','name':'string.t'}";
+    QTest::newRow("begins inside itself")
+        << "{'begin':'(?=a)','end':'z','patterns':[{'include':'$self'}]}";
+    QTest::newRow("two that begin each other")
+        << "{'begin':'(?=a)','end':'(?=a)','patterns':[{'begin':'(?=a)',"
+           "'end':'(?=a)','patterns':[{'include':'$self'}]}]}";
+    QTest::newRow("two that begin each other and never end")
+        << "{'include':'#a'}],'repository':{"
+           "'a':{'begin':'(?=a)','end':'z','patterns':[{'include':'#b'}]},"
+           "'b':{'begin':'(?=a)','end':'z','patterns':[{'include':'#a'}]}},"
+           "'unused':[";
+    QTest::newRow("captures that multiply")
+        << "{'match':'((((a+))))','captures':{"
+           "'1':{'patterns':[{'include':'$self'}]},"
+           "'2':{'patterns':[{'include':'$self'}]},"
+           "'3':{'patterns':[{'include':'$self'}]},"
+           "'4':{'patterns':[{'include':'$self'}]}}}";
+    QTest::newRow("a capture sent back to itself")
+        << "{'match':'a+','captures':{'0':{'patterns':[{'include':'$self'}]}}}";
+  }
+
+  void aGrammarCanNotHangTheApp() {
+    QFETCH(QString, patterns);
+    addGrammar(QStringLiteral("toy.json"),
+               "'scopeName':'source.toy','patterns':[" + patterns + "]");
+    const QString code = QStringLiteral("aaa bbb\naaa\n");
+    QCOMPARE(visibleText(highlightCode(code, QStringLiteral("toy"))), code);
+  }
+
+  void aGrammarAnswersToItsNamesAndAliases() {
+    useShortNames();
+    addGrammar(QStringLiteral("toy.tmLanguage.json"),
+               QStringLiteral("'scopeName':'source.toy','name':'PlayThing',"
+                              "'aliases':['plaything2'],'fileTypes':['ty'],"
+                              "'patterns':[{'match':'a','name':'keyword.t'}]"));
+    for(const char *label : {"toy", "TOY", "plaything", "plaything2", "ty"})
+      QCOMPARE(marked(highlightCode(QStringLiteral("a"),
+                                    QString::fromLatin1(label))),
+               QStringLiteral("{kw:a}"));
+    QCOMPARE(marked(highlightCode(QStringLiteral("a"), QStringLiteral("to"))),
+             QStringLiteral("a"));
+  }
+
+  // By name a user's grammar replaces a built-in language. A file extension is
+  // not enough: LPC files end in .c, but a block labeled "c" is still C.
+  void aGrammarReplacesABuiltInLanguageOnlyByName() {
+    useShortNames();
+    const QString body =
+        QStringLiteral("'scopeName':'source.mine','fileTypes':['c'],"
+                       "'patterns':[{'match':'zz','name':'keyword.t'}]");
+    const QString code = QStringLiteral("zz");
+    addGrammar(QStringLiteral("mine.json"), body);
+    QCOMPARE(marked(highlightCode(code, QStringLiteral("c"))), code);
+    addGrammar(QStringLiteral("python.json"), body);
+    QCOMPARE(marked(highlightCode(code, QStringLiteral("python"))),
+             QStringLiteral("{kw:zz}"));
+  }
+
+  void oneGrammarCanUseAnother() {
+    useShortNames();
+    addGrammar(QStringLiteral("outer.json"),
+               QStringLiteral("'scopeName':'source.outer','patterns':["
+                              "{'begin':'<','end':'>','patterns':["
+                              "{'include':'source.inner'}]},"
+                              "{'include':'source.inner#n'}]"));
+    addGrammar(QStringLiteral("inner.json"),
+               QStringLiteral("'scopeName':'source.inner','patterns':["
+                              "{'match':'a','name':'keyword.t'}],"
+                              "'repository':{'n':{'match':'1',"
+                              "'name':'constant.numeric.t'}}"));
+    QCOMPARE(marked(highlightCode(QStringLiteral("a1<a1>"),
+                                  QStringLiteral("outer"))),
+             QStringLiteral("a{nu:1}<{kw:a}1>"));
+  }
+
+  void theOlderXmlFormWorksToo() {
+    useShortNames();
+    mdvtest::writeFile(
+        UserGrammars::dir(), QStringLiteral("toy.tmLanguage"),
+        "<?xml version='1.0' encoding='UTF-8'?>\n"
+        "<!DOCTYPE plist PUBLIC '-//Apple Computer//DTD PLIST 1.0//EN' "
+        "'http://www.apple.com/DTDs/PropertyList-1.0.dtd'>\n"
+        "<plist version='1.0'><dict><key>scopeName</key>"
+        "<string>source.toy</string><key>patterns</key><array><dict>"
+        "<key>match</key><string>&lt;a</string><key>name</key>"
+        "<string>keyword.t</string></dict></array></dict></plist>");
+    UserGrammars::refresh();
+    const QString html =
+        highlightCode(QStringLiteral("b<a"), QStringLiteral("toy"));
+    QCOMPARE(visibleText(html), QStringLiteral("b<a"));
+    QCOMPARE(marked(html), QStringLiteral("b{kw:<a}"));
+  }
+
+  void aFileThatIsNotAGrammarIsSkippedAndSaysWhy_data() {
+    QTest::addColumn<QByteArray>("content");
+    QTest::addColumn<QString>("reason");
+    QTest::newRow("not JSON") << QByteArray("{oops") << "skipping 'bad.json'";
+    QTest::newRow("something else") << QByteArray("{}") << "scopeName";
+    QTest::newRow("cut-off XML")
+        << QByteArray("<plist><dict>") << "skipping 'bad.json'";
+    QTest::newRow("adds to another grammar")
+        << QByteArray(R"({"injectionSelector":"L:x","patterns":[]})")
+        << "injection";
+  }
+
+  void aFileThatIsNotAGrammarIsSkippedAndSaysWhy() {
+    QFETCH(QByteArray, content);
+    QFETCH(QString, reason);
+    useShortNames();
+    mdvtest::writeFile(UserGrammars::dir(), QStringLiteral("bad.json"),
+                       content);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(reason));
+    addGrammar(QStringLiteral("good.json"),
+               QStringLiteral("'scopeName':'source.g','patterns':["
+                              "{'match':'a','name':'keyword.t'}]"));
+    QCOMPARE(marked(highlightCode(QStringLiteral("a"), QStringLiteral("good"))),
+             QStringLiteral("{kw:a}"));
+  }
+
+  // Dropping a file in the folder is all it takes: the next time a document is
+  // drawn, it is there. Same for removing it.
+  void aNewGrammarIsSeenTheNextTimeADocumentIsDrawn() {
+    useShortNames();
+    const QString document = QStringLiteral("```toy\na\n```\n");
+    QVERIFY(!mdv::renderMarkdown(document).html.contains(
+        QLatin1String("color:kw")));
+    const QString path =
+        mdvtest::writeFile(UserGrammars::dir(), QStringLiteral("toy.json"),
+                           R"({"scopeName":"source.toy","patterns":[)"
+                           R"({"match":"a","name":"keyword.t"}]})");
+    QVERIFY(
+        mdv::renderMarkdown(document).html.contains(QLatin1String("color:kw")));
+    QVERIFY(QFile::remove(path));
+    QVERIFY(!mdv::renderMarkdown(document).html.contains(
+        QLatin1String("color:kw")));
+  }
+
+  // A complete grammar, from
+  // https://github.com/gesslar/lpc-language-tmgrammar-hl
+  void lpcWorks() {
+    useShortNames();
+    QVERIFY(QDir().mkpath(UserGrammars::dir()));
+    QVERIFY(QFile::copy(mdvtest::fixture(QStringLiteral("lpc.tmLanguage.json")),
+                        UserGrammars::dir() +
+                            QStringLiteral("/lpc.tmLanguage.json")));
+    UserGrammars::refresh();
+    const QString code = QStringLiteral("private nosave mapping exits;\n"
+                                        "// A comment\n"
+                                        "int go(object who) {\n"
+                                        "  write(\"hi %s\\n\" + 0x10);\n"
+                                        "  return 1;\n"
+                                        "}\n");
+    const QString html = highlightCode(code, QStringLiteral("lpc"));
+    QCOMPARE(visibleText(html), code);
+    QCOMPARE(marked(html),
+             QStringLiteral("{kw:private} {kw:nosave} {ty:mapping} exits;\n"
+                            "{co:// A comment}\n"
+                            "{ty:int} {fn:go}({ty:object} who) {\n"
+                            "  {fn:write}({st:\"hi %s}{op:\\n}{st:\"} {op:+} "
+                            "{nu:0x10});\n"
+                            "  {kw:return} {nu:1};\n"
+                            "}\n"));
   }
 };
 

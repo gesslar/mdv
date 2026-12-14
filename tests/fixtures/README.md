@@ -15,6 +15,7 @@ build/mdv tests/fixtures/long-code-tail.md
 | File | Shape | Used by |
 | --- | --- | --- |
 | `long-code-tail.md` | Long document ending in large code blocks with long lines | `tst_mainwindow::scrollRangeMatchesTheFinishedLayout` |
+| `lpc.tmLanguage.json` | A complete TextMate grammar, from [lpc-language-tmgrammar-hl](https://github.com/gesslar/lpc-language-tmgrammar-hl) (0BSD) | `tst_highlighter::lpcWorks` |
 
-Each fixture starts by saying what it's for. Fixtures are made up: never copy
+Each document starts by saying what it's for. Documents are made up: never copy
 real documents here.

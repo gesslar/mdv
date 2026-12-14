@@ -9,6 +9,7 @@
 #include <QSet>
 
 #include "Highlighter.h"
+#include "UserGrammars.h"
 
 namespace mdv {
 
@@ -38,6 +39,7 @@ QString unescapeHtml(QString s) {
 // highlighter. Blocks without a language are left exactly as md4c emitted them
 // (KSyntaxHighlighting has no content-based auto-detection like highlight.js).
 QString highlightCodeBlocks(const QString &html) {
+  UserGrammars::refresh();
   static const QRegularExpression re(
       QStringLiteral(
           "<pre><code(?: class=\"language-([^\"]*)\")?>(.*?)</code></pre>"),
