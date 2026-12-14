@@ -262,6 +262,24 @@ private slots:
     QVERIFY(!statusButton()->isEnabled());
   }
 
+  // On its own, a document has no tab to turn red.
+  void theStatusBarSaysWhenTheFileIsDeleted() {
+    const QString path = file(QStringLiteral("a.md"));
+    DocumentView *doc = window()->openFile(path);
+    const QString shown = QDir::toNativeSeparators(doc->filePath());
+    QTest::qWait(50);
+    QVERIFY(QFile::remove(path));
+    QTRY_COMPARE_WITH_TIMEOUT(asDisplayed(statusButton()->text()),
+                              QStringLiteral("Deleted from disk: ") + shown,
+                              3000);
+    // Copying still gives the path alone.
+    statusButton()->click();
+    QCOMPARE(QGuiApplication::clipboard()->text(), shown);
+
+    file(QStringLiteral("a.md"));
+    QTRY_COMPARE_WITH_TIMEOUT(asDisplayed(statusButton()->text()), shown, 3000);
+  }
+
   void theTitleFollowsTheActiveGroup() {
     window()->openFile(file(QStringLiteral("left.md")));
     area()->splitActive(EditorArea::Right);

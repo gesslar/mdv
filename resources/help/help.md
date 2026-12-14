@@ -26,12 +26,15 @@ of the name on its tab tells you what happened:
 | Green | The file was updated while you were on another tab. The color goes away when you look at it. |
 | Red | The file was deleted. The page stays open, showing what the file last held. |
 
-Point at the tab to see the same thing in words. To turn the colors off, go to
+With only one document open there are no tabs. The bottom left of the window
+says when its file was deleted.
+
+Point at a tab to see the same thing in words. To turn the colors off, go to
 **File → Preferences** and clear **Show status colors in tabs**.
 
-To stop one document from updating by itself, right-click its tab and turn off
-**Watch for changes**. You can still bring it up to date yourself with
-**View → Reload**.
+To stop one document from updating by itself, right-click its tab, or the page
+itself, and turn off **Watch for changes**. You can still bring it up to date
+yourself with **View → Reload**.
 
 ## Find your way around
 
@@ -51,14 +54,16 @@ To stop one document from updating by itself, right-click its tab and turn off
 
 ## Tabs and splits
 
+Tabs appear when you open a second document, or split the window.
+
 - Drag a tab to reorder it, or drop it at the edge of the page to split the
   window.
 - Choose **View → Split Right** or **Split Down** for two groups of tabs side by
   side.
 - Drag a tab onto another group to move it there.
-- Right-click a tab to pin it, or press `F8` for the one you are reading. The
-  commands that close several tabs leave pinned ones open. A pinned tab stays in
-  its group.
+- Press `F8` to pin the document you are reading, or right-click a tab or the page
+  itself. The commands that close several tabs leave pinned ones open. A pinned
+  tab stays in its group.
 
 Closing the last document closes mdv. To clear everything and keep mdv open,
 choose **File → Close All Tabs**.
