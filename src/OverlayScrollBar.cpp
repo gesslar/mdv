@@ -17,10 +17,10 @@
 namespace {
 
 // How long it stays after the page stops moving.
-constexpr int kLingerMs = 1000;
+constexpr int kLingerMs = 2000;
 // Quick to come when wanted, slower to go.
-constexpr int kFadeInMs = 120;
-constexpr int kFadeOutMs = 300;
+constexpr int kFadeInMs = 300;
+constexpr int kFadeOutMs = 500;
 
 }  // namespace
 

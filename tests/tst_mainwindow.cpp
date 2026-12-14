@@ -1194,7 +1194,7 @@ private slots:
     QVERIFY(!bar->isVisible());
 
     pressKey(Qt::Key_F11);
-    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 6000);
     const int width = browserOf(doc)->viewport()->width();
     vbarOf(doc)->setValue(500);
     QVERIFY(bar->isVisible());
@@ -1203,7 +1203,7 @@ private slots:
     QCOMPARE(browserOf(doc)->viewport()->width(), width);
     bar->setValue(800);  // dragged
     QCOMPARE(vbarOf(doc)->value(), 800);
-    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 6000);
   }
 
   void movingTheMouseShowsTheFullScreenScrollBar() {
@@ -1216,12 +1216,12 @@ private slots:
     QVERIFY(!bar->isVisible());
 
     pressKey(Qt::Key_F11);
-    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 6000);
     const int place = vbarOf(doc)->value();
     QTest::mouseMove(page, QPoint(140, 120));
     QTRY_VERIFY(bar->isVisible());
     QCOMPARE(vbarOf(doc)->value(), place);
-    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 6000);
     // Reported again without having moved, it stays away.
     QTest::mouseMove(page, QPoint(140, 120));
     QTest::qWait(50);
@@ -1250,7 +1250,7 @@ private slots:
         qobject_cast<QGraphicsOpacityEffect *>(bar->graphicsEffect());
     QVERIFY(effect);
     pressKey(Qt::Key_F11);
-    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 6000);
 
     QList<qreal> seen;
     connect(effect, &QGraphicsOpacityEffect::opacityChanged, bar,
@@ -1267,7 +1267,7 @@ private slots:
     QTRY_COMPARE(effect->opacity(), 1.0);
     QCOMPARE(halfway(), animated);
     seen.clear();
-    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 6000);
     QCOMPARE(effect->opacity(), 0.0);
     QCOMPARE(halfway(), animated);
   }
