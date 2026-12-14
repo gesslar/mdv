@@ -88,7 +88,7 @@ class TestMemory : public QObject {
 
 private slots:
   // Qt keeps pictures of scroll bars and the like, up to 10 MB of them, and
-  // would still be filling that up. Without it, all that is left is mdv's.
+  // would still be filling that up.
   void initTestCase() { QPixmapCache::setCacheLimit(0); }
 
   void init() {
@@ -200,9 +200,11 @@ private slots:
 
 private:
   static constexpr int kRounds = 250;
-  // The room Qt keeps for text can still grow by 64 KB, once. That is 262 bytes
-  // a round; one small page left behind is over a hundred times that.
-  static constexpr int kAllowed = 512;
+  // Some of what Qt keeps still shows. Its room for text can grow by 64 KB,
+  // once, which is 262 bytes a round. On Windows it also remembers the names of
+  // the pictures it drew, about 500 bytes for each new theme or tab. A small
+  // page left behind is 58 KB a round.
+  static constexpr int kAllowed = 1024;
 };
 
 MDV_TEST_MAIN(TestMemory)
