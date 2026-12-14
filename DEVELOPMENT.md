@@ -133,8 +133,8 @@ make test
 
 That builds, then runs every test in `tests/`. It is headless (no windows
 appear) and sandboxed: settings, recent files and imported themes all live in a
-throwaway folder, so a run never touches your real ones. A full run takes about
-40 seconds and ends with `100% tests passed`.
+throwaway folder, so a run never touches your real ones. A full run takes two to
+three minutes and ends with `100% tests passed`.
 
 When something fails, the output names the test and the line, with what was
 expected and what happened:
@@ -158,6 +158,7 @@ QT_QPA_PLATFORM=offscreen build/tests/tst_markdown slugs
 | File | Covers |
 | --- | --- |
 | `tst_markdown` | Markdown → HTML, heading ids, the outline list, front matter |
+| `tst_linemap` | Following a place in the text through an edit |
 | `tst_highlighter` | Syntax highlighting of code blocks |
 | `tst_contenttheme` | Themes: loading, colour rules, import/remove |
 | `tst_documentview` | One open document: rendering, links, properties panel, smooth jumping, find, zoom, hot reload, copy button |
@@ -177,6 +178,14 @@ does not fail the run. `rg "KNOWN BUG" tests/` lists them all. When you fix one,
 the run fails with `XPASS` ("passed unexpectedly") until you delete that
 `QEXPECT_FAIL` line — that is the reminder to remove it, and from then on the
 test guards the fix.
+
+**Memory.** After every test in `tst_documentview`, `tst_editor` and
+`tst_mainwindow`, `cleanup()` checks what is still in memory: one page per open
+document, every document in a tab, and nothing left once the window is gone. A
+test that did everything it meant to can still fail there, with a message such
+as `doc.md holds 2 pages`. That means something was replaced or closed without
+being deleted. The checks are in `tests/DocumentHarness.h`; a new file that opens
+documents should call them from its own `cleanup()`.
 
 **Adding a test.** Add a `private slots:` function to the matching file; any
 function there is a test. A new file needs one line in `tests/CMakeLists.txt`
