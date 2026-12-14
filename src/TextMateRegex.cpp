@@ -7,7 +7,6 @@
 #include <QLatin1String>
 #include <QList>
 #include <QRegularExpressionMatch>
-#include <QSet>
 #include <QStringList>
 #include <QStringView>
 
@@ -53,6 +52,27 @@ public:
   // Returns an expression that won't compile if there is something in the
   // source with no equivalent.
   QString run() {
+    translate();
+    // A reference to a repeated name has to list every group that has it, and
+    // they are only all known by the end.
+    bool repeated = false;
+    for(const QStringList &groups : std::as_const(m_groups))
+      repeated = repeated || groups.size() > 1;
+    if(repeated) {
+      m_known = std::exchange(m_groups, {});
+      m_out.clear();
+      m_pos = 0;
+      m_groupCount = 0;
+      translate();
+    }
+    return m_failed ? QStringLiteral("(") : m_out;
+  }
+
+  bool usesA() const { return m_usesA; }
+  bool usesG() const { return m_usesG; }
+
+private:
+  void translate() {
     QList<Group> groups{Group{}};
     while(m_pos < m_in.size()) {
       const QChar c = m_in[m_pos];
@@ -78,13 +98,8 @@ public:
         ++m_pos;
       }
     }
-    return m_failed ? QStringLiteral("(") : m_out;
   }
 
-  bool usesA() const { return m_usesA; }
-  bool usesG() const { return m_usesG; }
-
-private:
   struct Group {
     bool extended = false;  // whether "(?x)" is on
     QString close = QStringLiteral(")");
@@ -132,17 +147,20 @@ private:
       return;
     }
     static const QRegularExpression namedGroup(
-        QStringLiteral(R"(\(\?<([\w-]+)>)"));
+        QStringLiteral(R"(\(\?(?:<([\w-]+)>|'([\w-]+)'))"));
     if(const auto m = matchHere(namedGroup); m.hasMatch()) {
       // Oniguruma lets groups share a name, and lets a name hold a "-". Rules
       // refer to captures by number, so a repeated name can just go.
-      const QString name = groupName(m.captured(1));
-      if(m_names.contains(name)) m_out += u'(';
-      else m_out += u"(?<" + name + u'>';
-      m_names.insert(name);
+      const QString name = groupName(m.captured(1) + m.captured(2));
+      QStringList &sameName = m_groups[name];
+      if(sameName.isEmpty()) m_out += u"(?<" + name + u'>';
+      else m_out += u'(';
+      sameName << QString::number(++m_groupCount);
       m_pos += m.capturedLength();
       return;
     }
+    const QStringView next = m_in.sliced(m_pos + 1);
+    if(!next.startsWith(u'?') && !next.startsWith(u'*')) ++m_groupCount;
     qsizetype end = m_pos + 2;
     while(end < m_in.size() && QStringView(u"imx-").contains(m_in[end])) ++end;
     const bool options = m_in.sliced(m_pos).startsWith(u"(?") &&
@@ -181,10 +199,22 @@ private:
     }
     // \g<name> and \k<name>: the group again, and what it matched. A number
     // there can be relative (-1), so only names are changed.
-    static const QRegularExpression reference(
-        QStringLiteral(R"(\\([gk])<([A-Za-z_][\w-]*)>)"));
+    static const QRegularExpression reference(QStringLiteral(
+        R"(\\([gk])(?:<([A-Za-z_][\w-]*)>|'([A-Za-z_][\w-]*)'))"));
     if(const auto m = matchHere(reference); m.hasMatch()) {
-      m_out += u'\\' + m.captured(1) + u'<' + groupName(m.captured(2)) + u'>';
+      const QString kind = m.captured(1);
+      const QString name = groupName(m.captured(2) + m.captured(3));
+      const QStringList sameName = m_known.value(name);
+      if(kind == u'k' && sameName.size() > 1) {
+        // What any of them matched, the last one first, as Oniguruma does. One
+        // that took no part in the match fails, which moves on to the next.
+        QStringList any;
+        for(const QString &number : sameName)
+          any.prepend(u"\\g{" + number + u'}');
+        m_out += u"(?:" + any.join(u'|') + u')';
+      } else {
+        m_out += u'\\' + kind + u'<' + name + u'>';
+      }
       m_pos += m.capturedLength();
       return;
     }
@@ -329,7 +359,11 @@ private:
   QStringView m_in;
   QString m_out;
   qsizetype m_pos = 0;
-  QSet<QString> m_names;  // of the groups so far
+  int m_groupCount = 0;
+  // The numbers of the groups with each name: so far, and (once there has been
+  // a first time through) in all.
+  QHash<QString, QStringList> m_groups;
+  QHash<QString, QStringList> m_known;
   bool m_allowA;
   bool m_allowG;
   bool m_usesA = false;

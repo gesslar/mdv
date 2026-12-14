@@ -259,6 +259,14 @@ private slots:
     QTest::newRow("comment with syntax in it")
         << "(?x) a # {,2} [ (\n b" << "xab" << "ab";
     QTest::newRow("same name twice") << "(?<n>a)|(?<n>b)" << "xb" << "b";
+    const QString twice = QStringLiteral(R"(^(?:(?<n>a)|(x)|(?<n>b))\k<n>)");
+    QTest::newRow("repeated name, first") << twice << "aa" << "aa";
+    QTest::newRow("repeated name, second") << twice << "bb" << "bb";
+    QTest::newRow("repeated name, different text") << twice << "ab" << none;
+    QTest::newRow("repeated name, in quotes")
+        << R"(^(?:(?'n'a)|(?'n'b))\k'n')" << "bb" << "bb";
+    QTest::newRow("repeated name, both matched")
+        << R"(^(?<n>a)(?<n>b)\k<n>)" << "abb" << "abb";
     QTest::newRow("name with a dash")
         << R"((?<a-b>\d)x\g<a-b>\k<a-b>)" << "1x21" << "1x21";
     QTest::newRow("up to the end marker") << R"(/\*(?~\*/)\*/)" << "/* a */ */"
