@@ -16,6 +16,7 @@
 #include <QGroupBox>
 #include <QGuiApplication>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
@@ -30,6 +31,7 @@
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStyle>
+#include <QTableWidget>
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -339,13 +341,54 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
   viewLayout->addWidget(m_tabStatusColors);
   viewLayout->addStretch();
 
+  // === Languages ===
+  QVBoxLayout *languageLayout = addPage(Codicon::Code, tr("Languages"));
+  QWidget *languagePage = languageLayout->parentWidget();
+  m_languages = new QTableWidget(0, 3, languagePage);
+  m_languages->setToolTip(
+      tr("Languages you have added, for coloring code blocks. mdv knows a few "
+         "hundred others without any help."));
+  m_languages->setHorizontalHeaderLabels(
+      {tr("Language"), tr("File"), tr("Aliases")});
+  m_languages->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+  m_languages->horizontalHeader()->setHighlightSections(false);
+  m_languages->verticalHeader()->hide();
+  m_languages->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  m_languages->setSelectionBehavior(QAbstractItemView::SelectRows);
+  m_languages->setSelectionMode(QAbstractItemView::SingleSelection);
+  m_languages->setTabKeyNavigation(false);  // Tab goes on to the buttons
+  // It has the rest of the page, and scrolls; no need to ask for more.
+  m_languages->setMinimumHeight(0);
+  m_languages->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
+  languageLayout->addWidget(m_languages, /*stretch=*/1);
+  auto *importLanguage = new QPushButton(tr("Import..."), languagePage);
+  importLanguage->setToolTip(
+      tr("Add a language from a TextMate grammar file (.tmLanguage.json)."));
+  m_removeLanguage = new QPushButton(tr("Remove"), languagePage);
+  m_removeLanguage->setToolTip(tr("Delete the selected language's file."));
+  importLanguage->setAutoDefault(false);
+  m_removeLanguage->setAutoDefault(false);
+  auto *languageRow = new QHBoxLayout;
+  languageRow->addStretch(1);
+  languageRow->addWidget(importLanguage);
+  languageRow->addWidget(m_removeLanguage);
+  languageLayout->addLayout(languageRow);
+
+  connect(importLanguage, &QPushButton::clicked, this,
+          &PreferencesDialog::onImportLanguage);
+  connect(m_removeLanguage, &QPushButton::clicked, this,
+          &PreferencesDialog::onRemoveLanguage);
+  connect(m_languages, &QTableWidget::itemSelectionChanged, this, [this] {
+    m_removeLanguage->setEnabled(!m_languages->selectedItems().isEmpty());
+  });
+
   // === Custom content ===
   QVBoxLayout *contentLayout = addPage(Codicon::Folder, tr("Custom content"));
   QWidget *contentPage = contentLayout->parentWidget();
   m_contentFolder = new QLineEdit(contentPage);
   m_contentFolder->setToolTip(
-      tr("Where mdv keeps the themes you import, and looks for themes and "
-         "language grammars. Files already in the old folder stay there. Clear "
+      tr("Where mdv keeps the themes and languages you import. Files already "
+         "in the old folder stay there. Clear "
          "the box to go back to the usual folder."));
   auto *browse = new QPushButton(tr("Browse..."), contentPage);
   browse->setToolTip(tr("Choose a different folder."));
@@ -424,6 +467,7 @@ void PreferencesDialog::reload() {
     saved << s.value(key, ContentTheme::defaultThemeFor(key)).toString();
   showThemes(saved);
   updateThemeMode();
+  showLanguages();
 
   // With nothing saved, show the font documents are actually using (the
   // theme's default, resolved to a real family) rather than leaving the list
@@ -708,6 +752,81 @@ void PreferencesDialog::showThemes(const QStringList &wanted) {
   populateTypedCombo(m_darkCombo, QStringLiteral("dark"), selection[2]);
 }
 
+void PreferencesDialog::showLanguages() {
+  m_languages->setRowCount(0);
+  for(const UserGrammars::File &file : UserGrammars::files(m_folder)) {
+    const int row = m_languages->rowCount();
+    m_languages->insertRow(row);
+    const bool usable = file.problem.isEmpty();
+    auto *language = new QTableWidgetItem(
+        usable ? file.language : tr("%1 (can't be used)").arg(file.language));
+    language->setToolTip(usable ? file.language : file.problem);
+    // Short, since it is also a name the language answers to. The whole name is
+    // what Remove goes by.
+    auto *name = new QTableWidgetItem(QFileInfo(file.name).baseName());
+    name->setToolTip(file.name);
+    name->setData(Qt::UserRole, file.name);
+    const QString others = file.aliases.join(QStringLiteral(", "));
+    auto *aliases = new QTableWidgetItem(others);
+    aliases->setToolTip(others);
+    m_languages->setItem(row, 0, language);
+    m_languages->setItem(row, 1, name);
+    m_languages->setItem(row, 2, aliases);
+  }
+  m_removeLanguage->setEnabled(false);  // nothing is selected
+}
+
+void PreferencesDialog::languagesChanged() {
+  showLanguages();
+  if(m_folder == UserContent::dir()) emit preferencesApplied();
+}
+
+void PreferencesDialog::onImportLanguage() {
+  useTypedContentFolder();
+  const QString path = QFileDialog::getOpenFileName(
+      this, tr("Import Language"), QString(),
+      tr("TextMate grammars (*.json *.tmLanguage *.plist);;All files (*)"));
+  if(path.isEmpty()) return;
+
+  const QString name = QFileInfo(path).fileName();
+  const QFileInfo existing(UserGrammars::dir(m_folder) + QLatin1Char('/') +
+                           name);
+  if(existing.exists() &&
+     existing.canonicalFilePath() != QFileInfo(path).canonicalFilePath()) {
+    const auto choice = QMessageBox::question(
+        this, tr("Import Language"),
+        tr("A language file named \"%1\" is already there. Replace it?")
+            .arg(name));
+    if(choice != QMessageBox::Yes) return;
+  }
+
+  QString error;
+  if(!UserGrammars::importFile(path, &error, m_folder)) {
+    QMessageBox::warning(this, tr("Import Language"), error);
+    return;
+  }
+  languagesChanged();
+  for(int row = 0; row < m_languages->rowCount(); ++row)
+    if(m_languages->item(row, 1)->data(Qt::UserRole).toString() == name)
+      m_languages->selectRow(row);
+}
+
+void PreferencesDialog::onRemoveLanguage() {
+  const int row = m_languages->currentRow();
+  if(row < 0) return;
+  const QString name = m_languages->item(row, 1)->data(Qt::UserRole).toString();
+  const auto choice = QMessageBox::question(
+      this, tr("Remove Language"),
+      tr("Remove \"%1\"? This deletes the file %2 from your grammars folder.")
+          .arg(m_languages->item(row, 0)->text(), name));
+  if(choice != QMessageBox::Yes) return;
+
+  if(!UserGrammars::removeFile(name, m_folder))
+    QMessageBox::warning(this, tr("Remove Language"),
+                         tr("Could not delete the file."));
+  languagesChanged();
+}
+
 void PreferencesDialog::useTypedContentFolder() {
   const QString before = m_folder;
   m_folder = UserContent::resolved(m_contentFolder->text());
@@ -724,6 +843,7 @@ void PreferencesDialog::useTypedContentFolder() {
                    ? pickers[i]->currentData().toString()
                    : m_missingTheme[i]);
   showThemes(wanted);
+  showLanguages();
 }
 
 void PreferencesDialog::onBrowseContentFolder() {

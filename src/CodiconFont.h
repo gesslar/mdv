@@ -35,4 +35,5 @@ constexpr char16_t ZoomOut = 0xEB82;
 constexpr char16_t SymbolColor = 0xEB5C;
 constexpr char16_t Eye = 0xEA70;
 constexpr char16_t Folder = 0xEA83;
+constexpr char16_t Code = 0xEAC4;
 }  // namespace Codicon

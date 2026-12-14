@@ -3,13 +3,16 @@
 #include <memory>
 #include <vector>
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QSaveFile>
 #include <QStringList>
 
 #include "TextMateGrammar.h"
@@ -17,6 +20,24 @@
 namespace UserGrammars {
 
 namespace {
+
+const QStringList &fileFilters() {
+  static const QStringList filters{QStringLiteral("*.json"),
+                                   QStringLiteral("*.tmLanguage"),
+                                   QStringLiteral("*.plist")};
+  return filters;
+}
+
+QStringList strings(const QJsonValue &json) {
+  QStringList out;
+  const QJsonArray list = json.toArray();
+  for(const QJsonValue value : list) out << value.toString();
+  return out;
+}
+
+QFileInfoList filesIn(const QString &folder) {
+  return QDir(folder).entryInfoList(fileFilters(), QDir::Files, QDir::Name);
+}
 
 struct Entry {
   QJsonObject json;
@@ -35,13 +56,6 @@ struct Store {
 Store &store() {
   static Store instance;
   return instance;
-}
-
-QStringList strings(const QJsonValue &json) {
-  QStringList out;
-  const QJsonArray list = json.toArray();
-  for(const QJsonValue value : list) out << value.toString();
-  return out;
 }
 
 // The first file (they are sorted by name) to claim a label keeps it.
@@ -74,11 +88,71 @@ QString dir(const QString &contentDir) {
   return contentDir + QStringLiteral("/grammars");
 }
 
+QList<File> files(const QString &contentDir) {
+  QList<File> out;
+  for(const QFileInfo &info : filesIn(dir(contentDir))) {
+    File file{
+        .name = info.fileName(), .language = {}, .aliases = {}, .problem = {}};
+    const QJsonObject json =
+        TextMateGrammar::readFile(info.absoluteFilePath(), &file.problem);
+    file.language = json.value(QLatin1String("name")).toString().trimmed();
+    if(file.language.isEmpty()) file.language = info.baseName();
+    file.aliases = strings(json.value(QLatin1String("aliases")));
+    out << file;
+  }
+  return out;
+}
+
+bool importFile(const QString &path, QString *error,
+                const QString &contentDir) {
+  const auto fail = [error](const QString &why) {
+    if(error) *error = why;
+    return false;
+  };
+  const QFileInfo source(path);
+  if(!QDir::match(fileFilters(), source.fileName()))
+    return fail(QCoreApplication::translate(
+        "UserGrammars",
+        "The file's name has to end in .json, .tmLanguage or .plist."));
+  // Left out of the folder's listing, the same as a hidden file anywhere.
+  if(source.fileName().startsWith(QLatin1Char('.')))
+    return fail(QCoreApplication::translate(
+                    "UserGrammars",
+                    "%1 is a hidden file, because its name starts with a dot. "
+                    "Rename it, then import it again.")
+                    .arg(source.fileName()));
+  QString why;
+  if(TextMateGrammar::readFile(path, &why).isEmpty())
+    return fail(
+        QCoreApplication::translate("UserGrammars", "mdv can't use %1:\n%2")
+            .arg(source.fileName(), why));
+
+  const QString folder = dir(contentDir);
+  if(!QDir().mkpath(folder))
+    return fail(QCoreApplication::translate("UserGrammars",
+                                            "Couldn't create the folder:\n%1")
+                    .arg(QDir::toNativeSeparators(folder)));
+  const QString target = folder + QLatin1Char('/') + source.fileName();
+  // Chosen from the folder itself, it is already in place.
+  if(source.canonicalFilePath() == QFileInfo(target).canonicalFilePath())
+    return true;
+
+  // An earlier file stays as it was unless the new one is written in full.
+  QFile in(path);
+  QSaveFile out(target);
+  if(!in.open(QIODevice::ReadOnly)) return fail(in.errorString());
+  if(!out.open(QIODevice::WriteOnly)) return fail(out.errorString());
+  out.write(in.readAll());
+  if(!out.commit()) return fail(out.errorString());
+  return true;
+}
+
+bool removeFile(const QString &name, const QString &contentDir) {
+  return QFile::remove(dir(contentDir) + QLatin1Char('/') + name);
+}
+
 void refresh() {
-  const QFileInfoList files = QDir(dir()).entryInfoList(
-      {QStringLiteral("*.json"), QStringLiteral("*.tmLanguage"),
-       QStringLiteral("*.plist")},
-      QDir::Files, QDir::Name);
+  const QFileInfoList files = filesIn(dir());
   QString now = dir();
   for(const QFileInfo &file : files) {
     now += QStringLiteral("\n%1 %2 %3")
