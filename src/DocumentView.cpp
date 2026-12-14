@@ -449,9 +449,13 @@ bool DocumentView::loadFile(const QString &path) {
   // and then scrolls to keep the cursor visible, which often lands at
   // the bottom of the document. Anchor the cursor at the start and
   // zero the scrollbars so a freshly loaded document opens at the top.
-  QTextCursor cursor = m_browser->textCursor();
-  cursor.movePosition(QTextCursor::Start);
-  m_browser->setTextCursor(cursor);
+  // Only if it isn't there already, which a new page is: setting the cursor has
+  // Qt lay out the whole document, and it may not have its size yet.
+  if(QTextCursor cursor = m_browser->textCursor();
+     cursor.position() != 0 || cursor.hasSelection()) {
+    cursor.movePosition(QTextCursor::Start);
+    m_browser->setTextCursor(cursor);
+  }
   m_browser->verticalScrollBar()->setValue(0);
   m_browser->horizontalScrollBar()->setValue(0);
 
@@ -540,10 +544,14 @@ void DocumentView::zoomBy(int steps) {
     --allowed;
   if(allowed == 0) return;
   f.setPointSizeF(current + allowed);
-  doc->setDefaultFont(f);
-  // Heading fragments carry absolute sizes that don't follow the default
-  // font, so re-derive them.
-  applyHeadingSizes(m_browser->document());
+  {
+    const QScopedValueRollback restyling(m_restyling, true);
+    doc->setDefaultFont(f);
+    // Heading fragments carry absolute sizes that don't follow the default
+    // font, so re-derive them.
+    applyHeadingSizes(m_browser->document());
+  }
+  onLaidOut();
   emit zoomChanged(zoomPercent());
 }
 
@@ -952,17 +960,26 @@ void DocumentView::watchLayout() {
   m_laidOutSize = {};
   connect(m_browser->document()->documentLayout(),
           &QAbstractTextDocumentLayout::documentSizeChanged, this,
-          [this](const QSizeF &size) {
-            // Heading positions moved; recompute so the outline highlight
-            // tracks reflow (and lands on the top section after first layout).
-            // Qt reports the size again at the end of a layout. With nothing
-            // moved, a heading clicked in the outline stays the current one.
-            m_headingYDirty = true;
-            if(size != std::exchange(m_laidOutSize, size)) onScrolled();
-            // Code blocks moved too; re-seat the copy button under the pointer.
-            updateCopyButtonFromCursor();
-            resyncScrollRange();
-          });
+          &DocumentView::onLaidOut);
+}
+
+void DocumentView::onLaidOut() {
+  m_headingYDirty = true;
+  // What follows asks where things are, which has Qt finish the layout on the
+  // spot. That is wasted on one about to be done over: a page with no tab to
+  // give it a size yet, or in the middle of a zoom.
+  m_layoutUnseen = m_restyling || !m_shown;
+  if(m_layoutUnseen) return;
+
+  // Heading positions moved; recompute so the outline highlight tracks reflow
+  // (and lands on the top section after first layout). Qt reports the size
+  // again at the end of a layout. With nothing moved, a heading clicked in the
+  // outline stays the current one.
+  const QSizeF size = m_browser->document()->documentLayout()->documentSize();
+  if(size != std::exchange(m_laidOutSize, size)) onScrolled();
+  // Code blocks moved too; re-seat the copy button under the pointer.
+  updateCopyButtonFromCursor();
+  resyncScrollRange();
 }
 
 std::unique_ptr<QTextDocument>
@@ -1072,8 +1089,15 @@ void DocumentView::updateOutline() {
   // It won't announce the same id twice, so put the highlight back here;
   // otherwise the outline stays unmarked until the reader scrolls into a
   // different section.
-  m_lastHeadingId = currentHeadingId();
-  m_outline->setCurrentHeading(m_lastHeadingId);
+  if(m_shown) {
+    m_lastHeadingId = currentHeadingId();
+    m_outline->setCurrentHeading(m_lastHeadingId);
+    return;
+  }
+  // Out of sight, that can wait for the page to be shown, at its real size.
+  m_lastHeadingId.clear();
+  m_laidOutSize = {};
+  m_layoutUnseen = true;
 }
 
 QString DocumentView::propertiesHtml() const {
@@ -1322,7 +1346,14 @@ void DocumentView::noteText(const QString &text) {
 
 void DocumentView::showEvent(QShowEvent *event) {
   QWidget::showEvent(event);
+  m_shown = true;
+  if(m_layoutUnseen) onLaidOut();
   setFileFlags(false, m_deleted);
+}
+
+void DocumentView::hideEvent(QHideEvent *event) {
+  QWidget::hideEvent(event);
+  m_shown = false;
 }
 
 void DocumentView::armWatch() {

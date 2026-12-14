@@ -193,6 +193,7 @@ protected:
   bool eventFilter(QObject *watched, QEvent *event) override;
   // Coming into view is what counts as having seen an update.
   void showEvent(QShowEvent *event) override;
+  void hideEvent(QHideEvent *event) override;
 
 private slots:
   void onContextMenuRequested(const QPoint &pos);
@@ -243,6 +244,10 @@ private:
   // for every page shown.
   void watchLayout();
   QSizeF m_laidOutSize;  // as it last reported
+  void onLaidOut();
+  bool m_shown = false;         // unlike isVisible(), not until it has its size
+  bool m_restyling = false;     // between the steps of a zoom
+  bool m_layoutUnseen = false;  // laid out, and not looked into yet
   void showRendered(const mdv::RenderResult &rendered);
   QString propertiesHtml() const;
   bool propertiesShown() const {

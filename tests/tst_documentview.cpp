@@ -2301,6 +2301,49 @@ private slots:
     QVERIFY(browserOf(view)->document()->size().height() > before + 180);
   }
 
+  // Whether the end of the page has been laid out.
+  static bool isLaidOut(DocumentView *view) {
+    return browserOf(view)->document()->lastBlock().layout()->lineCount() > 0;
+  }
+
+  // A document is loaded before its tab gives it a size. Laid out by then, it
+  // would all have to be done again.
+  void aPageIsNotLaidOutBeforeItIsShown() {
+    DocumentView view;
+    QVERIFY(view.loadFile(
+        writeFile(dir(), QStringLiteral("doc.md"), longDocument(40, 8))));
+    QVERIFY(!isLaidOut(&view));
+    QTabWidget tabs;
+    tabs.resize(900, 600);
+    tabs.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tabs));
+    tabs.addTab(&view, QStringLiteral("doc"));
+    QCOMPARE(outlineTreeOf(&view)->currentItem()->text(0),
+             QStringLiteral("Section 1"));
+    QTRY_VERIFY(isLaidOut(&view));
+    view.setParent(nullptr);
+  }
+
+  // Reloaded while another tab is in front, with the headings all changed.
+  void theOutlineIsRightAfterAReloadOutOfSight() {
+    DocumentView *view = open(longDocument(12, 8));
+    const int end = vbarOf(view)->maximum();
+    vbarOf(view)->setValue(end);
+    QCOMPARE(outlineTreeOf(view)->currentItem()->text(0),
+             QStringLiteral("Section 12"));
+    view->hide();
+    QByteArray renamed = longDocument(12, 8);
+    renamed.replace("## Section", "## Chapter");
+    writeFile(dir(), QStringLiteral("doc.md"), renamed);
+    view->reload();
+    view->show();
+    QTest::qWait(60);
+    QCOMPARE(vbarOf(view)->value(), end);
+    QVERIFY(outlineTreeOf(view)->currentItem());
+    QCOMPARE(outlineTreeOf(view)->currentItem()->text(0),
+             QStringLiteral("Chapter 12"));
+  }
+
   // Saved again while the page is being redrawn for the save before.
   void aSaveDuringTheRedrawIsNotMissed_data() {
     QTest::addColumn<bool>("opening");
