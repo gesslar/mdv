@@ -360,14 +360,14 @@ void PreferencesDialog::reload() {
 void PreferencesDialog::saveThemeSelection() {
   QSettings s;
   s.setValue(QStringLiteral("theme/followSystem"), m_followSystem->isChecked());
-  // A saved theme that is only out of reach stays saved, unless the user picked
-  // another. A folder they have just changed to is taken as it is.
-  const bool keepMissing =
-      m_folder == UserContent::dir() && ContentTheme::themesUnreachable();
+  // A saved theme that isn't there stays saved, unless the user picked another
+  // (see ContentTheme::forgetMissingThemes). A folder they have just changed to
+  // is taken as it is.
+  const bool sameFolder = m_folder == UserContent::dir();
   const QStringList keys = ContentTheme::themeSettingKeys();
   QComboBox *const pickers[] = {m_themeCombo, m_lightCombo, m_darkCombo};
   for(int i = 0; i < 3; ++i) {
-    if(keepMissing && !m_missingTheme[i].isEmpty()) continue;
+    if(sameFolder && !m_missingTheme[i].isEmpty()) continue;
     s.setValue(keys[i], pickers[i]->currentData().toString());
   }
 }
