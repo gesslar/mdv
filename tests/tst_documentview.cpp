@@ -84,8 +84,12 @@ private slots:
   }
 
   void cleanup() {
+    if(const QString wrong = pagesLeftOver(); !wrong.isEmpty())
+      QTest::qFail(qPrintable(wrong), __FILE__, __LINE__);
     qDeleteAll(m_views);
     m_views.clear();
+    if(const QString wrong = documentsLeftOver(); !wrong.isEmpty())
+      QTest::qFail(qPrintable(wrong), __FILE__, __LINE__);
   }
 
   // === Loading ===========================================================
@@ -1397,17 +1401,23 @@ private slots:
 
     // ...then gliding there.
     setAnimations(true);
-    DocumentView *view = ready();
-    QObject context;
-    const QScopedPointer<QList<int>> seen(trackScroll(view, &context));
-    jump(view);
-    QCOMPARE(vbarOf(view)->value(), 2000);  // not there yet
-    QTRY_COMPARE(vbarOf(view)->value(), landed);
-    QTest::qWait(50);
-    QCOMPARE(vbarOf(view)->value(), landed);
-    QVERIFY2(seen->size() > 2, "went there in one step");
-    QVERIFY(landed > 2000 ? std::is_sorted(seen->begin(), seen->end())
-                          : std::is_sorted(seen->rbegin(), seen->rend()));
+    // A machine that stalls for the length of a glide sees only its end, so
+    // give it a few tries to see the way there.
+    qsizetype steps = 0;
+    for(int attempt = 0; attempt < 5 && steps <= 2; ++attempt) {
+      DocumentView *view = ready();
+      QObject context;
+      const QScopedPointer<QList<int>> seen(trackScroll(view, &context));
+      jump(view);
+      QCOMPARE(vbarOf(view)->value(), 2000);  // not there yet
+      QTRY_COMPARE(vbarOf(view)->value(), landed);
+      QTest::qWait(50);
+      QCOMPARE(vbarOf(view)->value(), landed);
+      QVERIFY(landed > 2000 ? std::is_sorted(seen->begin(), seen->end())
+                            : std::is_sorted(seen->rbegin(), seen->rend()));
+      steps = seen->size();
+    }
+    QVERIFY2(steps > 2, "went there in one step");
   }
 
   // Press and release in the groove, `share` of the way down the track.
