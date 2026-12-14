@@ -7,32 +7,47 @@ do here changes your files. This page is a Markdown file too.
 
 - Choose **File → Open**, or press `Ctrl+O`.
 - Drop files from your file manager onto the window.
-- Click a link to another file in a document. It opens in a new tab.
+- Click a link to another file in a document. It opens in a new tab. Links to
+  websites open in your browser.
 - Start mdv with file names: `mdv notes.md todo.md`.
 
 **File → Open Recent** lists what you had open before. **Reopen All** at the top
 of that list brings every one of them back.
 
-When an open file changes on disk, mdv shows the new version by itself. To stop
-that for one document, right-click its tab and turn off **Watch for changes**. You can still
-bring it up to date yourself with **View → Reload**.
+mdv never goes online, so pictures that are stored on a website don't show.
 
-The name on a tab turns green when its file was updated while you were on another
-tab, until you look at it. It turns red when the file has been deleted. The page
-stays open, showing what the file last held. **Show status colors in tabs**, in
-**File → Preferences**, turns the colors off.
+## When a file changes
+
+When an open file changes on disk, mdv shows the new version by itself. The color
+of the name on its tab tells you what happened:
+
+| Tab name | What it means |
+| --- | --- |
+| Green | The file was updated while you were on another tab. The color goes away when you look at it. |
+| Red | The file was deleted. The page stays open, showing what the file last held. |
+
+Point at the tab to see the same thing in words. To turn the colors off, go to
+**File → Preferences** and clear **Show status colors in tabs**.
+
+To stop one document from updating by itself, right-click its tab and turn off
+**Watch for changes**. You can still bring it up to date yourself with
+**View → Reload**.
 
 ## Find your way around
 
 - **Outline:** choose **View → Show Outline** for a list of the headings. Click
-  one to go there.
+  one to go there. Right-click the top of the list to move it to the other side
+  of the window.
 - **Find:** press `Ctrl+F`. The buttons in the box match upper and lower case,
   whole words, or a regular expression. `Esc` closes it.
 - **Top and bottom:** press `Ctrl+Home` or `Ctrl+End`.
 - **Properties:** some documents begin with a block of details such as a title
-  and a date. mdv shows it as a panel above the text. Turn it on or off with
-  **View → Show Properties**.
+  and a date. mdv shows it as a panel above the text. Click the panel's first
+  line to open or close it. Turn it on or off with **View → Show Properties**.
 - **Copy code:** point at a code block and click the button in its corner.
+- **Find the file:** the bottom left of the window shows where the document is
+  kept. Click it to copy that, or right-click it and choose **Open Containing
+  Folder**.
 
 ## Tabs and splits
 
@@ -40,8 +55,9 @@ stays open, showing what the file last held. **Show status colors in tabs**, in
   window.
 - Choose **View → Split Right** or **Split Down** for two groups of tabs side by
   side.
+- Drag a tab onto another group to move it there.
 - Right-click a tab to pin it. The commands that close several tabs leave pinned
-  ones open.
+  ones open. A pinned tab stays in its group.
 
 Closing the last document closes mdv. To clear everything and keep mdv open,
 choose **File → Close All Tabs**.
@@ -63,7 +79,11 @@ in **File → Preferences**. Choose **Open** to see what is in it, or **Browse**
 use a different folder. Files already in the old folder stay where they are.
 
 To change the text size, hold `Ctrl` and scroll, or use the zoom buttons at the
-bottom right.
+bottom right. Click the percentage between them to go back to 100%.
+
+Preferences also sets whether documents open with the outline and the properties
+showing, and whether mdv glides or jumps when you go to another place in a
+document (**Smooth jumping**).
 
 ## Keyboard shortcuts
 
