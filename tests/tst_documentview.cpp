@@ -83,8 +83,12 @@ private slots:
   }
 
   void cleanup() {
+    if(const QString wrong = pagesLeftOver(); !wrong.isEmpty())
+      QTest::qFail(qPrintable(wrong), __FILE__, __LINE__);
     qDeleteAll(m_views);
     m_views.clear();
+    if(const QString wrong = documentsLeftOver(); !wrong.isEmpty())
+      QTest::qFail(qPrintable(wrong), __FILE__, __LINE__);
   }
 
   // === Loading ===========================================================

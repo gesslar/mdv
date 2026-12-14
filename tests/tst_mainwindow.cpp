@@ -169,8 +169,15 @@ private slots:
   }
 
   void cleanup() {
+    settle();
+    if(const QString wrong = pagesLeftOver(); !wrong.isEmpty())
+      QTest::qFail(qPrintable(wrong), __FILE__, __LINE__);
+    if(const QString wrong = documentsOutsideTabs(); !wrong.isEmpty())
+      QTest::qFail(qPrintable(wrong), __FILE__, __LINE__);
     delete m_window;
     settle();
+    if(const QString wrong = documentsLeftOver(); !wrong.isEmpty())
+      QTest::qFail(qPrintable(wrong), __FILE__, __LINE__);
   }
 
   // === Title and status bar ==============================================
