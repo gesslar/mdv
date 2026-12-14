@@ -13,7 +13,6 @@
 #include <QStringList>
 
 #include "TextMateGrammar.h"
-#include "UserContent.h"
 
 namespace UserGrammars {
 
@@ -71,7 +70,9 @@ TextMateGrammar *find(const QHash<QString, std::size_t> &index,
 
 }  // namespace
 
-QString dir() { return UserContent::dir() + QStringLiteral("/grammars"); }
+QString dir(const QString &contentDir) {
+  return contentDir + QStringLiteral("/grammars");
+}
 
 void refresh() {
   const QFileInfoList files = QDir(dir()).entryInfoList(

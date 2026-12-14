@@ -1,5 +1,6 @@
 #include "TextMateGrammar.h"
 
+#include <algorithm>
 #include <array>
 #include <optional>
 #include <utility>
@@ -34,6 +35,10 @@ constexpr qsizetype kLongestLine = 20000;
 // How deep a capture's own patterns may nest. A grammar can send a capture
 // back to itself forever.
 constexpr int kDeepestCapture = 16;
+
+// How many captures with patterns of their own are read in one line. Several
+// that each go back to the same rule multiply at every level.
+constexpr int kMostCaptures = 5000;
 
 // The style for a scope, or nothing if the scope says nothing about looks
 // ("meta.block", "punctuation...") and the surrounding style carries on.
@@ -194,6 +199,7 @@ private:
     QHash<QString, std::shared_ptr<TextMateRegex>> ends;
     // What has been styled in the current line so far, as (end, style).
     QList<std::pair<qsizetype, Style>> pieces;
+    int captures = 0;  // read in the current line; see kMostCaptures
 
     void styleUpTo(qsizetype end, Style style) {
       const qsizetype from = pieces.isEmpty() ? 0 : pieces.last().first;
@@ -411,6 +417,7 @@ void TextMateGrammar::Private::highlight(const QString &code,
     const QStringView visible = QStringView(code).sliced(start, end - start);
 
     run.pieces.clear();
+    run.captures = 0;
     if(visible.size() <= kLongestLine) {
       Line line;
       // Grammars count on every line ending in a newline.
@@ -512,7 +519,12 @@ void TextMateGrammar::Private::readFrom(Run &run, Line &line, qsizetype pos,
           break;
         }
       } else {
-        if(!advanced && top.rule == winner) break;
+        // The same rule already began right here, perhaps with others since.
+        const bool again =
+            std::any_of(stack.cbegin(), stack.cend(), [&](const Frame &frame) {
+              return frame.rule == winner && frame.enteredAt == pos;
+            });
+        if(!advanced && (again || top.rule == winner)) break;
         stack.append(Frame{.rule = winner,
                            .style = style,
                            .contentStyle = winner->contentStyle.value_or(style),
@@ -556,7 +568,9 @@ void TextMateGrammar::Private::styleCaptures(
     closeUpTo(from);
     run.styleUpTo(from, open.last().second);
     const Style own = rule->style.value_or(open.last().second);
-    if(!rule->patterns.isEmpty() && depth < kDeepestCapture) {
+    if(!rule->patterns.isEmpty() && depth < kDeepestCapture &&
+       run.captures < kMostCaptures) {
+      ++run.captures;
       // The capture has patterns of its own: read it as code that ends there.
       Line part;
       part.text = line.text.left(to);

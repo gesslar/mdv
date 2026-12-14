@@ -2,14 +2,17 @@
 
 #include <QString>
 
+#include "UserContent.h"
+
 class TextMateGrammar;
 
 // The TextMate grammars the user has put in their content folder (see
 // UserContent.h), for languages mdv doesn't know or colors differently.
 namespace UserGrammars {
 
-// "grammars" inside the content folder. It may not exist.
-QString dir();
+// "grammars" inside the content folder: the one in use, unless given another.
+// It may not exist.
+QString dir(const QString &contentDir = UserContent::dir());
 
 // Notice files added, changed or removed since the last look. Cheap when
 // nothing has. Called before a document is rendered, so a reload is enough to

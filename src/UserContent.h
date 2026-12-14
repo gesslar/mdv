@@ -15,14 +15,15 @@ QString defaultDir();
 // The folder in use now. Nothing guarantees that it exists.
 QString dir();
 
-// Use <dir> from now on. An empty path, or the default folder itself, clears
-// the setting so the default applies. A leading "~" and a relative path are
-// both taken from the home folder.
+// The folder someone means by what they typed. Nothing means the default. A
+// leading "~" and a relative path are both taken from the home folder.
+QString resolved(const QString &typed);
+
+// Use <dir> from now on; anything resolved() understands. The default folder
+// clears the setting, so the default applies.
 void setDir(const QString &dir);
 
-// True if the user's own choice of folder can't be found: an unplugged drive,
-// or a share that isn't mounted. Always false for the default folder, which
-// is normally missing until something is added.
-bool isUnavailable();
+// True if the folder in use is one the user chose.
+bool isChosen();
 
 }  // namespace UserContent

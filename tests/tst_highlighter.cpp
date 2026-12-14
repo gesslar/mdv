@@ -368,6 +368,17 @@ private slots:
     QTest::newRow("two that begin each other")
         << "{'begin':'(?=a)','end':'(?=a)','patterns':[{'begin':'(?=a)',"
            "'end':'(?=a)','patterns':[{'include':'$self'}]}]}";
+    QTest::newRow("two that begin each other and never end")
+        << "{'include':'#a'}],'repository':{"
+           "'a':{'begin':'(?=a)','end':'z','patterns':[{'include':'#b'}]},"
+           "'b':{'begin':'(?=a)','end':'z','patterns':[{'include':'#a'}]}},"
+           "'unused':[";
+    QTest::newRow("captures that multiply")
+        << "{'match':'((((a+))))','captures':{"
+           "'1':{'patterns':[{'include':'$self'}]},"
+           "'2':{'patterns':[{'include':'$self'}]},"
+           "'3':{'patterns':[{'include':'$self'}]},"
+           "'4':{'patterns':[{'include':'$self'}]}}}";
     QTest::newRow("a capture sent back to itself")
         << "{'match':'a+','captures':{'0':{'patterns':[{'include':'$self'}]}}}";
   }
