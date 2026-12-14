@@ -508,6 +508,23 @@ if(MDV_BUILD_TESTS)
     endif()
 endif()
 
+# The benchmark (tests/benchmark.cpp), which `make benchmark` builds and runs.
+# In an optimized build of its own: it needs Qt Test, and packages shouldn't.
+option(MDV_BUILD_BENCHMARK "Build the mdv benchmark" OFF)
+if(MDV_BUILD_BENCHMARK)
+    find_package(Qt6 6.10 REQUIRED COMPONENTS Test)
+    qt_add_executable(mdv_benchmark tests/benchmark.cpp)
+    set_target_properties(mdv_benchmark PROPERTIES
+        WIN32_EXECUTABLE OFF
+        MACOSX_BUNDLE OFF
+    )
+    target_compile_definitions(mdv_benchmark PRIVATE
+        MDV_BUILD_TYPE="${CMAKE_BUILD_TYPE}"
+        MDV_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+    target_link_libraries(mdv_benchmark PRIVATE mdv_core Qt6::Test
+        $<$<PLATFORM_ID:Windows>:psapi>)
+endif()
+
 # Linux desktop integration: install the launcher, AppStream metainfo, and a
 # themed icon so the Wayland/X11 compositor can match the running window
 # (app_id "dev.gesslar.mdv") to its icon, and software centers can list the app.
