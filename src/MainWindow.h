@@ -46,6 +46,8 @@ private slots:
   // Point the View ▸ Outline toggle at `doc`: reflect its outline state and
   // follow its later toggles, dropping the previous document's connection.
   void syncOutlineAction(DocumentView *doc);
+  // The same for View ▸ Pin Tab.
+  void syncPinAction(DocumentView *doc);
   // Put the document's path in the status bar, and say so if the file is gone.
   void showPath(DocumentView *doc);
   // Same for View ▸ Show Properties, which is also disabled while the
@@ -99,6 +101,10 @@ private:
   // m_outlineConn follows that document's outlineVisibilityChanged.
   QAction *m_outlineAction = nullptr;
   QMetaObject::Connection m_outlineConn;
+
+  // View ▸ Pin Tab, on the same terms.
+  QAction *m_pinAction = nullptr;
+  QMetaObject::Connection m_pinConn;
 
   // View ▸ Show Properties, likewise.
   QAction *m_propertiesAction = nullptr;
