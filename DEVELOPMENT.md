@@ -165,6 +165,7 @@ QT_QPA_PLATFORM=offscreen build/tests/tst_markdown slugs
 | `tst_documentview` | One open document: rendering, links, properties panel, smooth jumping, find, zoom, hot reload, copy button |
 | `tst_editor` | Tabs, pinning, splits, dragging tabs between groups |
 | `tst_mainwindow` | Title/status bar, zoom buttons, recent files, menus, shortcuts |
+| `tst_memory` | Doing the same thing hundreds of times: memory must not pile up |
 | `tst_preferences` | The Preferences dialog |
 | `tst_emoji` | The bundled emoji font (not built on macOS) |
 
@@ -196,6 +197,53 @@ gets the sandbox. The suite uses Qt Test, which ships with Qt (MSYS2:
 
 Tests build with the dev build only; release builds skip them. Pass
 `-DMDV_BUILD_TESTS=ON` or `OFF` to CMake to override.
+
+## Checking memory
+
+```sh
+make memcheck
+```
+
+That runs the same tests in a build that watches every use of memory, and stops
+at the first wrong one: memory used after it was freed, read past its end, never
+freed, or anything else C++ leaves undefined. It builds into `build-memcheck/`,
+takes about twice as long as `make test`, and runs on every pull request. Run it
+after changing anything that creates, replaces or deletes documents, tabs or
+widgets.
+
+When it finds something, the output says what, where, and where that memory came
+from. For memory never freed it starts like this:
+
+```
+==1234==ERROR: LeakSanitizer: detected memory leaks
+Direct leak of 48 byte(s) in 1 object(s) allocated from:
+```
+
+Read down from there to the first line that names a file in `src/` or `tests/`.
+
+Memory can also pile up while something still holds it, and be freed only when
+mdv closes. No checker reports that, so `tst_memory` reloads, restyles, zooms,
+searches, and opens and closes tabs hundreds of times, and fails if each time
+adds a little: `65545 bytes more each time`. It is part of `make test` too. To
+see the number for every case, set `MDV_SHOW_MEMORY`:
+
+```sh
+MDV_SHOW_MEMORY=1 QT_QPA_PLATFORM=offscreen build/tests/tst_memory
+```
+
+It needs clang. On Fedora that is `sudo dnf install clang compiler-rt`, on
+Ubuntu `sudo apt install clang`, and on macOS Xcode's is used.
+
+On Windows it needs MSYS2's clang, which comes with its own Qt and stays apart
+from what mdv is normally built with. In PowerShell, on one line:
+
+```
+C:\msys64\usr\bin\pacman.exe -S mingw-w64-clang-x86_64-clang mingw-w64-clang-x86_64-compiler-rt mingw-w64-clang-x86_64-cmake mingw-w64-clang-x86_64-ninja mingw-w64-clang-x86_64-qt6-base mingw-w64-clang-x86_64-qt6-tools mingw-w64-clang-x86_64-qt6-declarative
+```
+
+If MSYS2 isn't in `C:\msys64`, add `CLANG64=D:/msys64/clang64` to the command.
+Memory that is never freed is found on Linux only: clang can't look for it on
+Windows, nor Apple's on macOS.
 
 ## Benchmarking
 

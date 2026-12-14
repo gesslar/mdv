@@ -19,6 +19,7 @@ public:
   enum SplitSide { Left, Right, Top, Bottom };
 
   explicit EditorArea(QWidget *parent = nullptr);
+  ~EditorArea() override;
 
   // Open in the active group. If that group already has a tab for this
   // file (canonical path), focus the tab instead. Other groups may

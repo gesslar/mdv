@@ -34,6 +34,16 @@ if(MDV_USE_CCACHE)
     endif()
 endif()
 
+# Watch every use of memory, and stop at the first wrong one: used after being
+# freed, read past its end, never freed, or anything else C++ leaves undefined.
+# For `make memcheck`. Set before any FetchContent call so those are watched too.
+option(MDV_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+if(MDV_SANITIZE)
+    add_compile_options(-fsanitize=address,undefined
+        -fno-sanitize-recover=all -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined)
+endif()
+
 # Single source of the app's identity. project() above owns the version and the
 # name (PROJECT_VERSION / PROJECT_NAME); MDV_ORG is the one extra string. These
 # feed the binary (compile defs), CPack (cmake/Packaging.cmake), and the

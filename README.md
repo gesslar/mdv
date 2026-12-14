@@ -62,6 +62,7 @@ Then:
 make            # dev build → build/mdv
 make run        # build, then launch
 make test       # build, then run the tests
+make memcheck   # run the tests while watching every use of memory
 make benchmark  # time opening, reloading, zooming and more
 make dist       # OS-native installer → dist/
                 #   Linux:   .deb + .rpm via CPack

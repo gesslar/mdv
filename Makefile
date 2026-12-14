@@ -20,6 +20,7 @@
 DEV_DIR     := build
 RELEASE_DIR := build-release
 BENCH_DIR   := build-benchmark
+MEM_DIR     := build-memcheck
 DIST_DIR    := dist
 PREFIX      ?= $(HOME)/.local
 
@@ -46,7 +47,7 @@ EXE :=
 DIST_INCLUDE := Makefile.dist.linux
 endif
 
-.PHONY: all build release run test benchmark install uninstall clean distclean \
+.PHONY: all build release run test benchmark memcheck install uninstall clean distclean \
         format format-check tidy clazy lint
 
 # `make` on its own gives you a dev build.
@@ -64,6 +65,7 @@ _CMD_LINE_OVERRIDES := $(filter command line,$(origin PREFIX_PATH))
 _DEV_NEEDS_CONFIGURE := $(or $(_CMD_LINE_OVERRIDES),$(if $(wildcard $(DEV_DIR)/build.ninja),,1))
 _REL_NEEDS_CONFIGURE := $(or $(_CMD_LINE_OVERRIDES),$(if $(wildcard $(RELEASE_DIR)/build.ninja),,1))
 _BENCH_NEEDS_CONFIGURE := $(or $(_CMD_LINE_OVERRIDES),$(if $(wildcard $(BENCH_DIR)/build.ninja),,1))
+_MEM_NEEDS_CONFIGURE := $(or $(_CMD_LINE_OVERRIDES),$(if $(wildcard $(MEM_DIR)/build.ninja),,1))
 
 # OS-specific include (bottom of this file) may append extra -D flags to the
 # release configure via this hook — e.g. Makefile.dist.windows sets
@@ -131,6 +133,34 @@ endif
 	cmake --build $(BENCH_DIR) --target mdv_benchmark
 	$(BENCH_DIR)/mdv_benchmark$(if $(filter Windows_NT,$(OS)),.exe) $(if $(SAVE),--save "$(SAVE)") $(if $(COMPARE),--compare "$(COMPARE)")
 
+# Run the test suite in a build that watches every use of memory, and fails on
+# any that is wrong: used after being freed, read past its end, or never freed.
+# Needs clang. On Windows that is MSYS2's, with its own Qt, and everything below
+# runs with its folder first on PATH: the programs pick up their DLLs there.
+# Clang can't look for memory that is never freed on Windows.
+ifeq ($(OS),Windows_NT)
+CLANG64 ?= C:/msys64/clang64
+MEM_CMAKE := $(CLANG64)/bin/cmake.exe
+MEM_CTEST := $(CLANG64)/bin/ctest.exe
+MEM_RUN := $(MEM_CMAKE) -E env --modify PATH=path_list_prepend:$(CLANG64)/bin
+else
+MEM_CMAKE := cmake
+MEM_CTEST := ctest
+MEM_RUN :=
+endif
+
+memcheck:
+ifeq ($(OS),Windows_NT)
+ifeq (,$(wildcard $(CLANG64)/bin/clang++.exe))
+	$(error make memcheck needs MSYS2's clang in $(CLANG64). DEVELOPMENT.md, "Checking memory", lists what to install)
+endif
+endif
+ifneq (,$(_MEM_NEEDS_CONFIGURE))
+	$(MEM_RUN) $(MEM_CMAKE) -S . -B $(MEM_DIR) -G Ninja -DCMAKE_BUILD_TYPE=Debug $(PREFIX_FLAG) -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DMDV_SANITIZE=ON
+endif
+	$(MEM_RUN) $(MEM_CMAKE) --build $(MEM_DIR)
+	$(MEM_RUN) $(MEM_CTEST) --test-dir $(MEM_DIR) --output-on-failure --no-tests=error $(if $(V),--verbose,)
+
 # Install the release build to PREFIX (default ~/.local) via the install()
 # rules in CMakeLists.txt — the binary, the .desktop file, and the icon.
 #
@@ -163,7 +193,7 @@ clean:
 
 # Remove every build directory and the packaging output.
 distclean:
-	cmake -E rm -rf $(DEV_DIR) $(RELEASE_DIR) $(BENCH_DIR) $(DIST_DIR)
+	cmake -E rm -rf $(DEV_DIR) $(RELEASE_DIR) $(BENCH_DIR) $(MEM_DIR) $(DIST_DIR)
 
 # Linting & formatting. Three layers, all over our own code only (Qt and
 # KSyntaxHighlighting headers are never touched). format and format-check
