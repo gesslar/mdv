@@ -652,6 +652,7 @@ src/                        # the app
   TextMateGrammar.{h,cpp}   # reads a TextMate grammar and colors code with it
   TextMateRegex.{h,cpp}     # Oniguruma expressions, rewritten for Qt's engine
   ContentTheme.{h,cpp}      # loads a bundled/imported theme JSON, resolves QSS
+  UserContent.{h,cpp}       # the folder holding what the user adds to mdv
   Theme.{h,cpp}             # app (chrome) palette
   CodiconFont.{h,cpp}       # bundled icon font
   EmojiFont.{h,cpp}         # bundled emoji font (Windows and Linux)
