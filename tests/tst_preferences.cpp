@@ -813,10 +813,13 @@ private slots:
               QStringLiteral("there.content.json"), themeJson("There", "dark"));
     const Controls c(dialog());
     QLineEdit *box = folderBox(dialog());
+    dialog()->findChild<QListWidget *>()->setCurrentRow(2);
     box->setFocus();
+    QTRY_VERIFY(box->hasFocus());
     box->selectAll();
     QTest::keyClicks(box, QDir::toNativeSeparators(m_dir));
     QTest::keyClick(box, Qt::Key_Tab);
+    QVERIFY(!box->hasFocus());
     QVERIFY(itemsOf(c.theme).contains(QStringLiteral("there")));
     QVERIFY(itemsOf(c.dark).contains(QStringLiteral("there")));
     QVERIFY(selectTheme(c.theme, QStringLiteral("there")));

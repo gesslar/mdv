@@ -35,9 +35,9 @@ To stop one document from updating by itself, right-click its tab and turn off
 
 ## Find your way around
 
-- **Outline:** choose **View → Show Outline** for a list of the headings. Click
-  one to go there. Right-click the top of the list to move it to the other side
-  of the window.
+- **Outline:** choose **View → Show Outline**, or press `F9`, for a list of the
+  headings. Click one to go there. Right-click the top of the list to move it to
+  the other side of the window.
 - **Find:** press `Ctrl+F`. The buttons in the box match upper and lower case,
   whole words, or a regular expression. `Esc` closes it.
 - **Top and bottom:** press `Ctrl+Home` or `Ctrl+End`.
@@ -56,8 +56,9 @@ To stop one document from updating by itself, right-click its tab and turn off
 - Choose **View → Split Right** or **Split Down** for two groups of tabs side by
   side.
 - Drag a tab onto another group to move it there.
-- Right-click a tab to pin it. The commands that close several tabs leave pinned
-  ones open. A pinned tab stays in its group.
+- Right-click a tab to pin it, or press `F8` for the one you are reading. The
+  commands that close several tabs leave pinned ones open. A pinned tab stays in
+  its group.
 
 Closing the last document closes mdv. To clear everything and keep mdv open,
 choose **File → Close All Tabs**.
@@ -104,6 +105,8 @@ menus show the right one.
 | Previous tab | `Ctrl+PgUp` |
 | Move the tab right | `Ctrl+Shift+PgDown` |
 | Move the tab left | `Ctrl+Shift+PgUp` |
+| Pin or unpin the tab | `F8` |
+| Show or hide the outline | `F9` |
 | Split right | `Ctrl+\` |
 | Split down | `Ctrl+Shift+\` |
 | Reload the document | `Ctrl+R` or `F5` |
