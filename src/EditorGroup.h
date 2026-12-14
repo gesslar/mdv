@@ -60,7 +60,7 @@ public:
 
   // Colour each tab's name for what happened to its file, as VS Code does:
   // green for an update not looked at yet, red for deleted. Follows the "show
-  // status colors in tabs" preference; the tooltips say it either way.
+  // status colors" preference; the tooltips say it either way.
   void refreshFileStates();
 
   // Cycle through tabs with wrap-around. No-op when there's <= 1 tab.

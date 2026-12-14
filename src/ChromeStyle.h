@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QColor>
+#include <QPalette>
 #include <QString>
 
 // Helpers for building palette-derived stylesheets for the window chrome
@@ -17,4 +18,11 @@ inline QString cssRgba(const QColor &c, qreal alpha) {
       .arg(c.green())
       .arg(c.blue())
       .arg(alpha, 0, 'f', 3);
+}
+
+// The color for the name of a file that has been deleted: VS Code's own, for a
+// dark or a light window.
+inline QColor deletedFileColor(const QPalette &palette) {
+  const bool dark = palette.color(QPalette::Window).lightness() < 128;
+  return dark ? QColor(0xf1, 0x4c, 0x4c) : QColor(0xad, 0x07, 0x07);
 }
