@@ -35,6 +35,11 @@ The packages and repositories are signed with the key published at
   (see [THEMING.md](docs/THEMING.md))
 - **Tabs and splits** — open documents in tabs, split a group right or down,
   drag tabs between groups
+- **Live updates** — an open file that changes on disk is shown again by itself.
+  A tab's name turns green when its file was updated while you were on another
+  tab, and red when the file was deleted
+- **Outline** — the document's headings in a side panel; click one to go there
+- **Find** — with match case, whole word and regular expressions
 - **Drag-and-drop** — drop markdown files onto the window to open them
 - **Recent files** — with reopen-last-closed and reopen-all
 - **Familiar shortcuts** — `Ctrl+W` close (the last document closes
