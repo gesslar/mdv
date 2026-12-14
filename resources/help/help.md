@@ -35,7 +35,7 @@ To stop one document from updating by itself, right-click its tab and turn off
 
 ## Find your way around
 
-- **Outline:** choose **View → Show Outline**, or press `F10`, for a list of the
+- **Outline:** choose **View → Show Outline**, or press `F9`, for a list of the
   headings. Click one to go there. Right-click the top of the list to move it to
   the other side of the window.
 - **Find:** press `Ctrl+F`. The buttons in the box match upper and lower case,
@@ -56,7 +56,7 @@ To stop one document from updating by itself, right-click its tab and turn off
 - Choose **View → Split Right** or **Split Down** for two groups of tabs side by
   side.
 - Drag a tab onto another group to move it there.
-- Right-click a tab to pin it, or press `F9` for the one you are reading. The
+- Right-click a tab to pin it, or press `F8` for the one you are reading. The
   commands that close several tabs leave pinned ones open. A pinned tab stays in
   its group.
 
@@ -103,8 +103,8 @@ menus show the right one.
 | Previous tab | `Ctrl+PgUp` |
 | Move the tab right | `Ctrl+Shift+PgDown` |
 | Move the tab left | `Ctrl+Shift+PgUp` |
-| Pin or unpin the tab | `F9` |
-| Show or hide the outline | `F10` |
+| Pin or unpin the tab | `F8` |
+| Show or hide the outline | `F9` |
 | Split right | `Ctrl+\` |
 | Split down | `Ctrl+Shift+\` |
 | Reload the document | `Ctrl+R` or `F5` |

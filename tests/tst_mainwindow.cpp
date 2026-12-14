@@ -889,19 +889,19 @@ private slots:
     QVERIFY(!outline->isChecked());
   }
 
-  void f10ShowsAndHidesTheOutline() {
+  void f9ShowsAndHidesTheOutline() {
     DocumentView *a = window()->openFile(file(QStringLiteral("a.md")));
     window()->activateWindow();
     QTRY_VERIFY(QApplication::activeWindow() == window());
-    QTest::keyClick(window(), Qt::Key_F10);
+    QTest::keyClick(window(), Qt::Key_F9);
     QVERIFY(a->outlineVisible());
-    QTest::keyClick(window(), Qt::Key_F10);
+    QTest::keyClick(window(), Qt::Key_F9);
     QVERIFY(!a->outlineVisible());
   }
 
   // === View ▸ Pin Tab =====================================================
 
-  void f9PinsAndUnpinsTheCurrentTab() {
+  void f8PinsAndUnpinsTheCurrentTab() {
     QAction *pin =
         menuAction(QStringLiteral("View"), QStringLiteral("Pin Tab"));
     QVERIFY(pin);
@@ -911,7 +911,7 @@ private slots:
     DocumentView *b = window()->openFile(file(QStringLiteral("b.md")));
     window()->activateWindow();
     QTRY_VERIFY(QApplication::activeWindow() == window());
-    QTest::keyClick(window(), Qt::Key_F9);
+    QTest::keyClick(window(), Qt::Key_F8);
     QVERIFY(b->isPinned());
     QVERIFY(!a->isPinned());
     QCOMPARE(area()->currentDocument(), b);
@@ -924,7 +924,7 @@ private slots:
     a->setPinned(true);
     QVERIFY(pin->isChecked());
 
-    QTest::keyClick(window(), Qt::Key_F9);
+    QTest::keyClick(window(), Qt::Key_F8);
     QVERIFY(!a->isPinned());
     QVERIFY(b->isPinned());
   }

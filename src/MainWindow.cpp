@@ -229,7 +229,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
   m_pinAction = viewMenu->addAction(tr("&Pin Tab"));
   m_pinAction->setCheckable(true);
-  m_pinAction->setShortcut(QKeySequence(Qt::Key_F9));
+  m_pinAction->setShortcut(QKeySequence(Qt::Key_F8));
   connect(m_pinAction, &QAction::toggled, this, [this](bool on) {
     if(auto *doc = m_area->currentDocument()) doc->setPinned(on);
   });
@@ -341,7 +341,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   viewMenu->addSeparator();
   m_outlineAction = viewMenu->addAction(tr("Show &Outline"));
   m_outlineAction->setCheckable(true);
-  m_outlineAction->setShortcut(QKeySequence(Qt::Key_F10));
+  m_outlineAction->setShortcut(QKeySequence(Qt::Key_F9));
   connect(m_outlineAction, &QAction::toggled, this, [this](bool on) {
     if(auto *doc = m_area->currentDocument()) doc->setOutlineVisible(on);
   });
