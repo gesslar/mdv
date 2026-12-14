@@ -11,8 +11,11 @@ constexpr QLatin1String settingsKey("content/dir");
 }  // namespace
 
 QString defaultDir() {
-  return QDir::cleanPath(
+  // Asked for every time a page is drawn, and it can't change. On macOS, asking
+  // also leaves something behind until the event loop next clears up.
+  static const QString path = QDir::cleanPath(
       QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
+  return path;
 }
 
 QString dir() {
