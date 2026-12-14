@@ -194,8 +194,9 @@ No rebuild needed:
 1. Write a `.json` file with the structure above. It **must** set `type` to
    `light` or `dark` — Import rejects a theme that doesn't, because the pickers
    bucket by it.
-2. **File → Preferences → Import** and pick the file. It's copied into your
-   themes folder (above) and selected.
+2. Choose **File → Preferences**, then **Appearance**. Click the **Import** button
+   at the top right of **Theme** and pick the file. It's copied into your themes
+   folder (above) and selected.
 3. To iterate, edit the file in place (**Open**, under **Custom content**, takes
    you there) and hit **Refresh** to re-read and re-apply it — no re-import, no
    dialog.

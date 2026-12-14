@@ -38,7 +38,8 @@ The packages and repositories are signed with the key published at
   drag tabs between groups. One document on its own shows without a tab
 - **Live updates** — an open file that changes on disk is shown again by itself.
   A tab's name turns green when its file was updated while you were on another
-  tab, and red when the file was deleted
+  tab, and red when the file was deleted. The path at the bottom of the window
+  turns red too
 - **Outline** — the document's headings in a side panel; click one to go there
 - **Find** — with match case, whole word and regular expressions
 - **Drag-and-drop** — drop markdown files onto the window to open them
@@ -46,10 +47,11 @@ The packages and repositories are signed with the key published at
 - **Familiar shortcuts** — `Ctrl+W` close (the last document closes
   mdv too), `Ctrl+Alt+Shift+W` close all and keep mdv open, `Ctrl+T`
   reopen, `Ctrl+Shift+T` reopen all recent, `Ctrl+\` split, `Ctrl+PgUp`/`PgDn`
-  to cycle tabs, `Ctrl+Home`/`End` to jump to the top or bottom, and more
+  to cycle tabs, `F8` to pin one, `F9` for the outline, `Ctrl+Home`/`End` to jump
+  to the top or bottom, and more
 - **Preferences** — pick or import content themes (or follow the system
-  light/dark scheme), set the prose/monospace fonts, and choose whether the
-  outline and properties start shown
+  light/dark scheme), set the prose/monospace fonts, import languages for code
+  blocks, and choose whether the outline and properties start shown
 - **Smooth jumping** — going somewhere else in a document (from the outline, a
   link, Find, Page Up/Down or a click in the scrollbar) glides there; switch it
   off in Preferences
