@@ -8,10 +8,13 @@ class QComboBox;
 class QFontComboBox;
 class QHBoxLayout;
 class QLineEdit;
+class QListWidget;
 class QPushButton;
 class QSpinBox;
+class QStackedWidget;
 class QTableWidget;
 class QToolButton;
+class QVBoxLayout;
 
 // Modal dialog accessed via File → Preferences (Ctrl+,). Owns the user
 // choices that are not "structural": the active content theme, the
@@ -39,6 +42,9 @@ signals:
   // refreshes every open DocumentView.
   void preferencesApplied();
 
+protected:
+  void changeEvent(QEvent *e) override;
+
 private slots:
   void onApply();
   void onAccepted();
@@ -50,6 +56,12 @@ private slots:
   void onOpenContentFolder();
 
 private:
+  // Add a page to the list at the side, and return the layout its settings go
+  // in. The page's own widget is the layout's parent.
+  QVBoxLayout *addPage(char16_t glyph, const QString &name);
+  // Color the list at the side from the system palette.
+  void refreshPageList();
+
   void saveToSettings();
 
   // Persist just the theme selection keys (followSystem + the three theme
@@ -111,6 +123,9 @@ private:
   // based on the "follow system" checkbox.
   void updateThemeMode();
 
+  // The pages, by name, and the pages themselves in the same order.
+  QListWidget *m_pageList = nullptr;
+  QStackedWidget *m_pages = nullptr;
   QCheckBox *m_followSystem = nullptr;
   QWidget *m_singleWidget = nullptr;
   QWidget *m_pairWidget = nullptr;

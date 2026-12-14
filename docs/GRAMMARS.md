@@ -6,8 +6,8 @@ colors in a way you don't like, you can add a **TextMate grammar**: the
 
 ## Install a grammar
 
-1. Choose **File → Preferences**.
-2. Under **Languages**, choose **Import** and pick the grammar file.
+1. Choose **File → Preferences**, then **Languages**.
+2. Choose **Import** and pick the grammar file.
 
 Open documents show the new colors right away.
 
