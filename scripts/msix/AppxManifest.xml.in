@@ -14,8 +14,9 @@
     xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
     xmlns:uap2="http://schemas.microsoft.com/appx/manifest/uap/windows10/2"
     xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+    xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
     xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-    IgnorableNamespaces="uap uap2 uap3 rescap">
+    IgnorableNamespaces="uap uap2 uap3 desktop rescap">
   <Identity Name="gesslar.mdv"
             Publisher="CN=BB7C591A-0B88-4F69-A18A-C880C887039A"
             Version="@MSIX_VERSION@"
@@ -59,6 +60,17 @@
               <uap3:Verb Id="open" Parameters="&quot;%1&quot;">open</uap3:Verb>
             </uap2:SupportedVerbs>
           </uap3:FileTypeAssociation>
+        </uap3:Extension>
+        <!-- Lets "mdv notes.md" work in a terminal. It also has Windows record
+             the full path of mdv.exe with the file association, which it does
+             only for apps that have an alias. Without that path, thumbnails of
+             .md files don't get the mdv badge in their corner (#135). -->
+        <uap3:Extension Category="windows.appExecutionAlias"
+                        Executable="bin\mdv.exe"
+                        EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="mdv.exe" />
+          </uap3:AppExecutionAlias>
         </uap3:Extension>
       </Extensions>
     </Application>
