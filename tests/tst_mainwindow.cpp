@@ -3,11 +3,14 @@
 // actions, and how files reach it (links, drops, the outline toggle).
 
 #include <QAbstractButton>
+#include <algorithm>
+
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
 #include <QDialog>
 #include <QDropEvent>
+#include <QGraphicsOpacityEffect>
 #include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
@@ -1201,6 +1204,72 @@ private slots:
     bar->setValue(800);  // dragged
     QCOMPARE(vbarOf(doc)->value(), 800);
     QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 3000);
+  }
+
+  void movingTheMouseShowsTheFullScreenScrollBar() {
+    DocumentView *doc =
+        window()->openFile(file(QStringLiteral("a.md"), longDocument(40)));
+    OverlayScrollBar *bar = overlayBarOf(doc);
+    QWidget *page = browserOf(doc)->viewport();
+    QTest::mouseMove(page, QPoint(100, 100));
+    QTest::qWait(20);
+    QVERIFY(!bar->isVisible());
+
+    pressKey(Qt::Key_F11);
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 3000);
+    const int place = vbarOf(doc)->value();
+    QTest::mouseMove(page, QPoint(140, 120));
+    QTRY_VERIFY(bar->isVisible());
+    QCOMPARE(vbarOf(doc)->value(), place);
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 3000);
+    // Reported again without having moved, it stays away.
+    QTest::mouseMove(page, QPoint(140, 120));
+    QTest::qWait(50);
+    QVERIFY(!bar->isVisible());
+
+    // A page that fits has nothing to show.
+    DocumentView *small = window()->openFile(file(QStringLiteral("b.md")));
+    QTest::mouseMove(browserOf(small)->viewport(), QPoint(200, 160));
+    QTest::qWait(50);
+    QVERIFY(!overlayBarOf(small)->isVisible());
+  }
+
+  void theFullScreenScrollBarFades_data() {
+    QTest::addColumn<bool>("animated");
+    QTest::newRow("fading") << true;
+    QTest::newRow("animations off") << false;
+  }
+
+  void theFullScreenScrollBarFades() {
+    QFETCH(bool, animated);
+    setAnimations(animated);
+    DocumentView *doc =
+        window()->openFile(file(QStringLiteral("a.md"), longDocument(40)));
+    OverlayScrollBar *bar = overlayBarOf(doc);
+    auto *effect =
+        qobject_cast<QGraphicsOpacityEffect *>(bar->graphicsEffect());
+    QVERIFY(effect);
+    pressKey(Qt::Key_F11);
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 3000);
+
+    QList<qreal> seen;
+    connect(effect, &QGraphicsOpacityEffect::opacityChanged, bar,
+            [&seen](qreal opacity) {
+              seen << opacity;
+            });
+    const auto halfway = [&seen] {
+      return std::any_of(seen.cbegin(), seen.cend(), [](qreal o) {
+        return o > 0.05 && o < 0.95;
+      });
+    };
+    vbarOf(doc)->setValue(500);
+    QVERIFY(bar->isVisible());
+    QTRY_COMPARE(effect->opacity(), 1.0);
+    QCOMPARE(halfway(), animated);
+    seen.clear();
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 3000);
+    QCOMPARE(effect->opacity(), 0.0);
+    QCOMPARE(halfway(), animated);
   }
 
   void clickingTheFullScreenScrollBarGlides_data() {

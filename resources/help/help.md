@@ -57,7 +57,7 @@ yourself with **View → Reload**.
 Press `F11`, or choose **View → Full Screen**, to fill the screen with the page
 you are reading. `Esc` or `F11` brings the rest of mdv back, and so does
 **Leave Full Screen** when you right-click the page. The scroll bar shows while
-you scroll.
+you scroll or move the mouse.
 
 To start that way, run `mdv --fullscreen notes.md todo.md`. The last file is the
 one you see.

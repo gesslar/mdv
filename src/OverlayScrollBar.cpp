@@ -1,11 +1,16 @@
 #include "OverlayScrollBar.h"
 
 #include <QAbstractScrollArea>
+#include <QCursor>
+#include <QEnterEvent>
 #include <QEvent>
+#include <QGraphicsOpacityEffect>
 #include <QMouseEvent>
 #include <QScopedValueRollback>
 #include <QSignalBlocker>
+#include <QStyle>
 #include <QTimer>
+#include <QVariantAnimation>
 
 #include "JumpScrollBar.h"
 
@@ -13,6 +18,9 @@ namespace {
 
 // How long it stays after the page stops moving.
 constexpr int kLingerMs = 1000;
+// Quick to come when wanted, slower to go.
+constexpr int kFadeInMs = 120;
+constexpr int kFadeOutMs = 300;
 
 }  // namespace
 
@@ -21,7 +29,8 @@ OverlayScrollBar::OverlayScrollBar(Qt::Orientation orientation,
     : QScrollBar(orientation, page), m_page(page),
       m_real(orientation == Qt::Vertical ? page->verticalScrollBar()
                                          : page->horizontalScrollBar()),
-      m_hide(new QTimer(this)) {
+      m_hide(new QTimer(this)), m_opacity(new QGraphicsOpacityEffect(this)),
+      m_fade(new QVariantAnimation(this)) {
   hide();
   setCursor(Qt::ArrowCursor);
   m_hide->setSingleShot(true);
@@ -29,7 +38,16 @@ OverlayScrollBar::OverlayScrollBar(Qt::Orientation orientation,
   connect(m_hide, &QTimer::timeout, this, [this] {
     // Not from under the pointer.
     if(isSliderDown() || underMouse()) m_hide->start();
-    else hide();
+    else fadeTo(0);
+  });
+  setGraphicsEffect(m_opacity);
+  m_opacity->setOpacity(0);
+  connect(m_fade, &QVariantAnimation::valueChanged, this,
+          [this](const QVariant &v) {
+            m_opacity->setOpacity(v.toReal());
+          });
+  connect(m_fade, &QVariantAnimation::finished, this, [this] {
+    if(m_opacity->opacity() <= 0) hide();
   });
   connect(m_real, &QAbstractSlider::valueChanged, this,
           &OverlayScrollBar::reveal);
@@ -46,6 +64,7 @@ OverlayScrollBar::OverlayScrollBar(Qt::Orientation orientation,
     m_real->triggerAction(SliderAction(action));
   });
   page->installEventFilter(this);
+  page->viewport()->installEventFilter(this);
 }
 
 void OverlayScrollBar::mousePressEvent(QMouseEvent *e) {
@@ -65,10 +84,8 @@ void OverlayScrollBar::mousePressEvent(QMouseEvent *e) {
 
 void OverlayScrollBar::setActive(bool on) {
   m_active = on;
-  if(!on) {
-    m_hide->stop();
-    hide();
-  }
+  m_mouse = QCursor::pos();
+  if(!on) vanish();
 }
 
 void OverlayScrollBar::follow() {
@@ -77,7 +94,7 @@ void OverlayScrollBar::follow() {
   setSingleStep(m_real->singleStep());
   setRange(m_real->minimum(), m_real->maximum());
   setValue(m_real->value());
-  if(maximum() <= minimum()) hide();
+  if(maximum() <= minimum()) vanish();
 }
 
 void OverlayScrollBar::reveal() {
@@ -87,7 +104,38 @@ void OverlayScrollBar::reveal() {
   place();
   show();
   raise();
+  fadeTo(1);
   m_hide->start();
+}
+
+void OverlayScrollBar::fadeTo(qreal opacity) {
+  const bool fading = m_fade->state() == QAbstractAnimation::Running;
+  if(fading && m_fade->endValue().toReal() == opacity) return;
+  m_fade->stop();
+  if(style()->styleHint(QStyle::SH_Widget_Animation_Duration, nullptr, this) <=
+     0) {
+    m_opacity->setOpacity(opacity);
+    if(opacity <= 0) hide();
+    return;
+  }
+  // From wherever it is, so turning back halfway doesn't jump.
+  if(m_opacity->opacity() == opacity) return;
+  m_fade->setDuration(opacity > 0 ? kFadeInMs : kFadeOutMs);
+  m_fade->setStartValue(m_opacity->opacity());
+  m_fade->setEndValue(opacity);
+  m_fade->start();
+}
+
+void OverlayScrollBar::vanish() {
+  m_hide->stop();
+  m_fade->stop();
+  m_opacity->setOpacity(0);
+  hide();
+}
+
+void OverlayScrollBar::enterEvent(QEnterEvent *e) {
+  QScrollBar::enterEvent(e);
+  reveal();  // it may have been on its way out
 }
 
 void OverlayScrollBar::place() {
@@ -104,5 +152,12 @@ void OverlayScrollBar::place() {
 bool OverlayScrollBar::eventFilter(QObject *watched, QEvent *event) {
   if(watched == m_page && event->type() == QEvent::Resize && isVisible())
     place();
+  if(m_active && watched == m_page->viewport() &&
+     event->type() == QEvent::MouseMove) {
+    // Qt also reports a move when the page moves under a mouse at rest.
+    const QPointF at = static_cast<QMouseEvent *>(event)->globalPosition();
+    if(at != m_mouse) reveal();
+    m_mouse = at;
+  }
   return QScrollBar::eventFilter(watched, event);
 }
