@@ -2,6 +2,7 @@
 // in use each time. A leak checker can't see that: whatever piles up is still
 // held by something, and freed when the window closes.
 
+#include <QPixmapCache>
 #include <QSettings>
 #include <QTabWidget>
 #include <QTest>
@@ -38,13 +39,24 @@ using namespace mdvtest;
 // Bytes handed out and not given back. Exact, unlike what the system says the
 // process holds, which keeps some of what was freed.
 static qint64 inUse() {
+  // Qt keeps pictures of scroll bars and the like here, up to 10 MB of them.
+  QPixmapCache::clear();
 #if defined(MDV_ASAN)
   return qint64(__sanitizer_get_current_allocated_bytes());
 #elif defined(Q_OS_WIN)
-  HEAP_SUMMARY heap = {};
-  heap.cb = sizeof(heap);
-  return HeapSummary(GetProcessHeap(), 0, &heap) ? qint64(heap.cbAllocated)
-                                                 : -1;
+  // A program has several heaps here, and Qt's is not always the first.
+  HANDLE heaps[256];
+  const DWORD count = GetProcessHeaps(256, heaps);
+  if(count == 0 || count > 256) return -1;
+  qint64 total = 0;
+  for(DWORD i = 0; i < count; ++i) {
+    HeapLock(heaps[i]);
+    PROCESS_HEAP_ENTRY entry = {};
+    while(HeapWalk(heaps[i], &entry))
+      if(entry.wFlags & PROCESS_HEAP_ENTRY_BUSY) total += entry.cbData;
+    HeapUnlock(heaps[i]);
+  }
+  return total;
 #elif defined(Q_OS_MACOS)
   malloc_statistics_t stats = {};
   malloc_zone_statistics(nullptr, &stats);

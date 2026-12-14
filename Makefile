@@ -135,20 +135,31 @@ endif
 
 # Run the test suite in a build that watches every use of memory, and fails on
 # any that is wrong: used after being freed, read past its end, or never freed.
-# Takes about twice as long as `make test`, and needs clang. The compilers mdv
-# uses on Windows can't do this, so there it only runs the test that memory
-# doesn't pile up (tst_memory), which `make test` has as well.
+# Needs clang. On Windows that is MSYS2's, with its own Qt, and everything below
+# runs with its folder first on PATH: the programs pick up their DLLs there.
+# Clang can't look for memory that is never freed on Windows.
 ifeq ($(OS),Windows_NT)
-memcheck: build
-	ctest --test-dir $(DEV_DIR) --output-on-failure --no-tests=error -R tst_memory
+CLANG64 ?= C:/msys64/clang64
+MEM_CMAKE := $(CLANG64)/bin/cmake.exe
+MEM_CTEST := $(CLANG64)/bin/ctest.exe
+MEM_RUN := $(MEM_CMAKE) -E env --modify PATH=path_list_prepend:$(CLANG64)/bin
 else
+MEM_CMAKE := cmake
+MEM_CTEST := ctest
+MEM_RUN :=
+endif
+
 memcheck:
+ifeq ($(OS),Windows_NT)
+ifeq (,$(wildcard $(CLANG64)/bin/clang++.exe))
+	$(error make memcheck needs MSYS2's clang in $(CLANG64). DEVELOPMENT.md, "Checking memory", lists what to install)
+endif
+endif
 ifneq (,$(_MEM_NEEDS_CONFIGURE))
-	cmake -S . -B $(MEM_DIR) -G Ninja -DCMAKE_BUILD_TYPE=Debug $(PREFIX_FLAG) -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DMDV_SANITIZE=ON
+	$(MEM_RUN) $(MEM_CMAKE) -S . -B $(MEM_DIR) -G Ninja -DCMAKE_BUILD_TYPE=Debug $(PREFIX_FLAG) -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DMDV_SANITIZE=ON
 endif
-	cmake --build $(MEM_DIR)
-	ctest --test-dir $(MEM_DIR) --output-on-failure --no-tests=error $(if $(V),--verbose,)
-endif
+	$(MEM_RUN) $(MEM_CMAKE) --build $(MEM_DIR)
+	$(MEM_RUN) $(MEM_CTEST) --test-dir $(MEM_DIR) --output-on-failure --no-tests=error $(if $(V),--verbose,)
 
 # Install the release build to PREFIX (default ~/.local) via the install()
 # rules in CMakeLists.txt — the binary, the .desktop file, and the icon.

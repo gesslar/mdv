@@ -1,6 +1,6 @@
 # Quality checks for mdv. Runs on every pull request and on pushes to main.
 #
-# Two kinds of job, all running at the same time:
+# Three kinds of job, all running at the same time:
 #   format — `make format-check`: reports any file under the Makefile's
 #            LINT_SRCS that has drifted from .clang-format. It never rewrites
 #            anything; fix drift locally with `make format`.
@@ -8,6 +8,8 @@
 #            Ubuntu 26.04, Windows and macOS. They differ in Qt version (6.10 to
 #            6.11+) and in fonts and platform behaviour, and the suite has
 #            caught bugs that show on only one of them.
+#   memory — `make memcheck` on Fedora 45: the same tests in a build that
+#            watches every use of memory.
 #
 # clang-format's output changes between major versions, so the format job runs
 # in a Fedora container whose clang-format matches the one used for
@@ -56,6 +58,46 @@ jobs:
 
       - name: Check formatting
         run: make format-check
+
+  memcheck:
+    name: Memory check
+    runs-on: ubuntu-latest
+    container: fedora:45
+    steps:
+      - name: Install build dependencies
+        run: >
+          dnf install -y --setopt=install_weak_deps=False
+          qt6-qtbase-devel
+          kf6-syntax-highlighting-devel cmake ninja-build clang compiler-rt
+          llvm make git ccache dejavu-sans-fonts dejavu-sans-mono-fonts
+
+      - uses: actions/checkout@v6
+
+      # After checkout, which would otherwise clean the restored folder away.
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v5
+        with:
+          path: .ccache
+          key: ccache-memcheck-${{ github.run_id }}
+          restore-keys: ccache-memcheck-
+
+      - name: Configure the compiler cache
+        run: |
+          echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
+          echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
+          echo "CCACHE_MAXSIZE=400M" >> "$GITHUB_ENV"
+
+      - name: Run the tests, watching memory
+        run: make memcheck
+
+      # Saved even when the tests fail: the compiles still succeeded.
+      - name: Save the compiler cache
+        if: always()
+        uses: actions/cache/save@v5
+        with:
+          path: .ccache
+          key: ccache-memcheck-${{ github.run_id }}
 
   # The suite is headless (Qt's offscreen platform) and sandboxes its own
   # settings, so it needs no display. It does need real fonts: a bare container
