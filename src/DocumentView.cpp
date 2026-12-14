@@ -179,6 +179,28 @@ private:
   QCursor m_plainPointer;
 };
 
+// The browser's horizontal scrollbar. Qt rounds the columns of a table to whole
+// pixels, which can leave the page a pixel wider than the window. Anything that
+// fits in the page's blank margin is nothing to scroll to, so it doesn't count.
+class SidewaysScrollBar : public QScrollBar {
+public:
+  explicit SidewaysScrollBar(QTextEdit *page)
+      : QScrollBar(Qt::Horizontal, page), m_page(page) {}
+
+protected:
+  void sliderChange(SliderChange change) override {
+    if(change == SliderRangeChange && maximum() > 0 &&
+       maximum() <= m_page->document()->documentMargin()) {
+      setMaximum(0);  // comes back here with nothing left to do
+      return;
+    }
+    QScrollBar::sliderChange(change);
+  }
+
+private:
+  QTextEdit *m_page;
+};
+
 }  // namespace
 
 DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
@@ -195,6 +217,8 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   m_browser = browser;
   m_vbar = new JumpScrollBar(Qt::Vertical, m_browser);
   m_browser->setVerticalScrollBar(m_vbar);
+  m_browser->setHorizontalScrollBar(new SidewaysScrollBar(m_browser));
+  // These follow the two above, so they come after.
   for(Qt::Orientation o : {Qt::Vertical, Qt::Horizontal})
     m_overlayBars << new OverlayScrollBar(o, m_browser);
   applySmoothJumping();

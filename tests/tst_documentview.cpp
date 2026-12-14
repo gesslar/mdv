@@ -2903,6 +2903,25 @@ private slots:
     QVERIFY2(moved.isEmpty(), qPrintable(moved.join(QStringLiteral("; "))));
   }
 
+  // Qt rounds column widths, which can make the page a pixel too wide. Which
+  // widths do it depends on the font, so try a run of them.
+  void aTableThatFitsNeedsNoSidewaysScroll() {
+    DocumentView *view = open(
+        "| Target | Format | Reach | Notes |\n|---|---|---|---|\n"
+        "| Some words that wrap | Some words that wrap in here | "
+        "Some words that wrap in here | Some more words that wrap in here |\n");
+    QScrollBar *h = browserOf(view)->horizontalScrollBar();
+    const QSize size = view->size();
+    for(int less = 0; less < 24; ++less) {
+      view->resize(size.width() - less, size.height());
+      QCoreApplication::processEvents();
+      QVERIFY2(!h->isVisible() && h->maximum() == 0,
+               qPrintable(QStringLiteral("%1 px wide: scrolls by %2")
+                              .arg(view->width())
+                              .arg(h->maximum())));
+    }
+  }
+
   void aReloadKeepsTheSidewaysScroll() {
     const QByteArray text =
         "```\n" + QByteArray(600, 'x') + "\n```\n\n" + longDocument();
