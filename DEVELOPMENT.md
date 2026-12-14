@@ -648,6 +648,7 @@ src/                        # the app
   Markdown.{h,cpp}          # md4c → HTML, with code-block post-processing
   Highlighter.{h,cpp}       # KSyntaxHighlighting → themed inline-styled spans
   ContentTheme.{h,cpp}      # loads a bundled/imported theme JSON, resolves QSS
+  UserContent.{h,cpp}       # the folder holding what the user adds to mdv
   Theme.{h,cpp}             # app (chrome) palette
   CodiconFont.{h,cpp}       # bundled icon font
   EmojiFont.{h,cpp}         # bundled emoji font (Windows and Linux)
