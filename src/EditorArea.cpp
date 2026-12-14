@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QSplitter>
+#include <QTabBar>
 #include <QVBoxLayout>
 
 #include "DocumentView.h"
@@ -186,6 +187,7 @@ void EditorArea::onGroupEmpty() {
 
   group->setParent(nullptr);
   group->deleteLater();
+  updateTabBars();
 
   // If the splitter now has only one child, collapse it into its parent.
   if(parentSplit->count() == 1) {
@@ -239,6 +241,8 @@ void EditorArea::setActive(EditorGroup *group) {
 
 void EditorArea::registerGroup(EditorGroup *group) {
   connect(group, &EditorGroup::activated, this, &EditorArea::onGroupActivated);
+  connect(group, &EditorGroup::tabCountChanged, this,
+          &EditorArea::updateTabBars);
   connect(group, &EditorGroup::becameEmpty, this, &EditorArea::onGroupEmpty);
   connect(group, &EditorGroup::currentDocumentChanged, this,
           &EditorArea::onGroupCurrentDocumentChanged);
@@ -300,7 +304,14 @@ EditorGroup *EditorArea::makeGroup() {
   auto *group = new EditorGroup(this);
   group->setHints(m_hints);
   registerGroup(group);
+  updateTabBars();
   return group;
+}
+
+void EditorArea::updateTabBars() {
+  const auto groups = allGroups();
+  const bool show = groups.size() > 1 || documentCount() > 1;
+  for(EditorGroup *group : groups) group->tabBar()->setVisible(show);
 }
 
 QList<EditorGroup *> EditorArea::allGroups() const {

@@ -26,7 +26,10 @@ of the name on its tab tells you what happened:
 | Green | The file was updated while you were on another tab. The color goes away when you look at it. |
 | Red | The file was deleted. The page stays open, showing what the file last held. |
 
-Point at the tab to see the same thing in words. To turn the colors off, go to
+With only one document open there are no tabs. The bottom left of the window
+says when its file was deleted.
+
+Point at a tab to see the same thing in words. To turn the colors off, go to
 **File → Preferences** and clear **Show status colors in tabs**.
 
 To stop one document from updating by itself, right-click its tab and turn off
@@ -50,6 +53,8 @@ To stop one document from updating by itself, right-click its tab and turn off
   Folder**.
 
 ## Tabs and splits
+
+Tabs appear when you open a second document, or split the window.
 
 - Drag a tab to reorder it, or drop it at the edge of the page to split the
   window.

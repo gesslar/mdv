@@ -267,11 +267,13 @@ void EditorGroup::resizeEvent(QResizeEvent *e) {
 void EditorGroup::tabInserted(int index) {
   QTabWidget::tabInserted(index);
   m_watermark->hide();
+  emit tabCountChanged();
 }
 
 void EditorGroup::tabRemoved(int index) {
   QTabWidget::tabRemoved(index);
   m_watermark->setVisible(count() == 0);
+  emit tabCountChanged();
 }
 
 void EditorGroup::focusInEvent(QFocusEvent *e) {

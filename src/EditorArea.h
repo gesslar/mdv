@@ -107,6 +107,10 @@ private:
   // level — caller is responsible for any cascading collapse.
   void replaceInParent(QWidget *child, QWidget *replacement);
 
+  // Tabs are for telling documents apart, so a document on its own has none.
+  // A split window keeps them, to drag between the groups.
+  void updateTabBars();
+
   EditorGroup *makeGroup();
   QList<EditorGroup *> allGroups() const;
 
