@@ -19,6 +19,12 @@ on:
   schedule:
     - cron: '26 14 * * 6'
 
+# Only the newest push is worth checking: it cancels the run before it on the
+# same branch or pull request.
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})

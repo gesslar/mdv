@@ -41,6 +41,12 @@ on:
 permissions:
   contents: read
 
+# Only the newest push is worth checking: it cancels the run before it on the
+# same branch or pull request.
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   format:
     name: Format check
