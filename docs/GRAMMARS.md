@@ -45,7 +45,7 @@ in the grammar is matched to one of the theme's `syntax.*` colors (see
 | Scope | Color |
 | --- | --- |
 | `comment` | `syntax.comment` |
-| `string` | `syntax.string` |
+| `string`, `constant.other.placeholder` (`%s`) | `syntax.string` |
 | `string.regexp` | `syntax.regex` |
 | `constant.numeric` | `syntax.number` |
 | `constant.character.escape`, `keyword.operator` | `syntax.operator` |

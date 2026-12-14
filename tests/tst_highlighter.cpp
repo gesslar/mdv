@@ -519,7 +519,7 @@ private slots:
     const QString code = QStringLiteral("private nosave mapping exits;\n"
                                         "// A comment\n"
                                         "int go(object who) {\n"
-                                        "  write(\"hi\\n\" + 0x10);\n"
+                                        "  write(\"hi %s\\n\" + 0x10);\n"
                                         "  return 1;\n"
                                         "}\n");
     const QString html = highlightCode(code, QStringLiteral("lpc"));
@@ -528,7 +528,7 @@ private slots:
              QStringLiteral("{kw:private} {kw:nosave} {ty:mapping} exits;\n"
                             "{co:// A comment}\n"
                             "{ty:int} {fn:go}({ty:object} who) {\n"
-                            "  {fn:write}({st:\"hi}{op:\\n}{st:\"} {op:+} "
+                            "  {fn:write}({st:\"hi %s}{op:\\n}{st:\"} {op:+} "
                             "{nu:0x10});\n"
                             "  {kw:return} {nu:1};\n"
                             "}\n"));

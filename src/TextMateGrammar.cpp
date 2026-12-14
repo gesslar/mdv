@@ -50,7 +50,8 @@ MaybeStyle styleForScope(const QString &scope) {
       {QLatin1String("string"), Theme::String},
       {QLatin1String("constant.numeric"), Theme::DecVal},
       {QLatin1String("constant.character.escape"), Theme::SpecialChar},
-      {QLatin1String("constant.other.placeholder"), Theme::SpecialChar},
+      // %s and the like. Often most of a string, so they look like the rest.
+      {QLatin1String("constant.other.placeholder"), Theme::String},
       {QLatin1String("constant"), Theme::Constant},
       {QLatin1String("keyword.operator.new"), Theme::Keyword},
       {QLatin1String("keyword.operator.expression"), Theme::Keyword},
