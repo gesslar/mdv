@@ -2363,6 +2363,9 @@ private slots:
         },
         Qt::SingleShotConnection);
     const QString path = writeFile(dir(), QStringLiteral("doc.md"), "# Next\n");
+    // Windows tells saves apart by the time they carry, in steps of up to 16
+    // ms, and takes two with the same time for one.
+    QTest::qWait(40);
     if(opening) QVERIFY(view->loadFile(path));
     QTRY_VERIFY_WITH_TIMEOUT(
         browserOf(view)->toPlainText().contains(QLatin1String("last word")),

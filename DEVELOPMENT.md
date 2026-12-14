@@ -159,6 +159,7 @@ QT_QPA_PLATFORM=offscreen build/tests/tst_markdown slugs
 | --- | --- |
 | `tst_markdown` | Markdown → HTML, heading ids, the outline list, front matter |
 | `tst_linemap` | Following a place in the text through an edit |
+| `tst_pagepatch` | Changing only part of a page, checked against drawing it afresh |
 | `tst_highlighter` | Syntax highlighting of code blocks |
 | `tst_contenttheme` | Themes: loading, colour rules, import/remove |
 | `tst_documentview` | One open document: rendering, links, properties panel, smooth jumping, find, zoom, hot reload, copy button |
@@ -195,6 +196,56 @@ gets the sandbox. The suite uses Qt Test, which ships with Qt (MSYS2:
 
 Tests build with the dev build only; release builds skip them. Pass
 `-DMDV_BUILD_TESTS=ON` or `OFF` to CMake to override.
+
+## Benchmarking
+
+```sh
+make benchmark
+```
+
+That builds mdv optimized, in `build-benchmark/`, and times what a reader waits
+for: starting mdv, then opening, reloading, restyling, zooming and closing three
+documents. It also has a program write a file ten times a second while someone
+is reading it, and measures memory. It takes about a minute, opens no windows,
+and leaves your settings alone. The machine, Qt and build are listed at the top,
+because the numbers mean little without them.
+
+It needs Qt Test, like the tests. `make test` builds it, to see that it still
+compiles, but doesn't run it. No number makes it fail: speed depends on the
+machine. It does fail if something it timed didn't happen.
+
+**Comparing two versions.** Keep the numbers from one, switch, and run it again:
+
+```sh
+git switch main
+make benchmark SAVE=main.txt
+git switch my-branch
+make benchmark COMPARE=main.txt
+```
+
+Each line then shows both, with how much faster or slower the second is. It
+refuses if the machine, power setting or build type differ. A power setting shown
+as `unknown` couldn't be read, so check that one yourself.
+
+Close other programs first, and leave them closed. Each time is the fastest of
+seven, and two runs of the same version still differ by up to a tenth, so treat
+smaller changes as none.
+
+| Line | What it measures |
+| --- | --- |
+| memory for one open document | What opening a tab adds |
+| memory gained over 100 reloads | Should stay near 0. If it grows, something is kept on every reload |
+| start mdv, show a 10 KB file, and quit | The whole life of the program, as when a file is double-clicked |
+| open, until the first screen shows | When reading can begin |
+| open, until the whole page is ready | When the scrollbar and outline are right too |
+| of which Markdown to HTML | mdv's own share; the rest is Qt building the page and laying it out |
+| reload | From a changed file to a finished page, without the wait for the save to settle |
+| file written 40 times: updates seen | How many versions the reader got to see. Not all 40: quick changes are shown together |
+| file written 40 times: longest wait | The longest a change went unseen, that wait included |
+| file written 40 times: page moved by | How far the line being read moved. Should be 0 |
+
+The code is in `tests/benchmark.cpp`. When a change there makes a number mean
+something else, raise `kVersion`, so that old runs aren't compared with new ones.
 
 ## Packaging (Linux)
 
