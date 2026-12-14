@@ -42,8 +42,13 @@ scaled Square71x71Logo    71  71  66 100 125 150 200 400
 scaled Square150x150Logo 150 150  50 100 125 150 200 400
 scaled Wide310x150Logo   310 150  60 100 125 150 200 400
 scaled Square310x310Logo 310 310  45 100 125 150 200
-# Shown next to .md files in Explorer.
-scaled FileLogo           44  44 100 100 125 150 200 400
+
+# The icon of .md files, and the badge on their thumbnails. Explorer asks for
+# exact pixel sizes here. Given only scales, it puts the 44-pixel image in the
+# middle of an empty box at the larger sizes.
+for size in 16 20 24 32 40 48 64 96 128 256; do
+  tile "FileLogo.targetsize-$size" "$size" "$size" 100
+done
 
 # Taskbar / Start list / Alt-Tab ask for exact pixel sizes. "unplated" is the
 # variant drawn without a backing plate — ours is transparent either way.
