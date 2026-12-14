@@ -20,6 +20,7 @@
 DEV_DIR     := build
 RELEASE_DIR := build-release
 BENCH_DIR   := build-benchmark
+MEM_DIR     := build-memcheck
 DIST_DIR    := dist
 PREFIX      ?= $(HOME)/.local
 
@@ -46,7 +47,7 @@ EXE :=
 DIST_INCLUDE := Makefile.dist.linux
 endif
 
-.PHONY: all build release run test benchmark install uninstall clean distclean \
+.PHONY: all build release run test benchmark memcheck install uninstall clean distclean \
         format format-check tidy clazy lint
 
 # `make` on its own gives you a dev build.
@@ -64,6 +65,7 @@ _CMD_LINE_OVERRIDES := $(filter command line,$(origin PREFIX_PATH))
 _DEV_NEEDS_CONFIGURE := $(or $(_CMD_LINE_OVERRIDES),$(if $(wildcard $(DEV_DIR)/build.ninja),,1))
 _REL_NEEDS_CONFIGURE := $(or $(_CMD_LINE_OVERRIDES),$(if $(wildcard $(RELEASE_DIR)/build.ninja),,1))
 _BENCH_NEEDS_CONFIGURE := $(or $(_CMD_LINE_OVERRIDES),$(if $(wildcard $(BENCH_DIR)/build.ninja),,1))
+_MEM_NEEDS_CONFIGURE := $(or $(_CMD_LINE_OVERRIDES),$(if $(wildcard $(MEM_DIR)/build.ninja),,1))
 
 # OS-specific include (bottom of this file) may append extra -D flags to the
 # release configure via this hook — e.g. Makefile.dist.windows sets
@@ -131,6 +133,23 @@ endif
 	cmake --build $(BENCH_DIR) --target mdv_benchmark
 	$(BENCH_DIR)/mdv_benchmark$(if $(filter Windows_NT,$(OS)),.exe) $(if $(SAVE),--save "$(SAVE)") $(if $(COMPARE),--compare "$(COMPARE)")
 
+# Run the test suite in a build that watches every use of memory, and fails on
+# any that is wrong: used after being freed, read past its end, or never freed.
+# Takes about twice as long as `make test`, and needs clang. The compilers mdv
+# uses on Windows can't do this, so there it only runs the test that memory
+# doesn't pile up (tst_memory), which `make test` has as well.
+ifeq ($(OS),Windows_NT)
+memcheck: build
+	ctest --test-dir $(DEV_DIR) --output-on-failure --no-tests=error -R tst_memory
+else
+memcheck:
+ifneq (,$(_MEM_NEEDS_CONFIGURE))
+	cmake -S . -B $(MEM_DIR) -G Ninja -DCMAKE_BUILD_TYPE=Debug $(PREFIX_FLAG) -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DMDV_SANITIZE=ON
+endif
+	cmake --build $(MEM_DIR)
+	ctest --test-dir $(MEM_DIR) --output-on-failure --no-tests=error $(if $(V),--verbose,)
+endif
+
 # Install the release build to PREFIX (default ~/.local) via the install()
 # rules in CMakeLists.txt — the binary, the .desktop file, and the icon.
 #
@@ -163,7 +182,7 @@ clean:
 
 # Remove every build directory and the packaging output.
 distclean:
-	cmake -E rm -rf $(DEV_DIR) $(RELEASE_DIR) $(BENCH_DIR) $(DIST_DIR)
+	cmake -E rm -rf $(DEV_DIR) $(RELEASE_DIR) $(BENCH_DIR) $(MEM_DIR) $(DIST_DIR)
 
 # Linting & formatting. Three layers, all over our own code only (Qt and
 # KSyntaxHighlighting headers are never touched). format and format-check

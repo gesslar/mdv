@@ -26,6 +26,14 @@ function(mdv_add_test name)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         TIMEOUT 300
     )
+    if(MDV_SANITIZE)
+        # addr2line turns addresses into function names where LLVM's own tool
+        # for it isn't installed. Everything runs a few times slower.
+        set_tests_properties(${name} PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;ASAN_OPTIONS=allow_addr2line=1;UBSAN_OPTIONS=print_stacktrace=1"
+            TIMEOUT 1200
+        )
+    endif()
 endfunction()
 
 mdv_add_test(tst_markdown)
@@ -36,6 +44,7 @@ mdv_add_test(tst_contenttheme)
 mdv_add_test(tst_documentview)
 mdv_add_test(tst_editor)
 mdv_add_test(tst_mainwindow)
+mdv_add_test(tst_memory)
 mdv_add_test(tst_preferences)
 if(NOT APPLE)
     mdv_add_test(tst_emoji)

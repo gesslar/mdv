@@ -30,6 +30,12 @@ EditorArea::EditorArea(QWidget *parent) : QWidget(parent) {
   setActive(initial);
 }
 
+EditorArea::~EditorArea() {
+  // Deleted while it has the focus, it would otherwise be told half gone that
+  // the focus moved.
+  disconnect(qApp, nullptr, this, nullptr);
+}
+
 DocumentView *EditorArea::openFile(const QString &path) {
   const QFileInfo info(path);
   QString canonical = info.canonicalFilePath();
