@@ -270,6 +270,47 @@ private slots:
     QVERIFY(v->value() > afterPage);
   }
 
+  // === One document, no tabs =============================================
+
+  void aDocumentOnItsOwnHasNoTab() {
+    DocumentView *a = area()->openFile(file(QStringLiteral("a.md")));
+    EditorGroup *g = area()->activeGroup();
+    QCoreApplication::processEvents();
+    QVERIFY(!g->tabBar()->isVisible());
+    // And the page gets the room.
+    QCOMPARE(a->mapTo(g, QPoint(0, 0)).y(), 0);
+
+    area()->openFile(file(QStringLiteral("b.md")));
+    QCoreApplication::processEvents();
+    QVERIFY(g->tabBar()->isVisible());
+    g->setCurrentIndex(0);
+    QCoreApplication::processEvents();
+    QVERIFY(a->mapTo(g, QPoint(0, 0)).y() >= g->tabBar()->height());
+
+    g->closeTab(1);
+    settle();
+    QVERIFY(!g->tabBar()->isVisible());
+    QCOMPARE(a->mapTo(g, QPoint(0, 0)).y(), 0);
+  }
+
+  // Split, the tabs are there to drag, even with nothing else open yet.
+  void aSplitWindowKeepsItsTabs() {
+    area()->openFile(file(QStringLiteral("a.md")));
+    EditorGroup *left = area()->activeGroup();
+    area()->splitActive(EditorArea::Right);
+    EditorGroup *right = area()->activeGroup();
+    QVERIFY(left->tabBar()->isVisibleTo(left));
+    area()->openFile(file(QStringLiteral("b.md")));
+    QVERIFY(left->tabBar()->isVisibleTo(left));
+    QVERIFY(right->tabBar()->isVisibleTo(right));
+
+    // Closing one side leaves one document, and one group.
+    right->closeTab(0);
+    settle();
+    QCOMPARE(groups().size(), 1);
+    QVERIFY(!left->tabBar()->isVisible());
+  }
+
   // === Closing ===========================================================
 
   void closingATabRemovesItAndFreesTheDocument() {

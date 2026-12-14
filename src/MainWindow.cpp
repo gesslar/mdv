@@ -621,6 +621,7 @@ void MainWindow::onCurrentDocumentChanged(DocumentView *doc) {
   syncPinAction(doc);
   syncPropertiesAction(doc);
   syncZoom(doc);
+  disconnect(m_fileStateConn);
 
   if(!doc) {
     setWindowTitle(tr("mdv"));
@@ -639,9 +640,21 @@ void MainWindow::onCurrentDocumentChanged(DocumentView *doc) {
     return;
   }
   m_currentPath = QDir::toNativeSeparators(doc->filePath());
-  m_statusButton->setText(literalLabel(m_currentPath));
   m_statusButton->setToolTip(tr("Click to copy path"));
   m_statusButton->setEnabled(true);
+  showPath(doc);
+  m_fileStateConn =
+      connect(doc, &DocumentView::fileStateChanged, this, [this, doc] {
+        showPath(doc);
+      });
+}
+
+void MainWindow::showPath(DocumentView *doc) {
+  // A document on its own has no tab to turn red.
+  const QString path = literalLabel(m_currentPath);
+  m_statusButton->setText(doc->fileState() == DocumentView::FileState::Deleted
+                              ? tr("Deleted from disk: %1").arg(path)
+                              : path);
 }
 
 void MainWindow::sizeZoomLabel() {
