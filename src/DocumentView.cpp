@@ -986,10 +986,11 @@ void DocumentView::showRendered(const mdv::RenderResult &rendered) {
   m_properties = rendered.properties;
   m_bodyHtml = m_properties.isEmpty() ? QString() : rendered.html;
   m_pageHtml = propertiesHtml() + rendered.html;
-  m_pageImages = imagesIn(m_pageHtml);
 
   const QPointer<QTextDocument> old = m_browser->document();
   QTextDocument *page = makePage(m_pageHtml).release();
+  m_images.clear();
+  noteImages(page);
   m_browser->setExtraSelections({});  // Find's, which point into the old one
   m_browser->setDocument(page);
   delete old;  // Qt only does this for the one the browser came with
@@ -1004,8 +1005,7 @@ bool DocumentView::updateRendered(const mdv::RenderResult &rendered) {
   const QString html = propertiesHtml() + rendered.html;
   // A page keeps the images it has loaded, so one that is new on disk takes a
   // new page.
-  const QString images = imagesIn(html);
-  if(images != m_pageImages) return false;
+  if(imagesChanged()) return false;
 
   // Qt lays a long page out in steps, and takes a change made partway through
   // for the end of the job.
@@ -1017,24 +1017,41 @@ bool DocumentView::updateRendered(const mdv::RenderResult &rendered) {
       });
   if(!updated) return false;
   m_pageHtml = html;
+  noteImages(page);
   applyTabWidth(page);  // the first code block may have come or gone
   m_propertiesLength = propertiesLength();
   return true;
 }
 
-QString DocumentView::imagesIn(const QString &html) const {
-  static const QRegularExpression kSource(
-      QStringLiteral("<img\\b[^>]*\\bsrc=\"([^\"]*)\""),
-      QRegularExpression::CaseInsensitiveOption);
-  if(!html.contains(QLatin1String("<img"), Qt::CaseInsensitive)) return {};
+bool DocumentView::imagesChanged() const {
+  for(auto it = m_images.cbegin(); it != m_images.cend(); ++it)
+    if(versionOnDisk(it.key()) != it.value()) return true;
+  return false;
+}
+
+void DocumentView::noteImages(const QTextDocument *page) {
+  // From the page itself, which has every image it shows, however the HTML
+  // spelled it. Those already noted stay: the page still has them, even if
+  // they aren't on it just now.
+  for(const QTextFormat &format : page->allFormats()) {
+    for(int property :
+        {QTextFormat::ImageName, QTextFormat::BackgroundImageUrl}) {
+      const QString name = format.stringProperty(property);
+      if(!name.isEmpty() && !m_images.contains(name))
+        m_images.insert(name, versionOnDisk(name));
+    }
+  }
+}
+
+QString DocumentView::versionOnDisk(const QString &image) const {
   const QDir folder = QFileInfo(m_filePath).dir();
+  const QUrl url(image);
   QString out;
-  for(const QRegularExpressionMatch &m : kSource.globalMatch(html)) {
-    const QUrl url(m.captured(1));
-    const QFileInfo file(folder,
-                         url.isLocalFile() ? url.toLocalFile() : url.path());
-    out += QStringLiteral("%1 %2 %3\n")
-               .arg(m.captured(1))
+  // As it stands, and as an address, with "%20" for a space.
+  for(const QString &path :
+      {image, url.isLocalFile() ? url.toLocalFile() : url.path()}) {
+    const QFileInfo file(folder, path);
+    out += QStringLiteral("%1 %2 ")
                .arg(file.lastModified().toMSecsSinceEpoch())
                .arg(file.size());
   }

@@ -5,6 +5,7 @@
 #include <optional>
 
 #include <QElapsedTimer>
+#include <QHash>
 #include <QList>
 #include <QPair>
 #include <QPoint>
@@ -232,10 +233,12 @@ private:
   bool updateRendered(const mdv::RenderResult &rendered);
   // A document of this HTML, with the looks of the one in the browser.
   std::unique_ptr<QTextDocument> makePage(const QString &html) const;
-  // The images in a page, and which version of each is on disk.
-  QString imagesIn(const QString &html) const;
+  // The images the page has loaded, with the version of each that was on disk.
+  QHash<QString, QString> m_images;
+  void noteImages(const QTextDocument *page);
+  bool imagesChanged() const;
+  QString versionOnDisk(const QString &image) const;
   QString m_pageHtml;  // what the page in the browser was made from
-  QString m_pageImages;
   // Keep up with the layout of the document in the browser, which is a new one
   // for every page shown.
   void watchLayout();
