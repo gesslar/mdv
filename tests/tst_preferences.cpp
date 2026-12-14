@@ -813,7 +813,7 @@ private slots:
               QStringLiteral("there.content.json"), themeJson("There", "dark"));
     const Controls c(dialog());
     QLineEdit *box = folderBox(dialog());
-    dialog()->findChild<QListWidget *>()->setCurrentRow(2);
+    dialog()->findChild<QListWidget *>()->setCurrentRow(3);
     box->setFocus();
     QTRY_VERIFY(box->hasFocus());
     box->selectAll();
