@@ -1077,6 +1077,18 @@ private slots:
     QCOMPARE(languageRows(), QStringList({"New | zed | "}));
   }
 
+  // It would be copied, then never show up.
+  void aHiddenFileIsRefusedWithAReason() {
+    QTemporaryDir from;
+    const QString path =
+        writeFile(from.path(), QStringLiteral(".zed.json"), grammarJson("Zed"));
+    QString error;
+    QVERIFY(!UserGrammars::importFile(path, &error));
+    QVERIFY2(error.contains(QStringLiteral("starts with a dot")),
+             qPrintable(error));
+    QVERIFY(!QFile::exists(UserGrammars::dir() + QStringLiteral("/.zed.json")));
+  }
+
   // Picked from the grammars folder itself, the file is left as it is.
   void importingAFileAlreadyInPlaceKeepsIt() {
     const QString path = writeFile(

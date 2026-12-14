@@ -114,6 +114,13 @@ bool importFile(const QString &path, QString *error,
     return fail(QCoreApplication::translate(
         "UserGrammars",
         "The file's name has to end in .json, .tmLanguage or .plist."));
+  // Left out of the folder's listing, the same as a hidden file anywhere.
+  if(source.fileName().startsWith(QLatin1Char('.')))
+    return fail(QCoreApplication::translate(
+                    "UserGrammars",
+                    "%1 is a hidden file, because its name starts with a dot. "
+                    "Rename it, then import it again.")
+                    .arg(source.fileName()));
   QString why;
   if(TextMateGrammar::readFile(path, &why).isEmpty())
     return fail(
