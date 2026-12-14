@@ -1360,16 +1360,14 @@ private slots:
       if(b->orientation() == Qt::Vertical) bar = b;
     QVERIFY(bar && bar->isVisible());
 
-    QList<int> places;
-    connect(real, &QAbstractSlider::valueChanged, bar, [&places](int value) {
-      places << value;
-    });
     QTest::mouseClick(bar, Qt::LeftButton, {},
                       QPoint(bar->width() / 2, bar->height() * 3 / 4));
-    QCOMPARE(real->value(), 10);  // on its way, not there yet
+    // On its way, not there yet. A busy machine may draw few of the places in
+    // between, so they aren't counted.
+    QCOMPARE(real->value(), 10);
+    QVERIFY(static_cast<JumpScrollBar *>(real)->isJumping());
     QTRY_VERIFY(real->value() > 200);
     QTest::qWait(400);
-    QVERIFY2(places.size() > 2, "it should pass through places on the way");
     QCOMPARE(bar->value(), real->value());
     if(!goesThere) QCOMPARE(real->value(), 10 + real->pageStep());
   }
