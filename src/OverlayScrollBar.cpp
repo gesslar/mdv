@@ -3,6 +3,7 @@
 #include <QAbstractScrollArea>
 #include <QEvent>
 #include <QMouseEvent>
+#include <QScopedValueRollback>
 #include <QSignalBlocker>
 #include <QTimer>
 
@@ -34,8 +35,9 @@ OverlayScrollBar::OverlayScrollBar(Qt::Orientation orientation,
           &OverlayScrollBar::reveal);
   connect(m_real, &QAbstractSlider::rangeChanged, this,
           &OverlayScrollBar::follow);
-  connect(this, &QAbstractSlider::valueChanged, m_real,
-          &QAbstractSlider::setValue);
+  connect(this, &QAbstractSlider::valueChanged, this, [this](int value) {
+    if(!m_pressing) m_real->setValue(value);
+  });
   // A page at a time while the track is held down: the page's scrollbar knows
   // how to get there, gliding or not.
   connect(this, &QAbstractSlider::actionTriggered, this, [this](int action) {
@@ -47,16 +49,18 @@ OverlayScrollBar::OverlayScrollBar(Qt::Orientation orientation,
 }
 
 void OverlayScrollBar::mousePressEvent(QMouseEvent *e) {
-  // Let Qt work out where the press leads, unseen, and go there the way the
-  // page's own scrollbar would. Taking hold of the handle leads nowhere yet.
+  // Let Qt work out where the press leads, without the page following yet. A
+  // page at a time is the exception: that has already been passed on.
   {
-    const QSignalBlocker quiet(this);
+    const QScopedValueRollback pressing(m_pressing, true);
     QScrollBar::mousePressEvent(e);
   }
-  const int target = value();
-  if(target == m_real->value()) return;
-  if(auto *jumps = qobject_cast<JumpScrollBar *>(m_real)) jumps->jumpTo(target);
-  else m_real->setValue(target);
+  // The handle is held now, whether it was pressed or came to the pointer. Go
+  // there the way the page's own scrollbar would; if the page is already there,
+  // this stops it from gliding on.
+  auto *jumps = qobject_cast<JumpScrollBar *>(m_real);
+  if(isSliderDown() && jumps) jumps->jumpTo(value());
+  else m_real->setValue(value());
 }
 
 void OverlayScrollBar::setActive(bool on) {

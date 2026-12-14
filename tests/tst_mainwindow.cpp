@@ -19,6 +19,7 @@
 #include <QStatusBar>
 #include <QStyle>
 #include <QStyleHints>
+#include <QStyleOptionSlider>
 #include <QTabBar>
 #include <QTimer>
 #include <QtMath>
@@ -27,6 +28,7 @@
 #include "EditorArea.h"
 #include "EditorGroup.h"
 #include "FindBar.h"
+#include "JumpScrollBar.h"
 #include "MainWindow.h"
 #include "OutlinePanel.h"
 #include "OverlayScrollBar.h"
@@ -934,6 +936,13 @@ private slots:
 
   // === View ▸ Full Screen =================================================
 
+  static OverlayScrollBar *overlayBarOf(DocumentView *doc) {
+    for(OverlayScrollBar *b :
+        browserOf(doc)->findChildren<OverlayScrollBar *>())
+      if(b->orientation() == Qt::Vertical) return b;
+    return nullptr;
+  }
+
   void pressKey(Qt::Key key) {
     window()->activateWindow();
     QTRY_VERIFY(QApplication::activeWindow() == window());
@@ -1185,6 +1194,84 @@ private slots:
     QVERIFY2(places.size() > 2, "it should pass through places on the way");
     QCOMPARE(bar->value(), real->value());
     if(!goesThere) QCOMPARE(real->value(), 10 + real->pageStep());
+  }
+
+  void quickClicksOnTheFullScreenScrollBarAddUp() {
+    setAnimations(true);
+    TestStyle::trackClicksGoThere = false;
+    DocumentView *doc =
+        window()->openFile(file(QStringLiteral("a.md"), longDocument(60)));
+    pressKey(Qt::Key_F11);
+    QTest::qWait(400);
+    QScrollBar *real = vbarOf(doc);
+    real->setValue(10);
+    OverlayScrollBar *bar = overlayBarOf(doc);
+    const QPoint low(bar->width() / 2, bar->height() * 9 / 10);
+    for(int i = 0; i < 3; ++i) {
+      QTest::mouseClick(bar, Qt::LeftButton, {}, low);
+      QTest::qWait(50);  // on its way, but not there
+    }
+    QTRY_COMPARE(real->value(), 10 + 3 * real->pageStep());
+    QTest::qWait(300);
+    QCOMPARE(real->value(), 10 + 3 * real->pageStep());
+  }
+
+  void takingTheFullScreenHandleStopsTheGlide() {
+    setAnimations(true);
+    DocumentView *doc =
+        window()->openFile(file(QStringLiteral("a.md"), longDocument(60)));
+    pressKey(Qt::Key_F11);
+    QTest::qWait(400);
+    auto *real = static_cast<JumpScrollBar *>(vbarOf(doc));
+    real->setValue(10);
+    OverlayScrollBar *bar = overlayBarOf(doc);
+    real->jumpTo(real->maximum());
+    QTRY_VERIFY(real->value() > 10);
+    QVERIFY(real->isJumping());
+    QStyleOptionSlider option;
+    option.initFrom(bar);
+    option.subControls = QStyle::SC_All;
+    option.orientation = Qt::Vertical;
+    option.minimum = bar->minimum();
+    option.maximum = bar->maximum();
+    option.pageStep = bar->pageStep();
+    option.sliderPosition = option.sliderValue = bar->value();
+    const QPoint handle = bar->style()
+                              ->subControlRect(QStyle::CC_ScrollBar, &option,
+                                               QStyle::SC_ScrollBarSlider, bar)
+                              .center();
+    QTest::mousePress(bar, Qt::LeftButton, {}, handle);
+    QVERIFY(bar->isSliderDown());
+    QVERIFY(!real->isJumping());
+    const int stopped = real->value();
+    QTest::qWait(300);
+    QCOMPARE(real->value(), stopped);
+    QTest::mouseRelease(bar, Qt::LeftButton, {}, handle);
+  }
+
+  void fullScreenKeepsTheSelection() {
+    DocumentView *doc =
+        window()->openFile(file(QStringLiteral("a.md"), longDocument(40)));
+    QTest::qWait(50);
+    // Selected, then scrolled away from.
+    QTextCursor selection(browserOf(doc)->document());
+    selection.movePosition(QTextCursor::NextWord, QTextCursor::KeepAnchor, 4);
+    browserOf(doc)->setTextCursor(selection);
+    const QString text = selection.selectedText();
+    QVERIFY(!text.isEmpty());
+    doc->scrollToHeading(QStringLiteral("section-20"));
+    QTest::qWait(400);
+    browserOf(doc)->setTextCursor(selection);
+    doc->scrollToHeading(QStringLiteral("section-20"));
+    QTest::qWait(400);
+    browserOf(doc)->setFocus();
+    const QString top = topBlockText(doc);
+    for(int i = 0; i < 2; ++i) {
+      pressKey(Qt::Key_F11);
+      QTest::qWait(400);
+      QCOMPARE(browserOf(doc)->textCursor().selectedText(), text);
+      QCOMPARE(topBlockText(doc), top);
+    }
   }
 
   void fullScreenKeepsTheReadersPlace() {

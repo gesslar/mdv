@@ -31,4 +31,5 @@ private:
   QScrollBar *m_real;
   QTimer *m_hide;
   bool m_active = false;
+  bool m_pressing = false;  // working out where a press leads
 };

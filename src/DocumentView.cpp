@@ -1306,8 +1306,9 @@ bool DocumentView::tryApplyAnchor() {
 
   // Move the text cursor to the anchor too, so Qt's "keep cursor
   // visible" behavior on focus / show events doesn't yank the scroll
-  // back to wherever the cursor was previously parked.
-  m_browser->setTextCursor(cursor);
+  // back to wherever the cursor was previously parked. Selected text stays
+  // selected, though: going full screen doesn't change the page.
+  if(!m_browser->textCursor().hasSelection()) m_browser->setTextCursor(cursor);
   // blockBoundingRect is in document coordinates, where content starts at
   // y == documentMargin (the top margin sits above the first block). The
   // scrollbar value is the document-y shown at the top of the viewport, so a
