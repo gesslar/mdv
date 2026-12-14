@@ -406,6 +406,8 @@ qt_add_library(mdv_core OBJECT
     src/Theme.h
     src/ContentTheme.cpp
     src/ContentTheme.h
+    src/UserContent.cpp
+    src/UserContent.h
     src/FrontMatter.cpp
     src/FrontMatter.h
     src/LineMap.cpp

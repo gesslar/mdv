@@ -12,7 +12,6 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QSettings>
-#include <QStandardPaths>
 #include <QStringList>
 #include <QStyleHints>
 
@@ -83,10 +82,10 @@ QString compositeOver(const QString &fg, const QString &bg) {
 
 // Parse a theme's JSON object (bundled qrc or user dir). Returns an empty
 // object if the file is missing or unparseable.
-QJsonObject themeJson(const QString &id) {
+QJsonObject themeJson(const QString &id, const QString &contentDir) {
   const QString path = ContentTheme::isBundled(id)
                            ? QStringLiteral(":/themes/%1.content.json").arg(id)
-                           : ContentTheme::userThemePath(id);
+                           : ContentTheme::userThemePath(id, contentDir);
   QFile f(path);
   if(!f.open(QIODevice::ReadOnly | QIODevice::Text)) return {};
 
@@ -238,7 +237,15 @@ QString ContentTheme::defaultThemeFor(const QString &settingsKey) {
              : QStringLiteral("blackboard");
 }
 
+bool ContentTheme::themesUnreachable() {
+  return UserContent::isChosen() && !QFileInfo(userThemesDir()).isReadable();
+}
+
 bool ContentTheme::forgetMissingThemes() {
+  // With the whole folder out of reach, the themes in it aren't gone. Keep the
+  // choices for when it is back.
+  if(themesUnreachable()) return false;
+
   QSettings s;
   bool changed = false;
   for(const QString &key : themeSettingKeys()) {
@@ -298,7 +305,7 @@ static QString themeIdOf(const QFileInfo &file) {
   return name.endsWith(ending) ? name.chopped(ending.size()) : file.baseName();
 }
 
-QStringList ContentTheme::availableThemes() {
+QStringList ContentTheme::availableThemes(const QString &contentDir) {
   QStringList bundledNames;
   QDir bundled(QStringLiteral(":/themes"));
   const auto bundledFiles =
@@ -309,7 +316,7 @@ QStringList ContentTheme::availableThemes() {
   const QSet<QString> bundledSet(bundledNames.begin(), bundledNames.end());
 
   QStringList userNames;
-  QDir userDir(userThemesDir());
+  QDir userDir(userThemesDir(contentDir));
   if(userDir.exists()) {
     const auto userFiles =
         userDir.entryInfoList({QStringLiteral("*.content.json")}, QDir::Files);
@@ -326,30 +333,33 @@ QStringList ContentTheme::availableThemes() {
   return bundledNames + userNames;
 }
 
-QString ContentTheme::displayNameFor(const QString &id) {
-  const QString name = themeJson(id).value(QStringLiteral("name")).toString();
+QString ContentTheme::displayNameFor(const QString &id,
+                                     const QString &contentDir) {
+  const QString name =
+      themeJson(id, contentDir).value(QStringLiteral("name")).toString();
   return name.isEmpty() ? id : name;
 }
 
-QString ContentTheme::typeFor(const QString &id) {
-  return themeJson(id).value(QStringLiteral("type")).toString();
+QString ContentTheme::typeFor(const QString &id, const QString &contentDir) {
+  return themeJson(id, contentDir).value(QStringLiteral("type")).toString();
 }
 
 bool ContentTheme::isBundled(const QString &id) {
   return QFile::exists(QStringLiteral(":/themes/%1.content.json").arg(id));
 }
 
-QString ContentTheme::userThemesDir() {
-  return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) +
-         QStringLiteral("/themes");
+QString ContentTheme::userThemesDir(const QString &contentDir) {
+  return contentDir + QStringLiteral("/themes");
 }
 
-QString ContentTheme::userThemePath(const QString &id) {
-  return QStringLiteral("%1/%2.content.json").arg(userThemesDir(), id);
+QString ContentTheme::userThemePath(const QString &id,
+                                    const QString &contentDir) {
+  return QStringLiteral("%1/%2.content.json")
+      .arg(userThemesDir(contentDir), id);
 }
 
 bool ContentTheme::importThemeFile(const QString &srcPath, QString *outId,
-                                   QString *error) {
+                                   QString *error, const QString &contentDir) {
   const auto fail = [&](const QString &msg) {
     if(error) *error = msg;
     return false;
@@ -386,12 +396,12 @@ bool ContentTheme::importThemeFile(const QString &srcPath, QString *outId,
             "try again.")
             .arg(id));
 
-  QDir dir(userThemesDir());
+  QDir dir(userThemesDir(contentDir));
   if(!dir.exists() && !dir.mkpath(QStringLiteral(".")))
     return fail(QCoreApplication::translate(
         "ContentTheme", "Could not create the themes directory."));
 
-  const QString dest = userThemePath(id);
+  const QString dest = userThemePath(id, contentDir);
   // If the source already IS the destination — e.g. the user opened the themes
   // folder and re-imported a file straight from there — it's already in place.
   // Skip the remove+copy: removing dest would delete srcPath (same file), then
@@ -410,9 +420,10 @@ bool ContentTheme::importThemeFile(const QString &srcPath, QString *outId,
   return true;
 }
 
-bool ContentTheme::removeUserTheme(const QString &id) {
+bool ContentTheme::removeUserTheme(const QString &id,
+                                   const QString &contentDir) {
   if(isBundled(id)) return false;  // bundled themes are read-only
-  return QFile::remove(userThemePath(id));
+  return QFile::remove(userThemePath(id, contentDir));
 }
 
 ContentTheme &ContentTheme::active() {

@@ -17,6 +17,7 @@
 #include "MainWindow.h"
 #include "PreferencesDialog.h"
 #include "TestSupport.h"
+#include "UserContent.h"
 
 using namespace mdvtest;
 
@@ -106,6 +107,19 @@ QToolButton *toolButton(QWidget *dialog, const QString &tipStart,
     if(beside && b->parentWidget() != beside->parentWidget()) continue;
     return b;
   }
+  return nullptr;
+}
+
+// The box holding the custom content folder, and the buttons beside it.
+QLineEdit *folderBox(QWidget *dialog) {
+  for(QLineEdit *e : dialog->findChildren<QLineEdit *>())
+    if(e->toolTip().startsWith(QLatin1String("Where mdv keeps"))) return e;
+  return nullptr;
+}
+
+QPushButton *pushButton(QWidget *dialog, const QString &text) {
+  for(QPushButton *b : dialog->findChildren<QPushButton *>())
+    if(b->text() == text) return b;
   return nullptr;
 }
 
@@ -724,17 +738,183 @@ private slots:
     QVERIFY(!QSettings().contains(QStringLiteral("outline/showByDefault")));
   }
 
-  void theFolderButtonOpensTheThemesFolder() {
+  // === The custom content folder =========================================
+
+  void theDialogShowsWhereCustomContentIsKept() {
+    QCOMPARE(folderBox(dialog())->text(),
+             QDir::toNativeSeparators(UserContent::defaultDir()));
+    UserContent::setDir(m_dir);
+    reopen();
+    QCOMPARE(folderBox(dialog())->text(), QDir::toNativeSeparators(m_dir));
+  }
+
+  // Typing a folder lists the themes in it straight away, and OK keeps it.
+  void aTypedFolderIsUsedAndSaved() {
+    writeFile(m_dir + QStringLiteral("/themes"),
+              QStringLiteral("there.content.json"), themeJson("There", "dark"));
+    const Controls c(dialog());
+    QLineEdit *box = folderBox(dialog());
+    box->setFocus();
+    box->selectAll();
+    QTest::keyClicks(box, QDir::toNativeSeparators(m_dir));
+    QTest::keyClick(box, Qt::Key_Tab);
+    QVERIFY(itemsOf(c.theme).contains(QStringLiteral("there")));
+    QVERIFY(itemsOf(c.dark).contains(QStringLiteral("there")));
+    QVERIFY(selectTheme(c.theme, QStringLiteral("there")));
+    c.ok->click();
+    QCOMPARE(UserContent::dir(), m_dir);
+    ContentTheme::active().reload();
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("There"));
+  }
+
+  // On a Mac, clicking a button doesn't take the focus from the box, so OK
+  // can't rely on the box having reported its new text.
+  void okUsesTheFolderEvenIfTheBoxStillHasFocus() {
+    const Controls c(dialog());
+    folderBox(dialog())->setText(m_dir);
+    c.ok->click();
+    QCOMPARE(UserContent::dir(), m_dir);
+  }
+
+  void cancelPutsTheOldFolderBack() {
+    QVERIFY(ContentTheme::importThemeFile(
+        themeFile(QStringLiteral("night.json"), themeJson("Night", "dark")),
+        nullptr, nullptr));
+    QSettings().setValue(QStringLiteral("theme/content"),
+                         QStringLiteral("night"));
+    reopen();
+    const auto before = storedSettings();
+    const Controls c(dialog());
+    answerNextFileDialog(m_dir);
+    pushButton(dialog(), QStringLiteral("Browse..."))->click();
+    QCOMPARE(folderBox(dialog())->text(), QDir::toNativeSeparators(m_dir));
+    QVERIFY(!itemsOf(c.theme).contains(QStringLiteral("night")));
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("blackboard"));
+    c.cancel->click();
+    QCOMPARE(storedSettings(), before);
+    QCOMPARE(UserContent::dir(), UserContent::defaultDir());
+  }
+
+  // Documents can be redrawn while the dialog is open: the system switching
+  // between light and dark does it. They use the saved folder until OK.
+  void aFolderThatIsNotAppliedYetIsOnlySeenByTheDialog() {
+    QVERIFY(ContentTheme::importThemeFile(
+        themeFile(QStringLiteral("night.json"), themeJson("Night", "dark")),
+        nullptr, nullptr));
+    QSettings().setValue(QStringLiteral("theme/content"),
+                         QStringLiteral("night"));
+    QDir().mkpath(m_dir + QStringLiteral("/themes"));
+    reopen();
+    const auto before = storedSettings();
+    const Controls c(dialog());
+    folderBox(dialog())->setText(m_dir);
+    emit folderBox(dialog())->editingFinished();
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("blackboard"));
+    ContentTheme::active().reload();
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Night"));
+    c.cancel->click();
+    QCOMPARE(storedSettings(), before);
+  }
+
+  // With the drive unplugged, saving some other preference must not cost the
+  // reader the theme that is on it. Picking another theme still works.
+  void savingWhileTheFolderIsAwayKeepsTheThemeChoice() {
+    UserContent::setDir(m_dir + QStringLiteral("/away"));
+    QSettings s;
+    s.setValue(QStringLiteral("theme/content"), QStringLiteral("mine"));
+    s.setValue(QStringLiteral("theme/light"), QStringLiteral("mine-light"));
+    reopen();
+    const Controls c(dialog());
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("blackboard"));
+    QCOMPARE(c.light->currentData().toString(), QStringLiteral("whiteboard"));
+    c.size->setValue(20);
+    c.apply->click();
+    QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
+             QStringLiteral("mine"));
+    QCOMPARE(QSettings().value(QStringLiteral("theme/light")).toString(),
+             QStringLiteral("mine-light"));
+
+    // Choosing the one already shown counts as a choice.
+    c.theme->setFocus();
+    emit c.theme->activated(c.theme->currentIndex());
+    c.ok->click();
+    QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
+             QStringLiteral("blackboard"));
+    QCOMPARE(QSettings().value(QStringLiteral("theme/light")).toString(),
+             QStringLiteral("mine-light"));
+  }
+
+  // Deleting from a folder that isn't applied yet leaves the theme of the same
+  // name in the saved folder, and the choice of it, alone.
+  void deletingInAnotherFolderLeavesTheSavedChoice() {
+    QVERIFY(ContentTheme::importThemeFile(
+        themeFile(QStringLiteral("night.json"), themeJson("Night", "dark")),
+        nullptr, nullptr));
+    QSettings().setValue(QStringLiteral("theme/content"),
+                         QStringLiteral("night"));
+    const QString copy = writeFile(m_dir + QStringLiteral("/themes"),
+                                   QStringLiteral("night.content.json"),
+                                   themeJson("Night", "dark"));
+    reopen();
+    const Controls c(dialog());
+    folderBox(dialog())->setText(m_dir);
+    emit folderBox(dialog())->editingFinished();
+    answerNextMessageBox(QMessageBox::Yes);
+    toolButton(dialog(), QStringLiteral("Delete"), c.theme)->click();
+    QVERIFY(!QFile::exists(copy));
+    c.cancel->click();
+    QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
+             QStringLiteral("night"));
+    QVERIFY(
+        QFile::exists(ContentTheme::userThemePath(QStringLiteral("night"))));
+  }
+
+  // Going back to the old folder within the dialog brings its theme back too.
+  void clearingTheBoxGoesBackToTheUsualFolder() {
+    QVERIFY(ContentTheme::importThemeFile(
+        themeFile(QStringLiteral("night.json"), themeJson("Night", "dark")),
+        nullptr, nullptr));
+    QSettings().setValue(QStringLiteral("theme/content"),
+                         QStringLiteral("night"));
+    reopen();
+    const Controls c(dialog());
+    QLineEdit *box = folderBox(dialog());
+    box->setText(m_dir);
+    QTest::keyClick(box, Qt::Key_Tab);
+    emit box->editingFinished();
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("blackboard"));
+    box->clear();
+    emit box->editingFinished();
+    QCOMPARE(box->text(), QDir::toNativeSeparators(UserContent::defaultDir()));
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("night"));
+    c.ok->click();
+    QVERIFY(!QSettings().contains(QStringLiteral("content/dir")));
+    QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
+             QStringLiteral("night"));
+  }
+
+  void anImportGoesIntoTheFolderTheBoxShows() {
+    const QString src =
+        themeFile(QStringLiteral("night.json"), themeJson("Night", "dark"));
+    folderBox(dialog())->setText(m_dir + QStringLiteral("/new"));
+    answerNextFileDialog(src);
+    toolButton(dialog(), QStringLiteral("Import"))->click();
+    QVERIFY(QFile::exists(m_dir +
+                          QStringLiteral("/new/themes/night.content.json")));
+  }
+
+  void theOpenButtonOpensTheFolder() {
     QVERIFY(!QDir(ContentTheme::userThemesDir()).exists());
     UrlCatcher catcher;
     QDesktopServices::setUrlHandler(QStringLiteral("file"), &catcher, "open");
-    toolButton(dialog(), QStringLiteral("Open your themes"))->click();
+    pushButton(dialog(), QStringLiteral("Open"))->click();
     QDesktopServices::unsetUrlHandler(QStringLiteral("file"));
-    // The folder is created on demand so there is something to open.
+    // The folder is created on demand so there is something to open, with a
+    // place for themes inside it.
     QVERIFY(QDir(ContentTheme::userThemesDir()).exists());
     QCOMPARE(catcher.urls.size(), 1);
     QCOMPARE(QDir(catcher.urls[0].toLocalFile()).absolutePath(),
-             QDir(ContentTheme::userThemesDir()).absolutePath());
+             QDir(UserContent::dir()).absolutePath());
   }
 
   // === Through the real window ===========================================

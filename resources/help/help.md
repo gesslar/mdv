@@ -55,6 +55,10 @@ one theme for light and one for dark.
 You can also
 [make your own theme](https://github.com/gesslar/mdv/blob/main/docs/THEMING.md).
 
+Themes you import are kept in the folder shown under **Custom content** in
+**File → Preferences**. Choose **Open** to see what is in it, or **Browse** to use
+a different folder. Files already in the old folder stay where they are.
+
 To change the text size, hold `Ctrl` and scroll, or use the zoom buttons at the
 bottom right.
 
