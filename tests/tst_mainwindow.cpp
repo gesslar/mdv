@@ -401,6 +401,27 @@ private slots:
              QDir::toNativeSeparators(QFileInfo(a).canonicalFilePath()));
   }
 
+  // Where letter case doesn't tell files apart (Windows, and macOS as it
+  // comes), one file asked for in three spellings is one tab and one entry,
+  // under the name the disk has for it.
+  void aFileIsTheSameHoweverItsNameIsCased() {
+    const QString path = file(QStringLiteral("CaseTest.md"));
+    const QFileInfo info(path);
+    const QString lower = info.dir().filePath(QStringLiteral("casetest.md"));
+    const QString upper = info.dir().filePath(QStringLiteral("CASETEST.MD"));
+    if(!QFileInfo::exists(lower))
+      QSKIP("letter case tells files apart on this file system");
+
+    DocumentView *doc = window()->openFile(lower);
+    QVERIFY(doc);
+    QCOMPARE(QFileInfo(doc->filePath()).fileName(),
+             QStringLiteral("CaseTest.md"));
+    QCOMPARE(window()->openFile(upper), doc);
+    QCOMPARE(window()->openFile(path), doc);
+    QCOMPARE(tabNames(), QStringList({"CaseTest.md"}));
+    QCOMPARE(recentEntries(), QStringList({"CaseTest.md"}));
+  }
+
   void recentFilesSurviveARestart() {
     window()->openFile(file(QStringLiteral("a.md")));
     window()->openFile(file(QStringLiteral("b.md")));

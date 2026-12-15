@@ -35,6 +35,7 @@
 #include "DocumentView.h"
 #include "EditorArea.h"
 #include "EditorGroup.h"
+#include "FilePath.h"
 #include "FindBar.h"
 #include "Labels.h"
 #include "OutlinePanel.h"
@@ -508,9 +509,7 @@ DocumentView *MainWindow::openFile(const QString &path) {
   // empty for a missing file, so the absolute form is what matches here.
   const QFileInfo info(path);
   if(!info.exists()) {
-    QString stored = info.canonicalFilePath();
-    if(stored.isEmpty()) stored = info.absoluteFilePath();
-    removeFromRecentFiles(stored);
+    removeFromRecentFiles(mdv::canonicalPath(path));
   }
   return doc;
 }
@@ -817,7 +816,16 @@ void MainWindow::saveRecentFiles() {
 
 void MainWindow::addToRecentFiles(const QString &canonical) {
   if(canonical.isEmpty()) return;
-  m_recentFiles.removeAll(canonical);
+  // On Windows a list kept by an older mdv can hold the same file under
+  // another letter case.
+#ifdef Q_OS_WIN
+  const Qt::CaseSensitivity cs = Qt::CaseInsensitive;
+#else
+  const Qt::CaseSensitivity cs = Qt::CaseSensitive;
+#endif
+  m_recentFiles.removeIf([&](const QString &entry) {
+    return entry.compare(canonical, cs) == 0;
+  });
   m_recentFiles.prepend(canonical);
   while(m_recentFiles.size() > kRecentFilesLimit) m_recentFiles.removeLast();
   saveRecentFiles();

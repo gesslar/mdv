@@ -10,6 +10,7 @@
 
 #include "DocumentView.h"
 #include "EditorGroup.h"
+#include "FilePath.h"
 
 namespace {
 constexpr int kClosedStackLimit = 50;
@@ -38,9 +39,7 @@ EditorArea::~EditorArea() {
 }
 
 DocumentView *EditorArea::openFile(const QString &path) {
-  const QFileInfo info(path);
-  QString canonical = info.canonicalFilePath();
-  if(canonical.isEmpty()) canonical = info.absoluteFilePath();
+  const QString canonical = mdv::canonicalPath(path);
 
   if(const int existing = m_active->indexOfFile(canonical); existing >= 0) {
     m_active->setCurrentIndex(existing);
