@@ -27,6 +27,10 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work"/{home,raw}
 
+# The real /tmp stays visible (read-only) inside the sandbox: xvfb-run keeps the
+# display's cookie there, and Debian's Xvfb refuses clients without it. mdv
+# gets its own runtime and temp folders in the throwaway home instead.
+#
 # shot NAME WIDTH HEIGHT CONF FILES [key | @x,y | wait | center]...
 # mdv runs at 2x as a user called ada, with the examples in ~/examples, opening
 # FILES (space-separated, relative to ~/examples; empty for none). CONF is
@@ -36,7 +40,8 @@ mkdir "$work"/{home,raw}
 # manager to place it.
 shot() {
   local name=$1 w=$2 h=$3 conf=$4 files=$5; shift 5
-  rm -rf "$work/home"; mkdir -p "$work/home/.config/gesslar"
+  rm -rf "$work/home"; mkdir -p "$work/home/.config/gesslar" "$work/home/.tmp"
+  mkdir -m 700 "$work/home/.run"
   cp -r "$repo/examples" "$work/home/examples"
   cp /usr/share/color-schemes/BreezeDark.colors "$work/home/.config/kdeglobals"
   cat > "$work/home/.config/gesslar/mdv.conf" <<CONF
@@ -46,11 +51,11 @@ prose.size=12
 $conf
 CONF
   timeout -k 5 60 xvfb-run -a -s "-screen 0 ${w}x${h}x24" \
-    bwrap --ro-bind / / --dev-bind /dev /dev --proc /proc --tmpfs /home --tmpfs /tmp \
+    bwrap --ro-bind / / --dev-bind /dev /dev --proc /proc --tmpfs /home \
     --bind "$work/home" /home/ada --bind "$work/raw" /home/raw --ro-bind "$mdv" /home/mdv \
     --setenv HOME /home/ada --setenv XDG_CONFIG_HOME /home/ada/.config \
     --setenv XDG_DATA_HOME /home/ada/.local/share --setenv XDG_CACHE_HOME /home/ada/.cache \
-    --setenv XDG_RUNTIME_DIR /tmp \
+    --setenv XDG_RUNTIME_DIR /home/ada/.run --setenv TMPDIR /home/ada/.tmp \
     --unsetenv WAYLAND_DISPLAY --unsetenv DBUS_SESSION_BUS_ADDRESS \
     --setenv QT_QPA_PLATFORM xcb --setenv QT_QPA_PLATFORMTHEME kde --setenv QT_SCALE_FACTOR 2 \
     --setenv XDG_CURRENT_DESKTOP KDE --setenv KDE_SESSION_VERSION 6 --chdir /home/ada/examples \
