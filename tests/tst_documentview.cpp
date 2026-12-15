@@ -11,6 +11,7 @@
 #include <QFileSystemWatcher>
 #include <QFontInfo>
 #include <QImage>
+#include <QMenu>
 #include <QMessageBox>
 #include <QSaveFile>
 #include <QSignalSpy>
@@ -2378,6 +2379,46 @@ private slots:
     reloadWith(view, with, false);
     if(QTest::currentTestFailed()) return;
     QVERIFY(browserOf(view)->document()->size().height() > before + 180);
+  }
+
+  // Right-click `text` and choose Copy Link Location. What that copied, or a
+  // note of why it couldn't be chosen.
+  QString copyLinkAt(DocumentView *view, const QString &text) {
+    QTextBrowser *b = browserOf(view);
+    QTextCursor mid(b->document());
+    mid.setPosition(positionOf(view, text) + int(text.size()) / 2);
+    QString copied = QStringLiteral("<no menu>");
+    QTimer::singleShot(100, this, [&copied] {
+      auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+      if(!menu) return;
+      copied = QStringLiteral("<not in the menu>");
+      for(QAction *a : menu->actions()) {
+        if(a->text().remove(u'&') != QLatin1String("Copy Link Location"))
+          continue;
+        copied = QStringLiteral("<greyed out>");
+        if(!a->isEnabled()) break;
+        QGuiApplication::clipboard()->clear();
+        a->trigger();
+        copied = QGuiApplication::clipboard()->text();
+      }
+      menu->close();
+    });
+    emit b->customContextMenuRequested(b->cursorRect(mid).center());
+    return copied;
+  }
+
+  // The menu for a link is the menu for the link under the pointer, however
+  // far the page has been scrolled.
+  void theMenuForALinkIsForThatLinkOnAScrolledPage() {
+    DocumentView *view =
+        open("[first link](https://example.com/first)\n\n" +
+             longDocument(12, 8) + "\n[last link](https://example.com/last)\n");
+    QCOMPARE(copyLinkAt(view, QStringLiteral("first link")),
+             QStringLiteral("https://example.com/first"));
+    vbarOf(view)->setValue(vbarOf(view)->maximum());
+    QVERIFY(vbarOf(view)->value() > 500);
+    QCOMPARE(copyLinkAt(view, QStringLiteral("last link")),
+             QStringLiteral("https://example.com/last"));
   }
 
   // Whether the end of the page has been laid out.
