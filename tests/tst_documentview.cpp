@@ -2302,29 +2302,6 @@ private slots:
     QVERIFY(browserOf(view)->document()->size().height() > before + 180);
   }
 
-  // Whether the end of the page has been laid out.
-  static bool isLaidOut(DocumentView *view) {
-    return browserOf(view)->document()->lastBlock().layout()->lineCount() > 0;
-  }
-
-  // A document is loaded before its tab gives it a size. Laid out by then, it
-  // would all have to be done again.
-  void aPageIsNotLaidOutBeforeItIsShown() {
-    DocumentView view;
-    QVERIFY(view.loadFile(
-        writeFile(dir(), QStringLiteral("doc.md"), longDocument(40, 8))));
-    QVERIFY(!isLaidOut(&view));
-    QTabWidget tabs;
-    tabs.resize(900, 600);
-    tabs.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&tabs));
-    tabs.addTab(&view, QStringLiteral("doc"));
-    QCOMPARE(outlineTreeOf(&view)->currentItem()->text(0),
-             QStringLiteral("Section 1"));
-    QTRY_VERIFY(isLaidOut(&view));
-    view.setParent(nullptr);
-  }
-
   // Right-click `text` and choose Copy Link Location. What that copied, or a
   // note of why it couldn't be chosen.
   QString copyLinkAt(DocumentView *view, const QString &text) {
@@ -2363,6 +2340,29 @@ private slots:
     QVERIFY(vbarOf(view)->value() > 500);
     QCOMPARE(copyLinkAt(view, QStringLiteral("last link")),
              QStringLiteral("https://example.com/last"));
+  }
+
+  // Whether the end of the page has been laid out.
+  static bool isLaidOut(DocumentView *view) {
+    return browserOf(view)->document()->lastBlock().layout()->lineCount() > 0;
+  }
+
+  // A document is loaded before its tab gives it a size. Laid out by then, it
+  // would all have to be done again.
+  void aPageIsNotLaidOutBeforeItIsShown() {
+    DocumentView view;
+    QVERIFY(view.loadFile(
+        writeFile(dir(), QStringLiteral("doc.md"), longDocument(40, 8))));
+    QVERIFY(!isLaidOut(&view));
+    QTabWidget tabs;
+    tabs.resize(900, 600);
+    tabs.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tabs));
+    tabs.addTab(&view, QStringLiteral("doc"));
+    QCOMPARE(outlineTreeOf(&view)->currentItem()->text(0),
+             QStringLiteral("Section 1"));
+    QTRY_VERIFY(isLaidOut(&view));
+    view.setParent(nullptr);
   }
 
   // Reloaded while another tab is in front, with the headings all changed.
