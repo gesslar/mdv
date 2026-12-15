@@ -32,10 +32,10 @@
 
     "blockquote.foreground":    "#18181b",
     "blockquote.border":        "#a2277f",
-    "blockquote.background":    "#d8d8da",
+    "blockquote.background":    "#e3d5df",
 
     "table.border":             "#c542a0bf",
-    "table.header.background":  "#d8d8da",
+    "table.header.background":  "#e3d5df",
     "table.header.foreground":  "#a2277f",
 
     "hr.foreground":            "#c542a026",
