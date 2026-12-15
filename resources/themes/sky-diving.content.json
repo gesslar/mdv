@@ -19,10 +19,10 @@
     "text.foreground":          "#2a2a2a",
     "text.background":          "#e1e1e1",
 
-    "heading.foreground":       "#2a8a8a",
+    "heading.foreground":       "#196666",
     "heading.border":           "#2a8a8a66",
 
-    "link.foreground":          "#2a8a8a",
+    "link.foreground":          "#0f6969",
 
     "code.foreground":          "#2a2a2a",
     "code.background":          "#2a8a8a26",
@@ -30,33 +30,33 @@
     "code.inline.background":   "#2a8a8a33",
     "code.inline.outline":      "#2a8a8a66",
 
-    "blockquote.foreground":    "#2a2a2a",
-    "blockquote.border":        "#2a8a8a",
-    "blockquote.background":    "#2a8a8a99",
+    "blockquote.foreground":    "#18181b",
+    "blockquote.border":        "#196666",
+    "blockquote.background":    "#cadcdc",
 
     "table.border":             "#2a8a8abf",
-    "table.header.background":  "#2a8a8a99",
-    "table.header.foreground":  "#2a2a2a",
+    "table.header.background":  "#cadcdc",
+    "table.header.foreground":  "#196666",
 
     "hr.foreground":            "#2a8a8a26",
 
-    "syntax.keyword":           "#56748e",
+    "syntax.keyword":           "#295b89",
     "syntax.keyword.style":     "bold",
-    "syntax.string":            "#8f6d5f",
+    "syntax.string":            "#87462d",
     "syntax.comment":           "#4a4a4a",
     "syntax.comment.style":     "italic",
-    "syntax.number":            "#68794e",
-    "syntax.function":          "#7d7d59",
-    "syntax.type":              "#438073",
-    "syntax.variable":          "#51798d",
-    "syntax.constant":          "#3c778f",
-    "syntax.operator":          "#6f8296",
-    "syntax.regex":             "#794a4a",
+    "syntax.number":            "#476020",
+    "syntax.function":          "#5b5b1e",
+    "syntax.type":              "#126452",
+    "syntax.variable":          "#215e7d",
+    "syntax.constant":          "#075f84",
+    "syntax.operator":          "#2e5b89",
+    "syntax.regex":             "#a03131",
 
-    "syntax.error":             "#92443f",
+    "syntax.error":             "#b0160c",
     "syntax.error.style":       "bold",
-    "syntax.warning":           "#967244",
-    "syntax.alert":             "#9a8b4e",
+    "syntax.warning":           "#7f4d0c",
+    "syntax.alert":             "#695712",
     "syntax.alert.style":       "bold italic"
   }
 }

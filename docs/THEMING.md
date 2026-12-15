@@ -138,7 +138,7 @@ sibling for weight/slant:
 ```json
 "syntax.keyword":       "#739abd",
 "syntax.keyword.style": "bold",
-"syntax.comment":       "#636363",
+"syntax.comment":       "#8b8b8b",
 "syntax.comment.style": "italic",
 "syntax.alert":         "#cdb968",
 "syntax.alert.style":   "bold italic"
