@@ -29,6 +29,7 @@ AA = 4.5
 ELEMENTS = [
     ("Body text", "text.foreground", None),
     ("Headings", "heading.foreground", None),
+    ("Headings in quotes", "heading.foreground", "blockquote.background"),
     ("Links", "link.foreground", None),
     ("Inline code", "code.foreground", "code.inline.background"),
     ("Blockquote text", "blockquote.foreground", "blockquote.background"),
@@ -40,6 +41,8 @@ ELEMENTS = [
 
 def parse(hex_colour, base=None):
     h = hex_colour.lstrip("#")
+    if len(h) == 3:  # #RGB, which THEMING.md allows
+        h = "".join(c * 2 for c in h)
     rgb = [int(h[i:i + 2], 16) for i in (0, 2, 4)]
     if len(h) == 8 and base is not None:
         a = int(h[6:8], 16) / 255
