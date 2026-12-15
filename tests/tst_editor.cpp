@@ -1252,10 +1252,40 @@ private slots:
 
     QCOMPARE(dropped.count(), 1);
     QCOMPARE(dropped[0][0].toStringList(), QStringList({x, y}));
-    if(area()->activeGroup() != first)
-      QSKIP("this platform does not hand out keyboard focus, so the dropped-on "
-            "group could not become active");
+    // Whether or not the window is active: a drag from a file manager
+    // arrives while it has the focus, not mdv.
+    QCOMPARE(area()->activeGroup(), first);
     QCOMPARE(tabNames(first), QStringList({"a.md", "x.md", "y.md"}));
+    QCOMPARE(second->count(), 0);
+  }
+
+  // The usual case for a drag from a file manager: it has the focus, and
+  // mdv's window is not the active one.
+  void filesDroppedFromAnotherWindowOpenInTheGroupDroppedOn() {
+    EditorGroup *first = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    area()->splitActive(EditorArea::Right);
+    EditorGroup *second = area()->activeGroup();
+    QTest::qWait(50);
+    connect(area(), &EditorArea::filesDropped, area(),
+            [this](const QStringList &paths) {
+              for(const QString &p : paths) area()->openFile(p);
+            });
+
+    QWidget other;
+    other.show();
+    other.activateWindow();
+    QTest::qWait(50);
+    if(m_window->isActiveWindow())
+      QSKIP("this platform would not make another window the active one");
+    QCOMPARE(area()->activeGroup(), second);
+
+    auto *mime = new QMimeData;
+    mime->setUrls({QUrl::fromLocalFile(file(QStringLiteral("x.md")))});
+    QVERIFY(dragAndDrop(first, bodyPoint(first, 0.5, 0.5), mime));
+
+    QCOMPARE(area()->activeGroup(), first);
+    QCOMPARE(tabNames(first), QStringList({"a.md", "x.md"}));
     QCOMPARE(second->count(), 0);
   }
 
