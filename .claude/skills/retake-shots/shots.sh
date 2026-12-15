@@ -170,23 +170,23 @@ dark=$dark" "" ctrl+comma wait center
 
 # Four themes at a time: each view has its own display and its own home. Each
 # theme looks for a free display in a range of its own, since two xvfb-runs
-# that look at the same moment can settle on the same number.
-running=0
+# that look at the same moment can settle on the same number. Each batch is
+# waited for by process id, so none is missed or counted twice.
 failed=0
 display=200
+pids=()
+finish_batch() {
+  local pid
+  for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+  pids=()
+}
 for theme in "${themes[@]}"; do
   display=$((display + 10))
   views "$theme" &
-  running=$((running + 1))
-  if [ $running -ge 4 ]; then
-    wait -n || failed=1
-    running=$((running - 1))
-  fi
+  pids+=($!)
+  [ ${#pids[@]} -lt 4 ] || finish_batch
 done
-while [ $running -gt 0 ]; do
-  wait -n || failed=1
-  running=$((running - 1))
-done
+finish_batch
 [ $failed -eq 0 ] || { echo "Some views failed; see above"; exit 1; }
 
 first=()
