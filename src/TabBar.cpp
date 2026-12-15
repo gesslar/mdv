@@ -9,23 +9,69 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPixmap>
+#include <QSet>
+#include <QUuid>
 
 #include "DocumentView.h"
 #include "EditorGroup.h"
 
-TabBar::TabBar(QWidget *parent) : QTabBar(parent) { setAcceptDrops(true); }
+namespace {
+
+// Every tab bar alive in this process. A drag payload's bar is looked up here
+// before anything is done with it.
+QSet<const TabBar *> &liveBars() {
+  static QSet<const TabBar *> bars;
+  return bars;
+}
+
+// Made afresh by each mdv that runs, and sent with every tab drag, so a drag
+// that began in another mdv is told apart even if its bar's address happens
+// to match one of ours.
+const QUuid &processToken() {
+  static const QUuid token = QUuid::createUuid();
+  return token;
+}
+
+}  // namespace
+
+TabBar::TabBar(QWidget *parent) : QTabBar(parent) {
+  setAcceptDrops(true);
+  liveBars().insert(this);
+}
+
+TabBar::~TabBar() { liveBars().remove(this); }
 
 const char *TabBar::mimeType() { return "application/x-mdv-tab"; }
 
-bool TabBar::draggedTabIsPinned(const QMimeData *mime) {
-  if(!mime || !mime->hasFormat(mimeType())) return false;
-  QByteArray payload = mime->data(mimeType());
+QByteArray TabBar::dragPayload(int index) const {
+  QByteArray payload;
+  QDataStream ds(&payload, QIODevice::WriteOnly);
+  ds << processToken() << quintptr(this) << qint32(index);
+  return payload;
+}
+
+EditorGroup *TabBar::draggedGroup(const QMimeData *mime, int *index) {
+  if(!mime || !mime->hasFormat(mimeType())) return nullptr;
+  const QByteArray payload = mime->data(mimeType());
   QDataStream ds(payload);
-  qintptr ptr = 0;
+  QUuid token;
+  quintptr ptr = 0;
   qint32 idx = -1;
-  ds >> ptr >> idx;
-  if(ds.status() != QDataStream::Ok) return false;
-  auto *group = reinterpret_cast<EditorGroup *>(ptr);
+  ds >> token >> ptr >> idx;
+  if(ds.status() != QDataStream::Ok || !ds.atEnd()) return nullptr;
+  if(token != processToken()) return nullptr;
+  // Compared as an address only, until it is known to be one of ours.
+  const auto *bar = reinterpret_cast<const TabBar *>(ptr);
+  if(!liveBars().contains(bar)) return nullptr;
+  auto *group = qobject_cast<EditorGroup *>(bar->parentWidget());
+  if(!group || idx < 0 || idx >= group->count()) return nullptr;
+  if(index) *index = idx;
+  return group;
+}
+
+bool TabBar::draggedTabIsPinned(const QMimeData *mime) {
+  int idx = -1;
+  EditorGroup *group = draggedGroup(mime, &idx);
   if(!group) return false;
   auto *doc = group->documentAt(idx);
   return doc && doc->isPinned();
@@ -81,30 +127,25 @@ void TabBar::mouseReleaseEvent(QMouseEvent *e) {
 }
 
 void TabBar::dragEnterEvent(QDragEnterEvent *e) {
-  if(e->mimeData()->hasFormat(mimeType())) e->acceptProposedAction();
+  if(draggedGroup(e->mimeData())) e->acceptProposedAction();
 }
 
 void TabBar::dragMoveEvent(QDragMoveEvent *e) {
   if(!e->mimeData()->hasFormat(mimeType())) return;
-  if(draggedTabIsPinned(e->mimeData())) {
-    e->ignore();  // pinned tabs can't change groups — forbidden cursor
+  // Not a tab of this mdv, or a pinned one, which can't change groups:
+  // forbidden cursor.
+  if(!draggedGroup(e->mimeData()) || draggedTabIsPinned(e->mimeData())) {
+    e->ignore();
     return;
   }
   e->acceptProposedAction();
 }
 
 void TabBar::dropEvent(QDropEvent *e) {
-  if(!e->mimeData()->hasFormat(mimeType())) return;
   if(draggedTabIsPinned(e->mimeData())) return;  // pinned: locked to its group
 
-  QByteArray payload = e->mimeData()->data(mimeType());
-  QDataStream ds(payload);
-  qintptr ptr = 0;
-  qint32 idx = -1;
-  ds >> ptr >> idx;
-  if(ds.status() != QDataStream::Ok) return;
-
-  auto *source = reinterpret_cast<EditorGroup *>(ptr);
+  int idx = -1;
+  EditorGroup *source = draggedGroup(e->mimeData(), &idx);
   auto *target = qobject_cast<EditorGroup *>(parentWidget());
   if(!source || !target) return;
   if(source == target) return;  // same-group tab-bar drop is a no-op
@@ -120,14 +161,8 @@ void TabBar::startCrossGroupDrag(int tabIndex) {
   auto *group = qobject_cast<EditorGroup *>(parentWidget());
   if(!group) return;
 
-  QByteArray payload;
-  {
-    QDataStream ds(&payload, QIODevice::WriteOnly);
-    ds << qintptr(group) << qint32(tabIndex);
-  }
-
   auto *mime = new QMimeData;
-  mime->setData(mimeType(), payload);
+  mime->setData(mimeType(), dragPayload(tabIndex));
 
   auto *drag = new QDrag(this);
   drag->setMimeData(mime);

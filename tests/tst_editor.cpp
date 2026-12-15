@@ -4,6 +4,7 @@
 // between groups.
 
 #include <QAbstractButton>
+#include <QDataStream>
 #include <QDrag>
 #include <QDropEvent>
 #include <QMenu>
@@ -14,6 +15,7 @@
 #include <QSplitter>
 #include <QStyle>
 #include <QTabBar>
+#include <QUuid>
 #include <QVBoxLayout>
 
 #include "DocumentHarness.h"
@@ -52,13 +54,9 @@ QAbstractButton *tabButton(EditorGroup *g, int index) {
 
 // What a tab drag carries: the group it came from and the tab's index.
 QMimeData *tabPayload(EditorGroup *source, int index) {
-  QByteArray payload;
-  {
-    QDataStream ds(&payload, QIODevice::WriteOnly);
-    ds << qintptr(source) << qint32(index);
-  }
   auto *mime = new QMimeData;
-  mime->setData(QString::fromLatin1(TabBar::mimeType()), payload);
+  mime->setData(QString::fromLatin1(TabBar::mimeType()),
+                static_cast<TabBar *>(source->tabBar())->dragPayload(index));
   return mime;
 }
 
@@ -979,6 +977,68 @@ private slots:
   }
 
   // === Dragging tabs between groups ======================================
+
+  // A tab dragged over from another mdv names a tab bar by an address that
+  // means nothing here, and any program can offer data of this type. Three
+  // payloads that must be refused, in the body and on the tab bar, and a drop
+  // of each that arrives anyway must do nothing.
+  void aTabThatIsNotThisMdvsIsRefused_data() {
+    QTest::addColumn<int>("kind");
+    QTest::newRow("as an older mdv wrote it") << 0;
+    QTest::newRow("another mdv, an address that is one of ours") << 1;
+    QTest::newRow("this mdv, a tab bar since deleted") << 2;
+    QTest::newRow("cut short") << 3;
+  }
+
+  void aTabThatIsNotThisMdvsIsRefused() {
+    QFETCH(int, kind);
+    EditorGroup *first = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    area()->splitActive(EditorArea::Right);
+    EditorGroup *second = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("b.md")));
+    QTest::qWait(50);
+
+    QByteArray payload;
+    {
+      QDataStream ds(&payload, QIODevice::WriteOnly);
+      if(kind == 0) ds << qintptr(0x1000) << qint32(0);
+      else if(kind == 1)
+        ds << QUuid::createUuid() << quintptr(second->tabBar()) << qint32(0);
+    }
+    if(kind == 2) {
+      payload = static_cast<TabBar *>(second->tabBar())->dragPayload(0);
+      second->closeTab(0);
+      settle();
+      QCOMPARE(groups().size(), 1);
+    }
+    if(kind == 3) {
+      payload = static_cast<TabBar *>(second->tabBar())->dragPayload(0);
+      payload.chop(2);
+    }
+    const auto offer = [&payload] {
+      auto *mime = new QMimeData;
+      mime->setData(QString::fromLatin1(TabBar::mimeType()), payload);
+      return mime;
+    };
+
+    const QStringList before = tabNames(first);
+    QVERIFY(!dragAndDrop(first, bodyPoint(first, 0.9, 0.5), offer()));
+    QVERIFY(!dragAndDrop(first->tabBar(), QPoint(5, 5), offer()));
+    for(QWidget *target : {static_cast<QWidget *>(first),
+                           static_cast<QWidget *>(first->tabBar())}) {
+      QMimeData *mime = offer();
+      QDropEvent drop(QPointF(bodyPoint(first, 0.9, 0.5)), Qt::MoveAction, mime,
+                      Qt::LeftButton, Qt::NoModifier);
+      drop.ignore();
+      QApplication::sendEvent(target, &drop);
+      QVERIFY(!drop.isAccepted());
+      delete mime;
+    }
+    settle();
+    QCOMPARE(tabNames(first), before);
+    QCOMPARE(groups().size(), kind == 2 ? 1 : 2);
+  }
 
   void droppingATabOnAnotherGroupMovesItThere() {
     EditorGroup *first = area()->activeGroup();
