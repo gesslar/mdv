@@ -532,10 +532,13 @@ void EditorGroup::dropEvent(QDropEvent *e) {
       if(url.isLocalFile()) paths << url.toLocalFile();
     }
     if(!paths.isEmpty() && acceptFileDrop(e)) {
-      // Take focus so this group becomes active before the open routes
-      // through openFile() — that way the file opens in the group the
-      // user actually dropped on.
+      // Make this group the active one before the open routes through
+      // openFile(), so the file opens in the group it was dropped on.
+      // Taking the focus isn't enough to do that: a drag from a file
+      // manager arrives while mdv's window is inactive, where setFocus()
+      // only notes who gets the focus later and no focus-in is delivered.
       setFocus();
+      emit activated();
       emit filesDropped(paths);
     }
     return;
