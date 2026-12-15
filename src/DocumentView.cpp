@@ -1330,9 +1330,13 @@ void DocumentView::onContextMenuRequested(const QPoint &pos) {
   // Start from QTextBrowser's standard menu (Copy / Select All / link
   // commands if pos is over a link). The Properties bar is a link only
   // internally, so there it's the menu for plain text.
+  // `pos` is a point in the viewport. The menu is asked for by a point on
+  // the page, which is further down by as much as the page is scrolled.
+  const QPoint onPage = pos + QPoint(m_browser->horizontalScrollBar()->value(),
+                                     m_browser->verticalScrollBar()->value());
   QMenu *menu = isOnPropertiesBar(pos)
                     ? m_browser->createStandardContextMenu()
-                    : m_browser->createStandardContextMenu(pos);
+                    : m_browser->createStandardContextMenu(onPage);
 
   // Walk up to find our containing group and let it append the same
   // Pin/Watch/Split/Close items the tab context menu shows.
@@ -1354,7 +1358,7 @@ void DocumentView::onContextMenuRequested(const QPoint &pos) {
             });
   }
 
-  menu->exec(m_browser->mapToGlobal(pos));
+  menu->exec(m_browser->viewport()->mapToGlobal(pos));
   delete menu;
 }
 
