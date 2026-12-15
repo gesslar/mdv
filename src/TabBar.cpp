@@ -9,6 +9,7 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPixmap>
+#include <QPointer>
 #include <QSet>
 #include <QUuid>
 
@@ -164,7 +165,10 @@ void TabBar::startCrossGroupDrag(int tabIndex) {
   auto *mime = new QMimeData;
   mime->setData(mimeType(), dragPayload(tabIndex));
 
-  auto *drag = new QDrag(this);
+  // The window, not this bar, owns the drag: dropping a group's last tab
+  // elsewhere removes the group, and this bar with it, while the drag may
+  // still be running.
+  auto *drag = new QDrag(window());
   drag->setMimeData(mime);
 
   // A small pixmap of the tab being dragged — gives the cursor something
@@ -177,7 +181,11 @@ void TabBar::startCrossGroupDrag(int tabIndex) {
   }
 
   m_dragInFlight = true;
+  const QPointer<TabBar> self(this);
   drag->exec(Qt::MoveAction);
+  // Where the drag keeps running after the drop is delivered (Wayland, macOS),
+  // this bar can be gone by the time exec() returns.
+  if(!self) return;
   m_dragInFlight = false;
   m_pressIndex = -1;
   m_pressTab = nullptr;
