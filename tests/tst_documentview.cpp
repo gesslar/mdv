@@ -2324,6 +2324,52 @@ private slots:
     view.setParent(nullptr);
   }
 
+  // Whether this program has `path` open. On Windows that keeps others from
+  // renaming a new version over it, which is how most programs save.
+  static bool isHeldOpen(const QString &path, bool *known) {
+    *known = true;
+#if defined(Q_OS_LINUX)
+    const QString wanted = QFileInfo(path).canonicalFilePath();
+    const QDir fds(QStringLiteral("/proc/self/fd"));
+    for(const QString &fd : fds.entryList(QDir::Files | QDir::System))
+      if(QFile::symLinkTarget(fds.filePath(fd)) == wanted) return true;
+    return false;
+#elif defined(Q_OS_WIN)
+    const QString aside = path + QStringLiteral(".aside");
+    if(!QFile::rename(path, aside)) return true;
+    QFile::rename(aside, path);
+    return false;
+#else
+    *known = false;
+    return false;
+#endif
+  }
+
+  // The file is read and let go of before the page is drawn, on opening and
+  // on each reload. The signals here are sent once the page has been drawn.
+  void theFileIsNotHeldOpenWhileThePageIsDrawn() {
+    const QString path =
+        writeFile(dir(), QStringLiteral("held.md"), longDocument(4, 4));
+    bool known = false;
+    QList<bool> held;
+    DocumentView view;
+    connect(&view, &DocumentView::fileLoaded, &view, [&] {
+      held << isHeldOpen(path, &known);
+    });
+    QVERIFY(view.loadFile(path));
+    if(!known) QSKIP("no way to tell which files are open on this platform");
+    QCOMPARE(held, QList<bool>({false}));
+
+    connect(&view, &DocumentView::headingsChanged, &view, [&] {
+      held << isHeldOpen(path, &known);
+    });
+    QByteArray changed = longDocument(4, 4);
+    changed.replace("## Section", "## Chapter");
+    writeFile(dir(), QStringLiteral("held.md"), changed);
+    view.reload();
+    QCOMPARE(held, QList<bool>({false, false}));
+  }
+
   // Reloaded while another tab is in front, with the headings all changed.
   void theOutlineIsRightAfterAReloadOutOfSight() {
     DocumentView *view = open(longDocument(12, 8));
