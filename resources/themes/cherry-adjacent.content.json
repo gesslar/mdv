@@ -19,10 +19,10 @@
     "text.foreground":          "#2a2a2a",
     "text.background":          "#e1e1e1",
 
-    "heading.foreground":       "#aa3489",
+    "heading.foreground":       "#a2277f",
     "heading.border":           "#c542a066",
 
-    "link.foreground":          "#aa3489",
+    "link.foreground":          "#ae1984",
 
     "code.foreground":          "#2a2a2a",
     "code.background":          "#c542a026",
@@ -30,13 +30,13 @@
     "code.inline.background":   "#c542a033",
     "code.inline.outline":      "#c542a066",
 
-    "blockquote.foreground":    "#2a2a2a",
-    "blockquote.border":        "#c542a0",
-    "blockquote.background":    "#c542a099",
+    "blockquote.foreground":    "#18181b",
+    "blockquote.border":        "#a2277f",
+    "blockquote.background":    "#d8d8da",
 
     "table.border":             "#c542a0bf",
-    "table.header.background":  "#c542a099",
-    "table.header.foreground":  "#2a2a2a",
+    "table.header.background":  "#d8d8da",
+    "table.header.foreground":  "#a2277f",
 
     "hr.foreground":            "#c542a026",
 
