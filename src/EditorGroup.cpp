@@ -456,6 +456,11 @@ void EditorGroup::refreshTabButton(DocumentView *doc) {
   }
 }
 
+void EditorGroup::acceptFileDrop(QDropEvent *e) {
+  e->setDropAction(Qt::CopyAction);
+  e->accept();
+}
+
 void EditorGroup::dragEnterEvent(QDragEnterEvent *e) {
   if(e->mimeData()->hasFormat(TabBar::mimeType())) {
     QByteArray payload = e->mimeData()->data(TabBar::mimeType());
@@ -474,7 +479,7 @@ void EditorGroup::dragEnterEvent(QDragEnterEvent *e) {
   if(e->mimeData()->hasUrls()) {
     for(const QUrl &url : e->mimeData()->urls()) {
       if(url.isLocalFile()) {
-        e->acceptProposedAction();
+        acceptFileDrop(e);
         return;
       }
     }
@@ -505,9 +510,7 @@ void EditorGroup::dragMoveEvent(QDragMoveEvent *e) {
     return;
   }
 
-  if(e->mimeData()->hasUrls()) {
-    e->acceptProposedAction();
-  }
+  if(e->mimeData()->hasUrls()) acceptFileDrop(e);
 }
 
 void EditorGroup::dragLeaveEvent(QDragLeaveEvent *) {
@@ -531,7 +534,7 @@ void EditorGroup::dropEvent(QDropEvent *e) {
       // user actually dropped on.
       setFocus();
       emit filesDropped(paths);
-      e->acceptProposedAction();
+      acceptFileDrop(e);
     }
     return;
   }

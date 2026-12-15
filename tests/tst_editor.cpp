@@ -1162,6 +1162,40 @@ private slots:
     QCOMPARE(second->count(), 0);
   }
 
+  // Shift held over Explorer proposes a move. Accepting that tells Explorer
+  // the file was taken, and it deletes the original. mdv only ever reads.
+  void filesOfferedAsAMoveAreTakenAsACopy() {
+    EditorGroup *g = area()->activeGroup();
+    const QPoint pos = bodyPoint(g, 0.5, 0.5);
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(file(QStringLiteral("x.md")))});
+    const Qt::DropActions offered = Qt::MoveAction | Qt::CopyAction;
+
+    QDragEnterEvent enter(mdvtest::dragPos(pos), offered, &mime, Qt::LeftButton,
+                          Qt::ShiftModifier);
+    enter.setDropAction(Qt::MoveAction);
+    enter.ignore();
+    QApplication::sendEvent(g, &enter);
+    QVERIFY(enter.isAccepted());
+    QCOMPARE(enter.dropAction(), Qt::CopyAction);
+
+    QDragMoveEvent move(mdvtest::dragPos(pos), offered, &mime, Qt::LeftButton,
+                        Qt::ShiftModifier);
+    move.setDropAction(Qt::MoveAction);
+    move.ignore();
+    QApplication::sendEvent(g, &move);
+    QVERIFY(move.isAccepted());
+    QCOMPARE(move.dropAction(), Qt::CopyAction);
+
+    QDropEvent drop(QPointF(pos), offered, &mime, Qt::LeftButton,
+                    Qt::ShiftModifier);
+    drop.setDropAction(Qt::MoveAction);
+    drop.ignore();
+    QApplication::sendEvent(g, &drop);
+    QVERIFY(drop.isAccepted());
+    QCOMPARE(drop.dropAction(), Qt::CopyAction);
+  }
+
   void aDropWithNoLocalFilesIsRefused() {
     EditorGroup *g = area()->activeGroup();
     QSignalSpy dropped(area(), &EditorArea::filesDropped);
