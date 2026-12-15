@@ -1,58 +1,95 @@
 #!/bin/bash
-# Take the AppStream screenshots in screenshots/ from this checkout's build.
+# Take the screenshots in screenshots/ from this checkout's build: the same
+# four views in every bundled theme.
 #
-#   shots.sh OUT [MDV]
+#   shots.sh OUT [THEME...]
 #
-# Writes OUT/<view>.png for each view and a contact sheet, OUT/sheet.png. MDV
-# is the binary to run, build/mdv by default (run `make build` first). Nothing
-# here touches your own settings, session or display: mdv runs on its own X
-# display, in a sandbox whose home is a temporary folder.
+# Writes OUT/<theme>/<view>.png for each view, a contact sheet per theme,
+# OUT/<theme>/sheet.png, and one of every theme's first view, OUT/sheet.png.
+# THEME is a bundled theme's id (suit-and-tie, tuxedo, ...); with none given,
+# every theme in resources/themes is taken, several at a time. The binary is
+# build/mdv (run `make build` first), or $MDV. Nothing here touches your own
+# settings, session or display: mdv runs on its own X display, in a sandbox
+# whose home is a temporary folder.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(git -C "$here" rev-parse --show-toplevel)
-[ $# -ge 1 ] || { sed -n '4p' "$0"; exit 2; }
+[ $# -ge 1 ] || { sed -n '5p' "$0"; exit 2; }
 mkdir -p "$1"
 out=$(cd "$1" && pwd)
-mdv=$(realpath "${2:-$repo/build/mdv}")
+shift
+mdv=$(realpath "${MDV:-$repo/build/mdv}")
 [ -x "$mdv" ] || { echo "No mdv at $mdv: run make build"; exit 1; }
+
+themes=("$@")
+if [ ${#themes[@]} -eq 0 ]; then
+  for file in "$repo"/resources/themes/*.content.json; do
+    themes+=("$(basename "$file" .content.json)")
+  done
+fi
+for theme in "${themes[@]}"; do
+  [ -f "$repo/resources/themes/$theme.content.json" ] || { echo "No bundled theme called $theme"; exit 1; }
+done
 
 for tool in xvfb-run bwrap xdotool import magick montage; do
   command -v $tool >/dev/null || { echo "Missing: $tool"; exit 1; }
 done
 [ -n "$(fc-list Comfortaa)" ] || { echo "Missing: the Comfortaa font"; exit 1; }
-[ -f /usr/share/color-schemes/BreezeDark.colors ] || { echo "Missing: the Breeze colour schemes"; exit 1; }
+for scheme in BreezeDark BreezeLight; do
+  [ -f /usr/share/color-schemes/$scheme.colors ] || { echo "Missing: the Breeze colour schemes"; exit 1; }
+done
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-mkdir "$work"/{home,raw}
+
+# "light" or "dark", from the theme's own file.
+kind_of() { sed -n 's/^ *"type": *"\(.*\)",*$/\1/p' "$repo/resources/themes/$1.content.json"; }
+
+# The theme each one is paired with in Preferences, where one is shown for
+# light and one for dark. A theme that isn't listed here is paired with the
+# default of the other kind.
+partner_of() {
+  case $1 in
+    suit-and-tie) echo tuxedo;; tuxedo) echo suit-and-tie;;
+    whiteboard) echo blackboard;; blackboard) echo whiteboard;;
+    sky-diving) echo corporate;; corporate) echo sky-diving;;
+    cherry-adjacent) echo bubblegum-goth;; bubblegum-goth) echo cherry-adjacent;;
+    *) [ "$(kind_of "$1")" = light ] && echo tuxedo || echo suit-and-tie;;
+  esac
+}
 
 # The real /tmp stays visible (read-only) inside the sandbox: xvfb-run keeps the
 # display's cookie there, and Debian's Xvfb refuses clients without it. mdv
 # gets its own runtime and temp folders in the throwaway home instead.
 #
-# shot NAME WIDTH HEIGHT CONF FILES [key | @x,y | wait | center]...
+# shot THEME NAME WIDTH HEIGHT CONF FILES [key | @x,y | wait | center]...
 # mdv runs at 2x as a user called ada, with the examples in ~/examples, opening
 # FILES (space-separated, relative to ~/examples; empty for none). CONF is
-# extra mdv.conf content. After the window opens, each key is pressed and each
+# extra mdv.conf content. The desktop's colours are Breeze Light for a light
+# THEME and Breeze Dark for a dark one, so the window around the page matches
+# it. The X display is the first free one from $display up. After the window
+# opens, each key is pressed and each
 # @x,y clicked, in turn; "wait" pauses a second, and "center" moves the newest
 # window (a dialog) to the middle of the screen, since there is no window
 # manager to place it.
 shot() {
-  local name=$1 w=$2 h=$3 conf=$4 files=$5; shift 5
-  rm -rf "$work/home"; mkdir -p "$work/home/.config/gesslar" "$work/home/.tmp"
-  mkdir -m 700 "$work/home/.run"
-  cp -r "$repo/examples" "$work/home/examples"
-  cp /usr/share/color-schemes/BreezeDark.colors "$work/home/.config/kdeglobals"
-  cat > "$work/home/.config/gesslar/mdv.conf" <<CONF
+  local theme=$1 name=$2 w=$3 h=$4 conf=$5 files=$6; shift 6
+  local home="$work/$theme/home" raw="$work/$theme/raw" scheme=BreezeDark
+  [ "$(kind_of "$theme")" = light ] && scheme=BreezeLight
+  rm -rf "$home"; mkdir -p "$home/.config/gesslar" "$home/.tmp" "$raw" "$out/$theme"
+  mkdir -m 700 "$home/.run"
+  cp -r "$repo/examples" "$home/examples"
+  cp /usr/share/color-schemes/$scheme.colors "$home/.config/kdeglobals"
+  cat > "$home/.config/gesslar/mdv.conf" <<CONF
 [fonts]
 prose=Comfortaa
 prose.size=12
 $conf
 CONF
-  timeout -k 5 60 xvfb-run -a -s "-screen 0 ${w}x${h}x24" \
+  timeout -k 5 60 xvfb-run -a -n "$display" -s "-screen 0 ${w}x${h}x24" \
     bwrap --ro-bind / / --dev-bind /dev /dev --proc /proc --tmpfs /home \
-    --bind "$work/home" /home/ada --bind "$work/raw" /home/raw --ro-bind "$mdv" /home/mdv \
+    --bind "$home" /home/ada --bind "$raw" /home/raw --ro-bind "$mdv" /home/mdv \
     --setenv HOME /home/ada --setenv XDG_CONFIG_HOME /home/ada/.config \
     --setenv XDG_DATA_HOME /home/ada/.local/share --setenv XDG_CACHE_HOME /home/ada/.cache \
     --setenv XDG_RUNTIME_DIR /home/ada/.run --setenv TMPDIR /home/ada/.tmp \
@@ -84,36 +121,72 @@ CONF
       done
       sleep 1
       import -window root /home/raw/$name.png' _ "$name" "$w" "$h" "$files" "$@" </dev/null ||
-    { echo "Failed to take $name: mdv's window didn't open, or didn't respond"; exit 1; }
-  magick "$work/raw/$name.png" -alpha off -strip -define png:compression-level=9 "$out/$name.png"
-  echo "$name.png"
+    { echo "Failed to take $theme/$name: mdv's window didn't open, or didn't respond"; exit 1; }
+  magick "$raw/$name.png" -alpha off -strip -define png:compression-level=9 "$out/$theme/$name.png"
+  echo "$theme/$name.png"
 }
 
-dark='[theme]
+# The four views, in one theme.
+views() {
+  local theme=$1 light dark
+  local picked="[theme]
 followSystem=false
-content=blackboard'
+content=$theme"
+  if [ "$(kind_of "$theme")" = light ]; then
+    light=$theme dark=$(partner_of "$theme")
+  else
+    dark=$theme light=$(partner_of "$theme")
+  fi
 
-# The default screenshot: code in every colour, with the outline beside it.
-shot syntax-highlighting 1800 1400 "$dark
+  # The default screenshot: code in every colour, with the outline beside it.
+  shot "$theme" syntax-highlighting 1800 1400 "$picked
 [outline]
 showByDefault=true
 width=240" "syntax-highlighting.md elements.md" ctrl+Prior @150,456
 
-# Tables, quotes and code, from the outline. (The outline stays open: hiding
-# it rewraps the page, and mdv doesn't keep the place when it does.)
-shot elements 1800 1400 "$dark
+  # Tables, quotes and code, from the outline. (The outline stays open: hiding
+  # it rewraps the page, and mdv doesn't keep the place when it does.)
+  shot "$theme" elements 1800 1400 "$picked
 [outline]
 showByDefault=true
 width=240" "syntax-highlighting.md elements.md" @120,876
 
-# The window with nothing open.
-shot empty 1540 1080 "$dark" ""
+  # The window with nothing open.
+  shot "$theme" empty 1540 1080 "$picked" ""
 
-# Preferences over an empty window, following the system's light/dark setting.
-shot preferences 1540 1080 '[theme]
+  # Preferences over an empty window, following the system's light/dark
+  # setting, with the theme and its partner as the pair.
+  shot "$theme" preferences 1540 1080 "[theme]
 followSystem=true
-light=cherry-adjacent
-dark=blackboard' "" ctrl+comma wait center
+light=$light
+dark=$dark" "" ctrl+comma wait center
 
-montage "$out"/{syntax-highlighting,elements,preferences,empty}.png -tile 2x2 -geometry 800x+6+6 "$out/sheet.png"
-echo "Contact sheet: $out/sheet.png"
+  montage "$out/$theme"/{syntax-highlighting,elements,preferences,empty}.png \
+    -tile 2x2 -geometry 800x+6+6 "$out/$theme/sheet.png"
+}
+
+# Four themes at a time: each view has its own display and its own home. Each
+# theme looks for a free display in a range of its own, since two xvfb-runs
+# that look at the same moment can settle on the same number.
+running=0
+failed=0
+display=200
+for theme in "${themes[@]}"; do
+  display=$((display + 10))
+  views "$theme" &
+  running=$((running + 1))
+  if [ $running -ge 4 ]; then
+    wait -n || failed=1
+    running=$((running - 1))
+  fi
+done
+while [ $running -gt 0 ]; do
+  wait -n || failed=1
+  running=$((running - 1))
+done
+[ $failed -eq 0 ] || { echo "Some views failed; see above"; exit 1; }
+
+first=()
+for theme in "${themes[@]}"; do first+=("$out/$theme/syntax-highlighting.png"); done
+montage "${first[@]}" -tile 2x -geometry 800x+6+6 "$out/sheet.png"
+echo "Contact sheets: $out/sheet.png and $out/<theme>/sheet.png"
