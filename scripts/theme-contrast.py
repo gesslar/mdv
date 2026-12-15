@@ -32,7 +32,9 @@ ELEMENTS = [
     ("Links", "link.foreground", None),
     ("Inline code", "code.foreground", "code.inline.background"),
     ("Blockquote text", "blockquote.foreground", "blockquote.background"),
+    ("Links in quotes", "link.foreground", "blockquote.background"),
     ("Table header", "table.header.foreground", "table.header.background"),
+    ("Links in table headers", "link.foreground", "table.header.background"),
     ("Code block text", "text.foreground", "code.background"),
 ]
 
@@ -111,7 +113,7 @@ def check(path):
         if r < AA:
             failures += 1
             mark = "✗ "
-        print(f"  {mark}{label:30} {authored:10} {r:5.2f}  {grade(r)}")
+        print(f"  {mark}{label:36} {authored:10} {r:5.2f}  {grade(r)}")
     print()
     return failures
 
