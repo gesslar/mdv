@@ -238,6 +238,47 @@ private slots:
                 .isValid());
   }
 
+  // A source that names another machine is not fetched: on Windows, showing
+  // it would connect to that machine and offer it the user's sign-in. The
+  // sources here are spelled as a share on the network, and on Linux and
+  // macOS each is also a way to spell a real file, so a fetch would succeed.
+  void imagesOnAnotherMachineAreNotFetched() {
+    QImage img(4, 4, QImage::Format_RGB32);
+    img.fill(Qt::green);
+    const QString pic = dir() + QStringLiteral("/pic.png");
+    QVERIFY(img.save(pic));
+    QVERIFY(pic.startsWith(QLatin1Char('/')) || pic.at(1) == QLatin1Char(':'));
+    // "/tmp/x/pic.png" as "tmp/x/pic.png", "C:/x/pic.png" as "C$/x/pic.png".
+    QString share = pic.mid(pic.startsWith(QLatin1Char('/')) ? 1 : 0);
+    share.replace(QLatin1Char(':'), QLatin1Char('$'));
+    QString backslashed = share;
+    backslashed.replace(QLatin1Char('/'), QLatin1Char('\\'));
+
+    DocumentView *view = open("![a](pic.png)\n");
+    QTextBrowser *b = browserOf(view);
+    const QStringList refused = {
+        QStringLiteral("//") + share,
+        QStringLiteral("\\\\") + backslashed,
+        QStringLiteral("file:////") + share,
+        QStringLiteral("file://127.0.0.1/") + share,
+        QStringLiteral("file://localhost/") + share,
+        QStringLiteral("//127.0.0.1/") + share,
+        QStringLiteral("http://127.0.0.1/") + share,
+    };
+    for(const QString &src : refused)
+      QVERIFY2(
+          !b->loadResource(QTextDocument::ImageResource, QUrl(src)).isValid(),
+          qPrintable(src));
+
+    // Every spelling of a file on this computer still loads.
+    for(const QString &src :
+        {QStringLiteral("pic.png"), QStringLiteral("./pic.png"), pic,
+         QUrl::fromLocalFile(pic).toString()})
+      QVERIFY2(
+          b->loadResource(QTextDocument::ImageResource, QUrl(src)).isValid(),
+          qPrintable(src));
+  }
+
   // === What the rendered page contains ===================================
 
   void gfmTablesBecomeRealTables() {

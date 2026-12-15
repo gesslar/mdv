@@ -70,17 +70,41 @@ QString propertiesOutlineId() { return QStringLiteral("mdv:properties"); }
 // The link behind the Properties bar: clicking it expands or collapses.
 QUrl propertiesToggleUrl() { return {QStringLiteral("mdv:toggle-properties")}; }
 
-// The text view. It changes two things about QTextBrowser.
+// Whether an image's source names another machine: a file:// address with a
+// host in it, or a path that starts with two slashes or backslashes, which on
+// Windows is a share on the network. Just showing such an image makes
+// Windows connect to that machine and offer it the user's sign-in, so a
+// document could report being opened to whoever wrote it. mdv shows the
+// images on this computer and nothing else.
+bool namesAnotherMachine(const QUrl &source) {
+  if(!source.host().isEmpty()) return true;
+  for(QString spelled :
+      {source.toString(QUrl::FullyDecoded), source.path(QUrl::FullyDecoded),
+       source.isLocalFile() ? source.toLocalFile() : QString()}) {
+    spelled.replace(QLatin1Char('\\'), QLatin1Char('/'));
+    if(spelled.startsWith(QLatin1String("//"))) return true;
+  }
+  return false;
+}
+
+// The text view. It changes three things about QTextBrowser.
 //
 // What a double-click and drag selects: Qt grows that selection only while the
 // pointer is on a word, so the closing paren or full stop at the end of a line
 // could never be reached.
 //
-// And the Properties bar works as a button from edge to edge, where a link is
+// The Properties bar works as a button from edge to edge, where a link is
 // only as wide as its text.
+//
+// And it fetches nothing from another machine.
 class DocumentBrowser : public QTextBrowser {
 public:
   using QTextBrowser::QTextBrowser;
+
+  QVariant loadResource(int type, const QUrl &name) override {
+    if(namesAnotherMachine(name)) return {};
+    return QTextBrowser::loadResource(type, name);
+  }
 
   // Whether a point in the viewport is on the Properties bar, and what a click
   // there does.
@@ -459,9 +483,9 @@ bool DocumentView::loadFile(const QString &path) {
   // fetch each src, and for a relative path it joins it onto a search path. We
   // feed HTML via setHtml() (not setSource), so there's no document source to
   // resolve against — without this, relative image srcs would never load.
-  // Absolute paths and file:// URLs are handled by Qt directly. Set before
-  // setHtml() so the resources are findable during the layout pass it kicks
-  // off.
+  // Absolute paths and file:// URLs are handled by Qt directly, except those
+  // on another machine, which DocumentBrowser refuses. Set before setHtml()
+  // so the resources are findable during the layout pass it kicks off.
   m_browser->setSearchPaths({info.absolutePath()});
 
   // Render markdown → HTML externally (via md4c) and feed setHtml, so
@@ -1110,6 +1134,9 @@ void DocumentView::noteImages(const QTextDocument *page) {
 QString DocumentView::versionOnDisk(const QString &image) const {
   const QDir folder = QFileInfo(m_filePath).dir();
   const QUrl url(image);
+  // Never shown, so never looked for: asking about it would be the same
+  // call on that machine.
+  if(namesAnotherMachine(url)) return {};
   QString out;
   // As it stands, and as an address, with "%20" for a space.
   for(const QString &path :
