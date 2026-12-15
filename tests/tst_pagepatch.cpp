@@ -139,6 +139,48 @@ private slots:
     QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
   }
 
+  // The surroundings of a change are imported with it, to find the place on
+  // the page by. Here they draw nothing, so there is nothing to find it by,
+  // and the change must not be taken for part of them.
+  void surroundingsThatDrawNothing_data() {
+    QTest::addColumn<QString>("nothing");
+    QTest::addColumn<bool>("before");
+    QTest::addColumn<bool>("after");
+    const std::pair<const char *, const char *> kinds[] = {
+        {"anchors", "<a name=\"%1\"></a>"},
+        {"divs", "<div id=\"%1\"></div>"},
+        {"comments", "<!-- %1 -->"},
+    };
+    for(const auto &[name, html] : kinds) {
+      const QString nothing = QString::fromLatin1(html);
+      QTest::addRow("%s before", name) << nothing << true << false;
+      QTest::addRow("%s after", name) << nothing << false << true;
+      QTest::addRow("%s on both sides", name) << nothing << true << true;
+    }
+  }
+
+  void surroundingsThatDrawNothing() {
+    QFETCH(QString, nothing);
+    QFETCH(bool, before);
+    QFETCH(bool, after);
+    const auto text = [&](const QString &paragraph) {
+      QStringList blocks = everything(3);
+      if(before) blocks << nothing.arg(u'a') << nothing.arg(u'b');
+      blocks << paragraph;
+      if(after) blocks << nothing.arg(u'c') << nothing.arg(u'd');
+      blocks << everything(6).mid(30);
+      return htmlOf(::text(blocks));
+    };
+    const QString from = text(QStringLiteral("The word as it was."));
+    const QString to = text(QStringLiteral("The word as it is now."));
+    const auto page = import(from);
+    const auto fresh = import(to);
+    // In place or not, as long as it says which.
+    if(!mdv::patchPage(page.get(), from, to, import)) return;
+    const QString wrong = difference(page.get(), fresh.get());
+    QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
+  }
+
   // HTML that doesn't nest can change how all that follows looks.
   void brokenHtmlIsLeftAlone_data() {
     QTest::addColumn<QString>("html");
@@ -164,13 +206,16 @@ private slots:
       return int(random.bounded(int(n)));
     };
     QStringList blocks = everything(8);
-    const QStringList spare =
-        everything(40).mid(80) +
-        QStringList{
-            QStringLiteral("Same."),         QStringLiteral("Same."),
-            QStringLiteral("- same"),        QStringLiteral("<div>raw</div>"),
-            QStringLiteral("- a\n\n\n1. b"), QStringLiteral("    indented"),
-            QStringLiteral("- [x] done")};
+    const QStringList spare = everything(40).mid(80) +
+                              QStringList{QStringLiteral("Same."),
+                                          QStringLiteral("Same."),
+                                          QStringLiteral("- same"),
+                                          QStringLiteral("<div>raw</div>"),
+                                          QStringLiteral("- a\n\n\n1. b"),
+                                          QStringLiteral("    indented"),
+                                          QStringLiteral("- [x] done"),
+                                          QStringLiteral("<a name=\"n\"></a>"),
+                                          QStringLiteral("<div></div>")};
     QString from = htmlOf(text(blocks));
     auto page = import(from);
     int inPlace = 0;

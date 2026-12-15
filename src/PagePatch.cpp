@@ -283,14 +283,29 @@ bool patchPage(
       p.document =
           import(joined(pieces, head - lead, pieces.size() - tail + trail));
       p.items = itemsOf(p.document->rootFrame());
-      // The first and last block of a document aren't quite what they would be
-      // further in.
-      if(!fromStart && !p.items.isEmpty()) p.items.removeFirst();
-      if(!toEnd && !p.items.isEmpty()) p.items.removeLast();
       return p;
     };
-    const Piece was = piece(*before);
-    const Piece is = piece(*after);
+    Piece was = piece(*before);
+    Piece is = piece(*after);
+    // The first and last block of a document aren't quite what they would be
+    // further in, so those are left out. They are meant to come from the
+    // surroundings, which are the same in both. Where the surroundings draw
+    // nothing (an empty anchor, an empty div) the end item is part of what
+    // changed instead, and leaving it out would leave the change out: take
+    // in more of the surroundings.
+    const auto sameAtTheEnds = [&] {
+      if(was.items.isEmpty() || is.items.isEmpty()) return false;
+      return (fromStart || sameItem(was.items.first(), is.items.first())) &&
+             (toEnd || sameItem(was.items.last(), is.items.last()));
+    };
+    if(!sameAtTheEnds()) {
+      if(fromStart && toEnd) return false;
+      continue;
+    }
+    for(Piece *p : {&was, &is}) {
+      if(!fromStart && !p->items.isEmpty()) p->items.removeFirst();
+      if(!toEnd && !p->items.isEmpty()) p->items.removeLast();
+    }
     if(was.items.isEmpty() || is.items.isEmpty()) return false;
 
     qsizetype place = -1;
