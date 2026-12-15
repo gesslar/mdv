@@ -3130,6 +3130,39 @@ private slots:
     QCOMPARE(headingPointSize(doc, 1), h1);
   }
 
+  // Settings are applied again whenever the system changes between light and
+  // dark, a theme file is saved or Preferences closes. None of that is the
+  // reader asking for a different size.
+  void applyingSettingsAgainKeepsTheZoom() {
+    DocumentView *view = open("# Title\n\nbody\n");
+    wheel(view, 360, Qt::ControlModifier);
+    const int percent = view->zoomPercent();
+    QVERIFY(percent > 100);
+    const qreal zoomed =
+        browserOf(view)->document()->defaultFont().pointSizeF();
+    const qreal h1 = headingPointSize(browserOf(view)->document(), 1);
+
+    view->refresh();
+    QTextDocument *doc = browserOf(view)->document();
+    QCOMPARE(doc->defaultFont().pointSizeF(), zoomed);
+    QCOMPARE(headingPointSize(doc, 1), h1);
+    QCOMPARE(view->zoomPercent(), percent);
+
+    // A new size in Preferences moves the text by as much, zoom and all,
+    // and Reset Zoom goes to the new size.
+    QSettings settings;
+    const int size =
+        settings.value(QStringLiteral("fonts/prose.size"), 14).toInt();
+    settings.setValue(QStringLiteral("fonts/prose.size"), size + 2);
+    view->refresh();
+    doc = browserOf(view)->document();
+    QCOMPARE(doc->defaultFont().pointSizeF(), zoomed + 2);
+    view->resetZoom();
+    QCOMPARE(doc->defaultFont().pointSizeF(), qreal(size + 2));
+    QCOMPARE(view->zoomPercent(), 100);
+    settings.setValue(QStringLiteral("fonts/prose.size"), size);
+  }
+
   // === Find ===============================================================
 
   void theFindBarOpensFocusedAndClosesBackToTheText() {

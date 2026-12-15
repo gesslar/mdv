@@ -50,8 +50,10 @@ public:
   // Read fonts/prose and fonts/prose.size from QSettings and apply via
   // QTextDocument::setDefaultFont. Mono font/size live in the CSS
   // (font-family on pre/code, font-size: 0.92em relative). Called on
-  // construction and on Preferences-applied. Resets the zoom to 100%.
-  void applyDocumentFont();
+  // construction and on Preferences-applied. `zoom` is how many points over
+  // or under the size in Preferences the text is to be: the reader's zoom,
+  // carried over by refresh().
+  void applyDocumentFont(qreal zoom = 0);
 
   // Take up the "smooth jumping" preference: whether jumps (the outline,
   // links, Find, Page Up/Down, track clicks) glide or cut to their target.
