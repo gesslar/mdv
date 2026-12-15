@@ -81,8 +81,9 @@ choose **File → Close All Tabs**.
 ## Change how it looks
 
 Choose **File → Preferences**, or press `Ctrl+,`, to pick a theme and fonts. On a
-Mac, it is in the **mdv** menu. Turn on **Follow system color scheme** to have
-one theme for light and one for dark.
+Mac, it is in the **mdv** menu. mdv follows your system's light or dark setting,
+with one theme for each. Turn off **Follow system color scheme** to use one
+theme all the time.
 
 You can also make your own theme: choose **Make your own theme…** under the theme
 picker. It opens the [theme maker](https://m-d-v.app/themes/create/) in your

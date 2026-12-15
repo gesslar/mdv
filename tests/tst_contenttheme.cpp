@@ -29,6 +29,12 @@ themeJson(const QByteArray &name, const QByteArray &type,
          "\",\"colors\":" + colors + extra + "}";
 }
 
+// A fresh install follows the system. Tests about the single theme picked by
+// hand turn that off first.
+void pickByHand() {
+  QSettings().setValue(QStringLiteral("theme/followSystem"), false);
+}
+
 // A scratch directory (inside the sandbox) to import theme files *from*.
 QString inbox() { return mdvtest::sandbox().path() + QStringLiteral("/inbox"); }
 
@@ -56,10 +62,10 @@ private slots:
 
   // --- Bundled themes ---------------------------------------------------
 
-  // The README promises six bundled themes as three dark/light pairs.
-  void sixThemesAreBundledAsThreePairs() {
+  // The README promises eight bundled themes as four dark/light pairs.
+  void eightThemesAreBundledAsFourPairs() {
     const QStringList ids = ContentTheme::availableThemes();
-    QCOMPARE(ids.size(), 6);
+    QCOMPARE(ids.size(), 8);
     int light = 0, dark = 0;
     for(const QString &id : ids) {
       QVERIFY2(ContentTheme::isBundled(id), qPrintable(id));
@@ -71,8 +77,8 @@ private slots:
       QVERIFY(ContentTheme::displayNameFor(id) !=
               id);  // a real name, not the id
     }
-    QCOMPARE(light, 3);
-    QCOMPARE(dark, 3);
+    QCOMPARE(light, 4);
+    QCOMPARE(dark, 4);
     QStringList sorted = ids;
     sorted.sort();
     QCOMPARE(ids, sorted);
@@ -322,11 +328,57 @@ private slots:
 
   // --- Choosing the active theme ----------------------------------------
 
-  void defaultThemeIsBlackboard() {
-    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Blackboard"));
+  // A fresh install follows the system: Suit and Tie where it is light,
+  // Tuxedo where it is dark. A system that doesn't say gets the light one.
+  void aFreshInstallFollowsTheSystem() {
+    QVERIFY(ContentTheme::followsSystem());
+    ContentTheme::active().reload();
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Suit and Tie"));
+
+    if(!forceColorScheme(Qt::ColorScheme::Dark))
+      QSKIP("this platform cannot be switched to a dark colour scheme");
+    ContentTheme::active().reload();
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Tuxedo"));
+
+    QVERIFY(forceColorScheme(Qt::ColorScheme::Light));
+    ContentTheme::active().reload();
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Suit and Tie"));
+  }
+
+  // Which slot a colour scheme reads, and what each slot holds when nothing
+  // is picked. Asked directly, since the test platform can't be made dark.
+  void eachColourSchemeHasItsSlotAndDefault() {
+    using CS = Qt::ColorScheme;
+    QCOMPARE(ContentTheme::followedSettingFor(CS::Light),
+             QStringLiteral("theme/light"));
+    QCOMPARE(ContentTheme::followedSettingFor(CS::Unknown),
+             QStringLiteral("theme/light"));
+    QCOMPARE(ContentTheme::followedSettingFor(CS::Dark),
+             QStringLiteral("theme/dark"));
+    QCOMPARE(ContentTheme::defaultThemeFor(QStringLiteral("theme/light")),
+             QStringLiteral("suit-and-tie"));
+    QCOMPARE(ContentTheme::defaultThemeFor(QStringLiteral("theme/dark")),
+             QStringLiteral("tuxedo"));
+    QCOMPARE(ContentTheme::defaultThemeFor(QStringLiteral("theme/content")),
+             QStringLiteral("suit-and-tie"));
+  }
+
+  // With following turned off and nothing picked, it is Suit and Tie, in
+  // either colour scheme.
+  void theThemePickedByHandDefaultsToSuitAndTie() {
+    pickByHand();
+    QVERIFY(!ContentTheme::followsSystem());
+    ContentTheme::active().reload();
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Suit and Tie"));
+
+    if(!forceColorScheme(Qt::ColorScheme::Dark))
+      QSKIP("this platform cannot be switched to a dark colour scheme");
+    ContentTheme::active().reload();
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Suit and Tie"));
   }
 
   void manualChoiceIsHonoured() {
+    pickByHand();
     QSettings().setValue(QStringLiteral("theme/content"),
                          QStringLiteral("whiteboard"));
     ContentTheme::active().reload();
@@ -338,17 +390,18 @@ private slots:
   // A stored choice that no longer exists must not leave the document
   // unstyled: fall back to the default.
   void missingThemeFallsBackToTheDefault() {
+    pickByHand();
     QSettings().setValue(QStringLiteral("theme/content"),
                          QStringLiteral("deleted-long-ago"));
     QTest::ignoreMessage(
         QtWarningMsg, QRegularExpression(QStringLiteral("no longer exists")));
     ContentTheme::active().reload();
-    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Blackboard"));
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Suit and Tie"));
     QVERIFY(!ContentTheme::active().qss().contains(QStringLiteral("@{")));
     // ...and the setting stops naming it, so this happens once, not on every
     // launch.
     QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
-             QStringLiteral("blackboard"));
+             QStringLiteral("suit-and-tie"));
     ContentTheme::active().reload();  // no warning this time
   }
 
@@ -367,14 +420,16 @@ private slots:
                          QRegularExpression(QStringLiteral("gone-dark")));
     ContentTheme::active().reload();
     QCOMPARE(s.value(QStringLiteral("theme/light")).toString(),
-             QStringLiteral("whiteboard"));
+             QStringLiteral("suit-and-tie"));
     QCOMPARE(s.value(QStringLiteral("theme/dark")).toString(),
-             QStringLiteral("blackboard"));
+             QStringLiteral("tuxedo"));
     QCOMPARE(s.value(QStringLiteral("theme/content")).toString(),
              QStringLiteral("whiteboard"));
     QVERIFY(s.value(QStringLiteral("theme/followSystem")).toBool());
-    QCOMPARE(ContentTheme::typeFor(QStringLiteral("whiteboard")),
+    QCOMPARE(ContentTheme::typeFor(QStringLiteral("suit-and-tie")),
              QStringLiteral("light"));
+    QCOMPARE(ContentTheme::typeFor(QStringLiteral("tuxedo")),
+             QStringLiteral("dark"));
   }
 
   // A theme file that is there but broken — one being edited — keeps its
@@ -382,12 +437,13 @@ private slots:
   void aBrokenThemeFileKeepsItsSetting() {
     mdvtest::writeFile(ContentTheme::userThemesDir(),
                        QStringLiteral("wip.content.json"), "{ not json");
+    pickByHand();
     QSettings().setValue(QStringLiteral("theme/content"),
                          QStringLiteral("wip"));
     QTest::ignoreMessage(QtWarningMsg,
                          QRegularExpression(QStringLiteral("failed to load")));
     ContentTheme::active().reload();
-    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Blackboard"));
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Suit and Tie"));
     QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
              QStringLiteral("wip"));
   }
@@ -401,28 +457,17 @@ private slots:
     s.setValue(QStringLiteral("theme/light"), QStringLiteral("sky-diving"));
     s.setValue(QStringLiteral("theme/dark"), QStringLiteral("bubblegum-goth"));
 
-    // Dark (and "unknown", which counts as dark) uses the preferred dark.
-    ContentTheme::active().reload();
-    QCOMPARE(ContentTheme::active().name(),
-             ContentTheme::displayNameFor(QStringLiteral("bubblegum-goth")));
-
-    if(!forceColorScheme(Qt::ColorScheme::Light))
-      QSKIP("this platform cannot be switched to a light colour scheme");
+    // Light (and a system that doesn't say, which counts as light) uses the
+    // preferred light.
     ContentTheme::active().reload();
     QCOMPARE(ContentTheme::active().name(),
              ContentTheme::displayNameFor(QStringLiteral("sky-diving")));
-  }
 
-  void followSystemDefaultsToTheBoardPair() {
-    QSettings().setValue(QStringLiteral("theme/followSystem"), true);
-
+    if(!forceColorScheme(Qt::ColorScheme::Dark))
+      QSKIP("this platform cannot be switched to a dark colour scheme");
     ContentTheme::active().reload();
-    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Blackboard"));
-
-    if(!forceColorScheme(Qt::ColorScheme::Light))
-      QSKIP("this platform cannot be switched to a light colour scheme");
-    ContentTheme::active().reload();
-    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Whiteboard"));
+    QCOMPARE(ContentTheme::active().name(),
+             ContentTheme::displayNameFor(QStringLiteral("bubblegum-goth")));
   }
 
   // --- Imported themes --------------------------------------------------
@@ -443,10 +488,11 @@ private slots:
 
     // Listed after the bundled themes.
     const QStringList ids = ContentTheme::availableThemes();
-    QCOMPARE(ids.size(), 7);
+    QCOMPARE(ids.size(), 9);
     QCOMPARE(ids.last(), QStringLiteral("solar"));
 
     // And selectable.
+    pickByHand();
     QSettings().setValue(QStringLiteral("theme/content"), id);
     ContentTheme::active().reload();
     QCOMPARE(ContentTheme::active().name(), QStringLiteral("Solar Flare"));
@@ -486,7 +532,7 @@ private slots:
     QVERIFY(!ContentTheme::importThemeFile(src, &id, &error));
     QVERIFY2(!error.isEmpty(), "a rejection needs a message for the user");
     QCOMPARE(id, QStringLiteral("untouched"));
-    QCOMPARE(ContentTheme::availableThemes().size(), 6);  // nothing landed
+    QCOMPARE(ContentTheme::availableThemes().size(), 8);  // nothing landed
   }
 
   void importOfAMissingFileIsRejected() {
@@ -507,7 +553,7 @@ private slots:
              qPrintable(error));
     QCOMPARE(ContentTheme::displayNameFor(QStringLiteral("mine")),
              QStringLiteral("Second"));
-    QCOMPARE(ContentTheme::availableThemes().size(), 7);
+    QCOMPARE(ContentTheme::availableThemes().size(), 9);
   }
 
   // Importing a file straight out of the themes folder is a no-op, not a
@@ -534,7 +580,7 @@ private slots:
     QVERIFY(ContentTheme::removeUserTheme(QStringLiteral("temp")));
     QVERIFY(
         !QFile::exists(ContentTheme::userThemePath(QStringLiteral("temp"))));
-    QCOMPARE(ContentTheme::availableThemes().size(), 6);
+    QCOMPARE(ContentTheme::availableThemes().size(), 8);
 
     QVERIFY(!ContentTheme::removeUserTheme(QStringLiteral("temp")));  // gone
     QVERIFY(!ContentTheme::removeUserTheme(QStringLiteral("blackboard")));
@@ -547,6 +593,7 @@ private slots:
     const QString src = mdvtest::writeFile(inbox(), QStringLiteral("gone.json"),
                                            themeJson("Gone", "dark"));
     QVERIFY(ContentTheme::importThemeFile(src, nullptr, nullptr));
+    pickByHand();
     QSettings().setValue(QStringLiteral("theme/content"),
                          QStringLiteral("gone"));
     ContentTheme::active().reload();
@@ -556,9 +603,9 @@ private slots:
     QTest::ignoreMessage(
         QtWarningMsg, QRegularExpression(QStringLiteral("no longer exists")));
     ContentTheme::active().reload();
-    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Blackboard"));
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Suit and Tie"));
     QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
-             QStringLiteral("blackboard"));
+             QStringLiteral("suit-and-tie"));
   }
 
   // === The content folder ================================================
@@ -598,12 +645,13 @@ private slots:
     QDir(away).removeRecursively();
     if(mountPointRemains) QVERIFY(QDir().mkpath(away));
     UserContent::setDir(away);
+    pickByHand();
     QSettings().setValue(QStringLiteral("theme/content"),
                          QStringLiteral("mine"));
     QTest::ignoreMessage(QtWarningMsg,
                          "ContentTheme: failed to load theme 'mine'");
     ContentTheme::active().reload();
-    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Blackboard"));
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Suit and Tie"));
     QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
              QStringLiteral("mine"));
 
@@ -622,7 +670,7 @@ private slots:
                        themeJson("Impostor", "light"));
     const QStringList ids = ContentTheme::availableThemes();
     QCOMPARE(ids.count(QStringLiteral("blackboard")), 1);
-    QCOMPARE(ids.size(), 6);
+    QCOMPARE(ids.size(), 8);
     QCOMPARE(ContentTheme::displayNameFor(QStringLiteral("blackboard")),
              QStringLiteral("Blackboard"));
     QCOMPARE(ContentTheme::typeFor(QStringLiteral("blackboard")),

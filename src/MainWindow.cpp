@@ -292,11 +292,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             // When following the system scheme, the active content theme
             // tracks it — reload and re-render every open document. This reads
             // colorScheme() directly (not the palette), so it's fine inline.
-            if(QSettings()
-                   .value(QStringLiteral("theme/followSystem"), false)
-                   .toBool()) {
-              onPreferencesApplied();
-            }
+            if(ContentTheme::followsSystem()) onPreferencesApplied();
           });
   statusBar()->addWidget(m_statusButton);
 

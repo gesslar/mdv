@@ -46,16 +46,28 @@
        screenshots as they were at that release. -->
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/gesslar/mdv/v@PROJECT_VERSION@/screenshots/syntax-highlighting.png</image>
-      <caption>Syntax-highlighted code blocks, colored from the active theme</caption>
+      <image>https://raw.githubusercontent.com/gesslar/mdv/v@PROJECT_VERSION@/screenshots/suit-and-tie/syntax-highlighting.png</image>
+      <caption>Syntax-highlighted code blocks in Suit and Tie, the default light theme</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/gesslar/mdv/v@PROJECT_VERSION@/screenshots/elements.png</image>
+      <image>https://raw.githubusercontent.com/gesslar/mdv/v@PROJECT_VERSION@/screenshots/tuxedo/syntax-highlighting.png</image>
+      <caption>The same code in Tuxedo, the default dark theme</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/gesslar/mdv/v@PROJECT_VERSION@/screenshots/suit-and-tie/elements.png</image>
       <caption>Tables, blockquotes, and inline versus block code</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/gesslar/mdv/v@PROJECT_VERSION@/screenshots/preferences.png</image>
-      <caption>Choosing the content theme and prose/monospace fonts</caption>
+      <image>https://raw.githubusercontent.com/gesslar/mdv/v@PROJECT_VERSION@/screenshots/tuxedo/elements.png</image>
+      <caption>Tables, blockquotes and code in the dark theme</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/gesslar/mdv/v@PROJECT_VERSION@/screenshots/suit-and-tie/preferences.png</image>
+      <caption>Choosing the themes for light and dark, and the fonts</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/gesslar/mdv/v@PROJECT_VERSION@/screenshots/tuxedo/preferences.png</image>
+      <caption>Preferences on a dark desktop</caption>
     </screenshot>
   </screenshots>
 </component>

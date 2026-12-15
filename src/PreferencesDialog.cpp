@@ -472,8 +472,7 @@ void PreferencesDialog::reload() {
   m_contentFolder->setText(QDir::toNativeSeparators(m_folder));
   for(QString &theme : m_missingTheme) theme.clear();
 
-  m_followSystem->setChecked(
-      s.value(QStringLiteral("theme/followSystem"), false).toBool());
+  m_followSystem->setChecked(ContentTheme::followsSystem());
 
   // Repopulate every picker from disk each time so themes imported or deleted
   // in a previous session (or in this one) are reflected, then select the

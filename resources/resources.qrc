@@ -10,6 +10,8 @@
     <file>themes/cherry-adjacent.content.json</file>
     <file>themes/corporate.content.json</file>
     <file>themes/sky-diving.content.json</file>
+    <file>themes/suit-and-tie.content.json</file>
+    <file>themes/tuxedo.content.json</file>
     <file>themes/whiteboard.content.json</file>
   </qresource>
 </RCC>

@@ -505,6 +505,9 @@ void measureDocument(Run &run, const QString &key, const QString &name,
 
     // What Preferences does when a new theme, or a new size, is applied.
     const auto palette = browserOf(view)->palette();
+    // The single theme, picked by hand: a fresh install follows the system,
+    // and would take no notice of it.
+    QSettings().setValue(QStringLiteral("theme/followSystem"), false);
     QSettings().setValue(QStringLiteral("theme/content"),
                          pass % 2 ? QStringLiteral("blackboard")
                                   : QStringLiteral("whiteboard"));

@@ -232,9 +232,18 @@ QStringList ContentTheme::themeSettingKeys() {
 }
 
 QString ContentTheme::defaultThemeFor(const QString &settingsKey) {
-  return settingsKey == QLatin1String("theme/light")
-             ? QStringLiteral("whiteboard")
-             : QStringLiteral("blackboard");
+  return settingsKey == QLatin1String("theme/dark")
+             ? QStringLiteral("tuxedo")
+             : QStringLiteral("suit-and-tie");
+}
+
+QString ContentTheme::followedSettingFor(Qt::ColorScheme scheme) {
+  return scheme == Qt::ColorScheme::Dark ? QStringLiteral("theme/dark")
+                                         : QStringLiteral("theme/light");
+}
+
+bool ContentTheme::followsSystem() {
+  return QSettings().value(QStringLiteral("theme/followSystem"), true).toBool();
 }
 
 bool ContentTheme::forgetMissingThemes() {
@@ -263,13 +272,13 @@ void ContentTheme::reload() {
   QSettings s;
 
   // When following the system, the active theme is chosen by the OS color
-  // scheme (Unknown counts as dark). Otherwise it's the single manual pick.
-  QString key = QStringLiteral("theme/content");
-  if(s.value(QStringLiteral("theme/followSystem"), false).toBool()) {
-    const bool light =
-        QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Light;
-    key = light ? QStringLiteral("theme/light") : QStringLiteral("theme/dark");
-  }
+  // scheme. A system that doesn't say counts as light, as it does for the
+  // window's own colors (WindowsChrome). Otherwise it's the single manual
+  // pick.
+  const QString key =
+      followsSystem()
+          ? followedSettingFor(QGuiApplication::styleHints()->colorScheme())
+          : QStringLiteral("theme/content");
   const QString fallback = defaultThemeFor(key);
   const QString name = s.value(key, fallback).toString();
 

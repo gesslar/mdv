@@ -1,0 +1,51 @@
+{
+  "name": "Tuxedo",
+  "type": "dark",
+  "spacing": {
+    "paragraph": "1em",
+    "heading": "1.5em",
+    "list.indent": "1.5em",
+    "table.cell": "1em",
+    "block.pad": "1em",
+    "block.indent": "1em"
+  },
+  "weights": {
+    "heading": "600"
+  },
+  "colors": {
+    "text.foreground": "#e0e0e0",
+    "text.background": "#1e1e1e",
+    "heading.foreground": "#ffffff",
+    "heading.border": "#444444",
+    "link.foreground": "#66b3ff",
+    "code.foreground": "#cccccc",
+    "code.background": "#2d2d2d",
+    "code.border": "#444444",
+    "code.inline.background": "#2d2d2d",
+    "code.inline.outline": "#444444",
+    "blockquote.foreground": "#aaaaaa",
+    "blockquote.border": "#444444",
+    "blockquote.background": "#262626",
+    "table.border": "#444444",
+    "table.header.background": "#262626",
+    "table.header.foreground": "#ffffff",
+    "hr.foreground": "#444444",
+    "syntax.keyword": "#66d9ff",
+    "syntax.keyword.style": "bold",
+    "syntax.string": "#66ff66",
+    "syntax.comment": "#969696",
+    "syntax.comment.style": "italic",
+    "syntax.number": "#ff99ff",
+    "syntax.function": "#66d9ff",
+    "syntax.type": "#66d9ff",
+    "syntax.variable": "#e0e0e0",
+    "syntax.constant": "#ff99ff",
+    "syntax.operator": "#e0e0e0",
+    "syntax.regex": "#ff99ff",
+    "syntax.error": "#ff6666",
+    "syntax.error.style": "bold",
+    "syntax.warning": "#ffaa66",
+    "syntax.alert": "#ffaa66",
+    "syntax.alert.style": "bold italic"
+  }
+}

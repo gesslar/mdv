@@ -136,6 +136,9 @@ private slots:
       edit("lorem", "lorem", round);
     });
     QTest::newRow("change the theme") << Step([this](int round) {
+      // The single theme, picked by hand: a fresh install follows the system,
+      // and would take no notice of it.
+      QSettings().setValue(QStringLiteral("theme/followSystem"), false);
       QSettings().setValue(QStringLiteral("theme/content"),
                            round % 2 ? QStringLiteral("blackboard")
                                      : QStringLiteral("whiteboard"));

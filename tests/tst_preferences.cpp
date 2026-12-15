@@ -197,6 +197,10 @@ class TestPreferences : public QObject {
 private slots:
   void init() {
     resetState();
+    // Most of these tests work the single theme picker, which is only there
+    // when the theme isn't following the system. A fresh install does follow
+    // it; aFreshInstallShowsTheDefaults() covers that.
+    QSettings().setValue(QStringLiteral("theme/followSystem"), false);
     m_dir = sandbox().path() + QStringLiteral("/prefs%1").arg(++m_serial);
     QDir().mkpath(m_dir);
   }
@@ -269,12 +273,16 @@ private slots:
   // === What the dialog shows =============================================
 
   void aFreshInstallShowsTheDefaults() {
+    QSettings().remove(QStringLiteral("theme/followSystem"));
     const Controls c(dialog());
     QVERIFY(c.complete());
-    QVERIFY(!c.followSystem->isChecked());
-    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("blackboard"));
-    QCOMPARE(c.light->currentData().toString(), QStringLiteral("whiteboard"));
-    QCOMPARE(c.dark->currentData().toString(), QStringLiteral("blackboard"));
+    QVERIFY(c.followSystem->isChecked());
+    QVERIFY(!c.theme->isVisible());
+    QVERIFY(c.light->isVisible());
+    QVERIFY(c.dark->isVisible());
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("suit-and-tie"));
+    QCOMPARE(c.light->currentData().toString(), QStringLiteral("suit-and-tie"));
+    QCOMPARE(c.dark->currentData().toString(), QStringLiteral("tuxedo"));
     QCOMPARE(c.size->value(), 14);
     QVERIFY(!c.outlineDefault->isChecked());
   }
@@ -301,14 +309,14 @@ private slots:
   void thePickersOfferTheRightThemes() {
     const Controls c(dialog());
     QCOMPARE(itemsOf(c.theme), ContentTheme::availableThemes());
-    QCOMPARE(c.light->count(), 3);
-    QCOMPARE(c.dark->count(), 3);
+    QCOMPARE(c.light->count(), 4);
+    QCOMPARE(c.dark->count(), 4);
     for(const QString &id : itemsOf(c.light))
       QCOMPARE(ContentTheme::typeFor(id), QStringLiteral("light"));
     for(const QString &id : itemsOf(c.dark))
       QCOMPARE(ContentTheme::typeFor(id), QStringLiteral("dark"));
     // Shown by their proper names.
-    QCOMPARE(c.theme->currentText(), QStringLiteral("Blackboard"));
+    QCOMPARE(c.theme->currentText(), QStringLiteral("Suit and Tie"));
   }
 
   // "Follow system" swaps the single picker for a light/dark pair.
@@ -449,7 +457,7 @@ private slots:
     c.cancel->click();
     reopen();
 
-    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("blackboard"));
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("suit-and-tie"));
     QVERIFY(!c.followSystem->isChecked());
     QCOMPARE(c.size->value(), 14);
     QVERIFY(!c.outlineDefault->isChecked());
@@ -571,13 +579,13 @@ private slots:
 
     QCOMPARE(c.theme->currentData().toString(), QStringLiteral("solar"));
     QCOMPARE(c.theme->currentText(), QStringLiteral("Solar Flare"));
-    QCOMPARE(c.theme->count(), 7);
+    QCOMPARE(c.theme->count(), 9);
     // It is a light theme: offered as a preferred-light choice, not dark.
     QVERIFY(itemsOf(c.light).contains(QStringLiteral("solar")));
     QVERIFY(!itemsOf(c.dark).contains(QStringLiteral("solar")));
     // The other pickers keep their selections.
-    QCOMPARE(c.light->currentData().toString(), QStringLiteral("whiteboard"));
-    QCOMPARE(c.dark->currentData().toString(), QStringLiteral("blackboard"));
+    QCOMPARE(c.light->currentData().toString(), QStringLiteral("suit-and-tie"));
+    QCOMPARE(c.dark->currentData().toString(), QStringLiteral("tuxedo"));
     // An imported theme can be reloaded and deleted.
     QVERIFY(
         toolButton(dialog(), QStringLiteral("Reload"), c.theme)->isVisible());
@@ -597,8 +605,8 @@ private slots:
     answerNextFileDialog(QString(), &asked);
     toolButton(dialog(), QStringLiteral("Import"))->click();
     if(!asked) QSKIP("the file chooser could not be driven on this platform");
-    QCOMPARE(c.theme->count(), 6);
-    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("blackboard"));
+    QCOMPARE(c.theme->count(), 8);
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("suit-and-tie"));
   }
 
   void importingSomethingThatIsNotAThemeIsRefusedWithAReason() {
@@ -612,8 +620,8 @@ private slots:
     if(!asked) QSKIP("the file chooser could not be driven on this platform");
     QVERIFY(warned);
     QVERIFY(!message.isEmpty());
-    QCOMPARE(c.theme->count(), 6);
-    QCOMPARE(ContentTheme::availableThemes().size(), 6);
+    QCOMPARE(c.theme->count(), 8);
+    QCOMPARE(ContentTheme::availableThemes().size(), 8);
   }
 
   void importingOverAnExistingThemeAsksFirst() {
@@ -643,7 +651,7 @@ private slots:
     QCOMPARE(ContentTheme::displayNameFor(QStringLiteral("mine")),
              QStringLiteral("Second"));
     QCOMPARE(c.theme->currentText(), QStringLiteral("Second"));
-    QCOMPARE(c.theme->count(), 7);
+    QCOMPARE(c.theme->count(), 9);
   }
 
   void deletingAnImportedThemeAsksAndThenRemovesItEverywhere() {
@@ -703,28 +711,28 @@ private slots:
     answerNextMessageBox(QMessageBox::Yes);
     toolButton(dialog(), QStringLiteral("Delete"), c.theme)->click();
 
-    ContentTheme blackboard;
-    QVERIFY(blackboard.loadBundled(QStringLiteral("blackboard")));
+    ContentTheme suitAndTie;
+    QVERIFY(suitAndTie.loadBundled(QStringLiteral("suit-and-tie")));
     QCOMPARE(applied.count(), 1);
-    QCOMPARE(ContentTheme::active().name(), blackboard.name());
+    QCOMPARE(ContentTheme::active().name(), suitAndTie.name());
     QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
-             QStringLiteral("blackboard"));
+             QStringLiteral("suit-and-tie"));
 
     c.cancel->click();  // the delete already happened; Cancel can't undo it
     disconnect(asTheWindowDoes);
     QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
-             QStringLiteral("blackboard"));
+             QStringLiteral("suit-and-tie"));
   }
 
   // With "follow system" on, each slot falls back to a theme of its own kind:
-  // a deleted light theme to Whiteboard, a deleted dark theme to Blackboard.
+  // a deleted light theme to Suit and Tie, a deleted dark theme to Tuxedo.
   // The other slot, and the manual choice, are left as they were.
   void deletingAFollowedThemeFallsBackToItsOwnKind_data() {
     QTest::addColumn<QString>("type");
     QTest::addColumn<QString>("key");
     QTest::addColumn<QString>("fallback");
-    QTest::newRow("light slot") << "light" << "theme/light" << "whiteboard";
-    QTest::newRow("dark slot") << "dark" << "theme/dark" << "blackboard";
+    QTest::newRow("light slot") << "light" << "theme/light" << "suit-and-tie";
+    QTest::newRow("dark slot") << "dark" << "theme/dark" << "tuxedo";
   }
 
   void deletingAFollowedThemeFallsBackToItsOwnKind() {
@@ -865,7 +873,7 @@ private slots:
     pushButton(dialog(), QStringLiteral("Browse..."))->click();
     QCOMPARE(folderBox(dialog())->text(), QDir::toNativeSeparators(m_dir));
     QVERIFY(!itemsOf(c.theme).contains(QStringLiteral("night")));
-    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("blackboard"));
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("suit-and-tie"));
     c.cancel->click();
     QCOMPARE(storedSettings(), before);
     QCOMPARE(UserContent::dir(), UserContent::defaultDir());
@@ -885,7 +893,7 @@ private slots:
     const Controls c(dialog());
     folderBox(dialog())->setText(m_dir);
     emit folderBox(dialog())->editingFinished();
-    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("blackboard"));
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("suit-and-tie"));
     ContentTheme::active().reload();
     QCOMPARE(ContentTheme::active().name(), QStringLiteral("Night"));
     c.cancel->click();
@@ -901,8 +909,8 @@ private slots:
     s.setValue(QStringLiteral("theme/light"), QStringLiteral("mine-light"));
     reopen();
     const Controls c(dialog());
-    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("blackboard"));
-    QCOMPARE(c.light->currentData().toString(), QStringLiteral("whiteboard"));
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("suit-and-tie"));
+    QCOMPARE(c.light->currentData().toString(), QStringLiteral("suit-and-tie"));
     c.size->setValue(20);
     c.apply->click();
     QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
@@ -915,7 +923,7 @@ private slots:
     emit c.theme->activated(c.theme->currentIndex());
     c.ok->click();
     QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
-             QStringLiteral("blackboard"));
+             QStringLiteral("suit-and-tie"));
     QCOMPARE(QSettings().value(QStringLiteral("theme/light")).toString(),
              QStringLiteral("mine-light"));
   }
@@ -944,9 +952,9 @@ private slots:
     ContentTheme::active().reload();
     QCOMPARE(QSettings().value(QStringLiteral("theme/content")).toString(),
              QStringLiteral("mine"));
-    QCOMPARE(ContentTheme::active().name(), withTheTheme
-                                                ? QStringLiteral("Mine")
-                                                : QStringLiteral("Blackboard"));
+    QCOMPARE(ContentTheme::active().name(),
+             withTheTheme ? QStringLiteral("Mine")
+                          : QStringLiteral("Suit and Tie"));
   }
 
   // Deleting from a folder that isn't applied yet leaves the theme of the same
@@ -987,7 +995,7 @@ private slots:
     box->setText(m_dir);
     QTest::keyClick(box, Qt::Key_Tab);
     emit box->editingFinished();
-    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("blackboard"));
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("suit-and-tie"));
     box->clear();
     emit box->editingFinished();
     QCOMPARE(box->text(), QDir::toNativeSeparators(UserContent::defaultDir()));
@@ -1191,7 +1199,7 @@ private slots:
     area->splitActive(EditorArea::Right);
     DocumentView *b = m_window->openFile(
         writeFile(m_dir, QStringLiteral("b.md"), "# B\n\ntext\n"));
-    QVERIFY(browserOf(a)->palette().color(QPalette::Base).lightness() < 128);
+    QVERIFY(browserOf(a)->palette().color(QPalette::Base).lightness() > 128);
 
     QAction *prefs = nullptr;
     for(QAction *act : m_window->findChildren<QAction *>())
@@ -1204,7 +1212,7 @@ private slots:
     onNextModal<PreferencesDialog>(
         [](PreferencesDialog *d) {
           const Controls c(d);
-          selectTheme(c.theme, QStringLiteral("whiteboard"));
+          selectTheme(c.theme, QStringLiteral("blackboard"));
           c.size->setValue(23);
           c.outlineDefault->setChecked(true);
           c.ok->click();
@@ -1215,7 +1223,7 @@ private slots:
     QTest::qWait(50);
 
     for(DocumentView *doc : {a, b}) {
-      QVERIFY(browserOf(doc)->palette().color(QPalette::Base).lightness() >
+      QVERIFY(browserOf(doc)->palette().color(QPalette::Base).lightness() <
               128);
       QCOMPARE(browserOf(doc)->document()->defaultFont().pointSize(), 23);
       // "Show outline by default" is for documents opened from now on.
@@ -1290,10 +1298,10 @@ private slots:
       QVERIFY(opened);
       // The second opening starts from what is saved, not from the edit
       // that was cancelled the first time.
-      QCOMPARE(shownTheme, QStringLiteral("blackboard"));
+      QCOMPARE(shownTheme, QStringLiteral("suit-and-tie"));
     }
     QCOMPARE(browserOf(a)->palette().color(QPalette::Base), page);
-    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Blackboard"));
+    QCOMPARE(ContentTheme::active().name(), QStringLiteral("Suit and Tie"));
   }
 };
 
