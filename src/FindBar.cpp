@@ -1,5 +1,6 @@
 #include "FindBar.h"
 
+#include <QApplication>
 #include <QEvent>
 #include <QFont>
 #include <QGuiApplication>
@@ -142,6 +143,12 @@ void FindBar::activate(const QString &seed) {
 }
 
 void FindBar::deactivate() {
+  // Hand the focus back before hiding. Hiding a widget that has the focus
+  // makes Qt pass it on as Tab would, and a text browser given the focus
+  // that way goes to its next link and scrolls there.
+  if(QWidget *owner = parentWidget();
+     owner && isAncestorOf(QApplication::focusWidget()))
+    owner->setFocus();
   hide();
   emit closed();
 }
