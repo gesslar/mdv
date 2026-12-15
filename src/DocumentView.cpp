@@ -522,11 +522,17 @@ void DocumentView::resyncScrollRange() {
 void DocumentView::refresh() {
   // The theme's stylesheet applies as the page is built, and code colours are
   // written into it, so new settings take a redraw.
-  redraw([this] {
+  // The zoom is the reader's, not a setting, and settings are applied again
+  // for reasons that have nothing to do with size: the system going dark in
+  // the evening, a theme file saved. It is so many points over or under the
+  // size in Preferences, and stays that many.
+  const qreal zoom =
+      m_browser->document()->defaultFont().pointSizeF() - m_baseFontSize;
+  redraw([this, zoom] {
     // The old page is done with. Emptied, it isn't laid out in the new font.
     if(!m_filePath.isEmpty()) m_browser->document()->clear();
     m_browser->document()->setDefaultStyleSheet(ContentTheme::active().qss());
-    applyDocumentFont();
+    applyDocumentFont(zoom);
     applyDocumentPalette();
     restyleCopyButton();
     applySmoothJumping();
@@ -538,7 +544,7 @@ void DocumentView::applySmoothJumping() {
       QSettings().value(QStringLiteral("view/smoothJumping"), true).toBool());
 }
 
-void DocumentView::applyDocumentFont() {
+void DocumentView::applyDocumentFont(qreal zoom) {
   QSettings s;
   QFont f = m_browser->document()->defaultFont();
 
@@ -548,7 +554,9 @@ void DocumentView::applyDocumentFont() {
   // Settings store an integer (the spinbox value). Use setPointSize so
   // Ctrl+wheel zoomIn/zoomOut — which works in points — scales it.
   const int size = s.value(QStringLiteral("fonts/prose.size"), 14).toInt();
-  f.setPointSize(size);
+  // Within zoomBy()'s limits: at least 1pt, and no more than shows as 999%.
+  const int zoomed = qRound(size + zoom);
+  f.setPointSize(size > 0 ? qBound(1, zoomed, size * 999 / 100) : size);
   m_baseFontSize = size;
 
   m_browser->document()->setDefaultFont(f);
