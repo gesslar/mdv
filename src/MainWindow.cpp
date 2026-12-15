@@ -35,6 +35,7 @@
 #include "DocumentView.h"
 #include "EditorArea.h"
 #include "EditorGroup.h"
+#include "FilePath.h"
 #include "FindBar.h"
 #include "Labels.h"
 #include "OutlinePanel.h"
@@ -506,9 +507,7 @@ DocumentView *MainWindow::openFile(const QString &path) {
   // empty for a missing file, so the absolute form is what matches here.
   const QFileInfo info(path);
   if(!info.exists()) {
-    QString stored = info.canonicalFilePath();
-    if(stored.isEmpty()) stored = info.absoluteFilePath();
-    removeFromRecentFiles(stored);
+    removeFromRecentFiles(mdv::canonicalPath(path));
   }
   return doc;
 }
@@ -815,7 +814,28 @@ void MainWindow::saveRecentFiles() {
 
 void MainWindow::addToRecentFiles(const QString &canonical) {
   if(canonical.isEmpty()) return;
-  m_recentFiles.removeAll(canonical);
+  // A list kept by an older mdv can hold this file under another spelling:
+  // another letter case, or a short (8.3) name. Only the disk can say whether
+  // such an entry is this file, since a folder can be set to tell letter
+  // cases apart. It is asked only about entries that could be that: ones on
+  // the drive or share this file was just read from, and as many folders
+  // deep. An entry anywhere else is never looked up, so one on a share that
+  // has gone away can't hold up the opening of some other file.
+  const auto root = [](const QString &path) {
+    // "C:" of "C:/a/b.md", "//server/share" of "//server/share/a/b.md".
+    const bool share = path.startsWith(QLatin1String("//"));
+    return path.section(QLatin1Char('/'), 0, share ? 3 : 0).toCaseFolded();
+  };
+  const auto couldBe = [&](const QString &entry) {
+    return root(entry) == root(canonical) &&
+           entry.count(QLatin1Char('/')) == canonical.count(QLatin1Char('/')) &&
+           (entry.compare(canonical, Qt::CaseInsensitive) == 0 ||
+            entry.contains(QLatin1Char('~')));
+  };
+  m_recentFiles.removeIf([&](const QString &entry) {
+    return entry == canonical ||
+           (couldBe(entry) && mdv::canonicalPath(entry) == canonical);
+  });
   m_recentFiles.prepend(canonical);
   while(m_recentFiles.size() > kRecentFilesLimit) m_recentFiles.removeLast();
   saveRecentFiles();

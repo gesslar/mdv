@@ -32,6 +32,7 @@
 #include "DocumentHarness.h"
 #include "EditorArea.h"
 #include "EditorGroup.h"
+#include "FilePath.h"
 #include "FindBar.h"
 #include "JumpScrollBar.h"
 #include "MainWindow.h"
@@ -399,6 +400,65 @@ private slots:
     // Each entry says where the file lives.
     QCOMPARE(recentAction(QStringLiteral("a.md"))->toolTip(),
              QDir::toNativeSeparators(QFileInfo(a).canonicalFilePath()));
+  }
+
+  // Where letter case doesn't tell files apart (Windows, and macOS as it
+  // comes), one file asked for in three spellings is one tab and one entry,
+  // under the name the disk has for it.
+  void aFileIsTheSameHoweverItsNameIsCased() {
+    const QString path = file(QStringLiteral("CaseTest.md"));
+    const QFileInfo info(path);
+    const QString lower = info.dir().filePath(QStringLiteral("casetest.md"));
+    const QString upper = info.dir().filePath(QStringLiteral("CASETEST.MD"));
+    if(!QFileInfo::exists(lower))
+      QSKIP("letter case tells files apart on this file system");
+
+    DocumentView *doc = window()->openFile(lower);
+    QVERIFY(doc);
+    QCOMPARE(QFileInfo(doc->filePath()).fileName(),
+             QStringLiteral("CaseTest.md"));
+    QCOMPARE(window()->openFile(upper), doc);
+    QCOMPARE(window()->openFile(path), doc);
+    QCOMPARE(tabNames(), QStringList({"CaseTest.md"}));
+    QCOMPARE(recentEntries(), QStringList({"CaseTest.md"}));
+  }
+
+  // A list kept by an older mdv can name a file in another letter case. When
+  // the file is opened, that entry is replaced, and the others stay.
+  void anOlderSpellingInRecentFilesIsReplaced() {
+    const QString path = file(QStringLiteral("CaseTest.md"));
+    const QString other = file(QStringLiteral("other.md"));
+    // As an older mdv would have kept it: the folder as the disk spells it
+    // (on macOS the temporary folder is reached through a link), and only
+    // the name in another case.
+    const QString upper = QFileInfo(mdv::canonicalPath(path))
+                              .dir()
+                              .filePath(QStringLiteral("CASETEST.MD"));
+    if(!QFileInfo::exists(upper))
+      QSKIP("letter case tells files apart on this file system");
+    window()->openFile(other);
+    relaunch();
+    QSettings().setValue(QStringLiteral("recentFiles"),
+                         QStringList({upper, mdv::canonicalPath(other)}));
+    relaunch();
+    QCOMPARE(recentEntries(), QStringList({"CASETEST.MD", "other.md"}));
+
+    QVERIFY(window()->openFile(path));
+    QCOMPARE(recentEntries(), QStringList({"CaseTest.md", "other.md"}));
+  }
+
+  // Where a folder tells letter cases apart, two files that differ only in
+  // case are two entries.
+  void filesThatDifferOnlyInCaseAreBothRecent() {
+    const QString lower = file(QStringLiteral("twins.md"));
+    const QString upper =
+        QFileInfo(lower).dir().filePath(QStringLiteral("TWINS.MD"));
+    if(QFileInfo::exists(upper))
+      QSKIP("letter case doesn't tell files apart on this file system");
+    file(QStringLiteral("TWINS.MD"));
+    window()->openFile(lower);
+    window()->openFile(upper);
+    QCOMPARE(recentEntries(), QStringList({"TWINS.MD", "twins.md"}));
   }
 
   void recentFilesSurviveARestart() {

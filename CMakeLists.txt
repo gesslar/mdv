@@ -412,6 +412,8 @@ qt_add_library(mdv_core OBJECT
     src/UserContent.h
     src/FrontMatter.cpp
     src/FrontMatter.h
+    src/FilePath.cpp
+    src/FilePath.h
     src/LineMap.cpp
     src/LineMap.h
     src/RemoteImages.cpp

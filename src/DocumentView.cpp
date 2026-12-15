@@ -53,6 +53,7 @@
 #include "CodiconFont.h"
 #include "ContentTheme.h"
 #include "EditorGroup.h"
+#include "FilePath.h"
 #include "FindBar.h"
 #include "JumpScrollBar.h"
 #include "LineMap.h"
@@ -459,11 +460,9 @@ bool DocumentView::loadFile(const QString &path) {
     return false;
   }
 
-  // canonicalFilePath() returns "" for non-existent files; that shouldn't
-  // happen here (we just opened it) but fall back defensively.
-  const QFileInfo info(path);
-  m_filePath = info.canonicalFilePath();
-  if(m_filePath.isEmpty()) m_filePath = info.absoluteFilePath();
+  // The one spelling this file is known by, however it was asked for.
+  m_filePath = mdv::canonicalPath(path);
+  const QFileInfo info(m_filePath);
   // Before reading, so that a save from here on is noticed.
   armWatch();
 
