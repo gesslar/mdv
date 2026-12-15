@@ -487,10 +487,11 @@ void EditorGroup::dragMoveEvent(QDragMoveEvent *e) {
       return;
     }
     const DropZone zone = zoneAt(e->position().toPoint());
-    // Same-group center: tab is already here. No overlay; ignore the
-    // move so the OS shows a "no-drop" cursor.
-    const bool noop =
-        zone == ZoneNone || (m_dragSource == this && zone == ZoneTab);
+    // Same-group center: tab is already here. Same for an edge when the
+    // tab is this group's only one: the split would be what is here now.
+    // No overlay; ignore the move so the OS shows a "no-drop" cursor.
+    const bool noop = zone == ZoneNone || (m_dragSource == this &&
+                                           (zone == ZoneTab || count() == 1));
     if(noop) {
       hideDropOverlay();
       e->ignore();
@@ -543,7 +544,10 @@ void EditorGroup::dropEvent(QDropEvent *e) {
 
   const DropZone zone = zoneAt(e->position().toPoint());
   if(zone == ZoneNone) return;
-  if(source == this && zone == ZoneTab) return;  // tab already here
+  // The tab is already here. For this group's only tab that goes for the
+  // edges too: taking it out to split would empty the group, which is then
+  // removed, leaving nowhere for the tab to go.
+  if(source == this && (zone == ZoneTab || count() == 1)) return;
 
   DocumentView *doc = source->takeDocument(idx);
   if(!doc) return;
