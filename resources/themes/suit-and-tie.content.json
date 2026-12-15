@@ -1,0 +1,51 @@
+{
+  "name": "Suit and Tie",
+  "type": "light",
+  "spacing": {
+    "paragraph": "1em",
+    "heading": "1.5em",
+    "list.indent": "1.5em",
+    "table.cell": "1em",
+    "block.pad": "1em",
+    "block.indent": "1em"
+  },
+  "weights": {
+    "heading": "600"
+  },
+  "colors": {
+    "text.foreground": "#000000",
+    "text.background": "#ffffff",
+    "heading.foreground": "#000000",
+    "heading.border": "#cccccc",
+    "link.foreground": "#0066cc",
+    "code.foreground": "#333333",
+    "code.background": "#f5f5f5",
+    "code.border": "#dddddd",
+    "code.inline.background": "#f5f5f5",
+    "code.inline.outline": "#dddddd",
+    "blockquote.foreground": "#555555",
+    "blockquote.border": "#cccccc",
+    "blockquote.background": "#f9f9f9",
+    "table.border": "#cccccc",
+    "table.header.background": "#f0f0f0",
+    "table.header.foreground": "#000000",
+    "hr.foreground": "#cccccc",
+    "syntax.keyword": "#0000ff",
+    "syntax.keyword.style": "bold",
+    "syntax.string": "#008000",
+    "syntax.comment": "#808080",
+    "syntax.comment.style": "italic",
+    "syntax.number": "#ff0000",
+    "syntax.function": "#0000ff",
+    "syntax.type": "#0000ff",
+    "syntax.variable": "#000000",
+    "syntax.constant": "#ff0000",
+    "syntax.operator": "#000000",
+    "syntax.regex": "#ff00ff",
+    "syntax.error": "#ff0000",
+    "syntax.error.style": "bold",
+    "syntax.warning": "#ff8800",
+    "syntax.alert": "#ff8800",
+    "syntax.alert.style": "bold italic"
+  }
+}
