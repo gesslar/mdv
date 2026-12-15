@@ -48,7 +48,7 @@ DIST_INCLUDE := Makefile.dist.linux
 endif
 
 .PHONY: all build release run test benchmark memcheck install uninstall clean distclean \
-        format format-check tidy clazy lint
+        format format-check theme-check tidy clazy lint
 
 # `make` on its own gives you a dev build.
 all: build
@@ -200,9 +200,10 @@ distclean:
 # cover src/ and tests/; tidy and clazy cover src/:
 #   format        rewrite sources to .clang-format  (the formatter)
 #   format-check  report drift without writing       (CI-friendly)
+#   theme-check   every bundled theme's text reaches WCAG AA contrast
 #   tidy          clang-tidy: general C++ analysis    (reads .clang-tidy)
 #   clazy         clazy: Qt-specific analysis
-#   lint          format-check + tidy + clazy         (run the lot)
+#   lint          format-check + theme-check + tidy + clazy (run the lot)
 #
 # tidy/clazy need build/compile_commands.json, which `make build` writes — so
 # both depend on `build`. Ninja's incremental rebuild makes that near-free.
@@ -215,6 +216,9 @@ format:
 format-check:
 	clang-format --dry-run --Werror $(LINT_SRCS)
 
+theme-check:
+	python3 scripts/theme-contrast.py resources/themes/*.content.json
+
 tidy: build
 	clang-tidy -p $(DEV_DIR) $(LINT_CPP)
 
@@ -226,7 +230,7 @@ clazy: build
 	  && clazy-standalone -p $(DEV_DIR) -checks=level1 $(LINT_CPP) \
 	  || echo "clazy-standalone not found — install clazy for Qt-specific checks"
 
-lint: format-check tidy clazy
+lint: format-check theme-check tidy clazy
 
 # Packaging targets (deb/rpm/dist, etc.) live in a per-OS include:
 # Makefile.dist.linux, Makefile.dist.macos or Makefile.dist.windows. The leading dash means a

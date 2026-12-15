@@ -1,9 +1,13 @@
 # Quality checks for mdv. Runs on every pull request and on pushes to main.
 #
-# Three kinds of job, all running at the same time:
+# Four kinds of job, all running at the same time:
 #   format — `make format-check`: reports any file under the Makefile's
 #            LINT_SRCS that has drifted from .clang-format. It never rewrites
 #            anything; fix drift locally with `make format`.
+#   themes — `make theme-check`: every text color in the bundled themes
+#            reaches WCAG AA (4.5:1) on the background it sits on. Only when
+#            scripts/themes-changed.sh finds a theme-related change; otherwise
+#            it passes in seconds, so it can still be a required check.
 #   test   — `make test` on each system mdv is built for: Fedora 44, Fedora 45,
 #            Ubuntu 26.04, Windows and macOS. They differ in Qt version (6.10 to
 #            6.11+) and in fonts and platform behaviour, and the suite has
@@ -58,6 +62,22 @@ jobs:
 
       - name: Check formatting
         run: make format-check
+
+  themes:
+    name: Theme contrast
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Check for theme changes
+        id: changes
+        run: scripts/themes-changed.sh "${{ github.event.pull_request.base.sha || github.event.before }}" >> "$GITHUB_OUTPUT"
+
+      - name: Check contrast
+        if: steps.changes.outputs.run == 'true'
+        run: make theme-check
 
   memcheck:
     name: Memory check
