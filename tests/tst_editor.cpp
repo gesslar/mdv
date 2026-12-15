@@ -1189,6 +1189,43 @@ private slots:
     QCOMPARE(requests.count(), 1);
   }
 
+  // Splitting a group's only tab off to its own edge would give what is
+  // there already. It used to empty the group, which was then removed, and
+  // the document went with it.
+  void droppingAGroupsOnlyTabOnItsOwnEdgeDoesNothing() {
+    EditorGroup *first = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    area()->splitActive(EditorArea::Right);
+    EditorGroup *second = area()->activeGroup();
+    QPointer<DocumentView> b = area()->openFile(file(QStringLiteral("b.md")));
+    QTest::qWait(50);
+
+    for(const QPointF &at : {QPointF(0.9, 0.5), QPointF(0.1, 0.5),
+                             QPointF(0.5, 0.1), QPointF(0.5, 0.9)}) {
+      const QPoint pos = bodyPoint(second, at.x(), at.y());
+      QVERIFY(!dragAndDrop(second, pos, tabPayload(second, 0)));
+      // And a drop that arrives all the same.
+      QMimeData *mime = tabPayload(second, 0);
+      QDropEvent drop(QPointF(pos), Qt::MoveAction, mime, Qt::LeftButton,
+                      Qt::NoModifier);
+      QApplication::sendEvent(second, &drop);
+      delete mime;
+      settle();
+      QVERIFY(b);
+      QCOMPARE(groups().size(), 2);
+      QCOMPARE(tabNames(first), QStringList({"a.md"}));
+      QCOMPARE(tabNames(second), QStringList({"b.md"}));
+    }
+
+    // With a second tab there is something to split off.
+    area()->openFile(file(QStringLiteral("c.md")));
+    QTest::qWait(50);
+    QVERIFY(dragAndDrop(second, bodyPoint(second, 0.9, 0.5),
+                        tabPayload(second, 0)));
+    settle();
+    QCOMPARE(groups().size(), 3);
+  }
+
   // === Dropping files from the system ====================================
 
   void filesDroppedOnAGroupOpenThere() {
