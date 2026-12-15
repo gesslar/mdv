@@ -1789,22 +1789,23 @@ private slots:
     DocumentView *a = window()->openFile(file(QStringLiteral("a.md")));
     area()->splitActive(EditorArea::Right);
     DocumentView *b = window()->openFile(file(QStringLiteral("b.md")));
-    const QColor darkPage = browserOf(a)->palette().color(QPalette::Base);
-    QVERIFY(darkPage.lightness() < 128);
+    // A system that doesn't say which it is counts as light.
+    const QColor lightPage = browserOf(a)->palette().color(QPalette::Base);
+    QVERIFY(lightPage.lightness() > 128);
 
-    QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Light);
+    QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
     const bool switched =
-        QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Light;
+        QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
     QTest::qWait(50);
     if(!switched) {
       QGuiApplication::styleHints()->unsetColorScheme();
-      QSKIP("this platform cannot be switched to a light colour scheme");
+      QSKIP("this platform cannot be switched to a dark colour scheme");
     }
     const QColor pageA = browserOf(a)->palette().color(QPalette::Base);
     const QColor pageB = browserOf(b)->palette().color(QPalette::Base);
     QGuiApplication::styleHints()->unsetColorScheme();
-    QVERIFY(pageA.lightness() > 128);
-    QVERIFY(pageB.lightness() > 128);
+    QVERIFY(pageA.lightness() < 128);
+    QVERIFY(pageB.lightness() < 128);
   }
 
   // From one light scheme to another: the light/dark setting stays the same, so

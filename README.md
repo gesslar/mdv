@@ -31,8 +31,8 @@ The packages and repositories are signed with the key published at
   as a Properties panel above the text: a single line you can expand, or hide
   from the View menu, with its own row in the outline
 - **Content themes** — swappable color/spacing themes for the rendered
-  document; six bundled as three dark/light pairs, plus follow-the-system
-  light/dark switching, and you can author your own
+  document; eight bundled as four light/dark pairs, following the system's
+  light or dark setting by default, and you can author your own
   (see [THEMING.md](docs/THEMING.md))
 - **Tabs and splits** — open documents in tabs, split a group right or down,
   drag tabs between groups. One document on its own shows without a tab
@@ -95,10 +95,12 @@ Or drag a markdown file onto the window.
 
 Content themes control the **colors and spacing** of the rendered document
 (fonts come from Preferences, so a theme is portable across font choices).
-Six themes ship with mdv as three dark/light pairs (Blackboard/Whiteboard,
-Corporate/Sky diving, Bubblegum Goth/Cherry adjacent), and Preferences can
-follow the system light/dark scheme; authoring your own is a small JSON
-file — see **[THEMING.md](docs/THEMING.md)**.
+Eight themes ship with mdv as four light/dark pairs (Suit and Tie/Tuxedo,
+Whiteboard/Blackboard, Sky diving/Corporate, Cherry adjacent/Bubblegum Goth).
+Out of the box mdv follows the system's light or dark setting, with Suit and
+Tie for light and Tuxedo for dark; Preferences changes either, or sets one
+theme for both. Authoring your own is a small JSON file — see
+**[THEMING.md](docs/THEMING.md)**.
 
 ## License
 

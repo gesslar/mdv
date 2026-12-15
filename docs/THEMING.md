@@ -40,11 +40,13 @@ What a theme does **not** control, by design:
   over an imported one of the same name.
 - Selection lives in **File → Preferences** and persists in QSettings, and any
   change re-renders every open document immediately:
-  - **Follow system color scheme** *off* → a single picker; that theme is used
-    always (`theme/content`, default `blackboard`).
-  - Follow system *on* → separate **Preferred light** / **Preferred dark**
-    pickers (each filtered to themes of that `type`); the OS scheme decides
-    which one renders (`theme/light` / `theme/dark`).
+  - **Follow system color scheme** *on*, which it is until you turn it off →
+    separate **Preferred light** / **Preferred dark** pickers (each filtered to
+    themes of that `type`); the OS scheme decides which one renders
+    (`theme/light`, default `suit-and-tie`; `theme/dark`, default `tuxedo`). A
+    system that doesn't say which it is counts as light.
+  - Follow system *off* → a single picker; that theme is used always
+    (`theme/content`, default `suit-and-tie`).
 
 ## File structure
 

@@ -2,6 +2,7 @@
 
 #include <QHash>
 #include <QString>
+#include <Qt>
 
 #include "UserContent.h"
 
@@ -38,11 +39,20 @@ public:
 
   // The three settings that name a theme, and the bundled theme each one
   // means when it is unset or its theme has gone: "theme/content" (the manual
-  // choice) and "theme/dark" → blackboard, "theme/light" → whiteboard. Bundled
-  // themes can't be deleted, so these always exist — and a light slot never
-  // falls back to a dark theme.
+  // choice) and "theme/light" → suit-and-tie, "theme/dark" → tuxedo. Bundled
+  // themes can't be deleted, so these always exist — and a dark slot never
+  // falls back to a light theme.
   static QStringList themeSettingKeys();
   static QString defaultThemeFor(const QString &settingsKey);
+
+  // Whether the theme goes by the system's light or dark scheme
+  // ("theme/followSystem"). It does until the reader says otherwise.
+  static bool followsSystem();
+
+  // The setting that names the theme for a colour scheme when following the
+  // system: "theme/dark" for dark, "theme/light" for light and for a system
+  // that doesn't say.
+  static QString followedSettingFor(Qt::ColorScheme scheme);
 
   // Point any theme setting whose imported theme file no longer exists back at
   // its default (see defaultThemeFor). Returns true if anything was rewritten.
@@ -114,7 +124,7 @@ public:
   // block backgrounds flattened onto the page color. For widgets that have to
   // match what the document paints.
   QString renderedColor(const QString &key) const { return resolveKey(key); }
-
+  // Process-wide active theme. Loads the chosen theme on first call.
   QString name() const { return m_name; }
   QString type() const { return m_type; }
 

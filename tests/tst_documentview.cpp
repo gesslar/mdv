@@ -3692,13 +3692,14 @@ private slots:
 
   void theCopyButtonTakesTheThemesColours() {
     DocumentView *view = open("```\ncode\n```\n");
-    const QString dark = copyButtonOf(view)->styleSheet();
-    QVERIFY(!dark.isEmpty());
+    const QString before = copyButtonOf(view)->styleSheet();
+    QVERIFY(!before.isEmpty());
+    QSettings().setValue(QStringLiteral("theme/followSystem"), false);
     QSettings().setValue(QStringLiteral("theme/content"),
-                         QStringLiteral("whiteboard"));
+                         QStringLiteral("blackboard"));
     ContentTheme::active().reload();
     view->refresh();
-    QVERIFY(copyButtonOf(view)->styleSheet() != dark);
+    QVERIFY(copyButtonOf(view)->styleSheet() != before);
   }
 };
 
