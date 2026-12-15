@@ -17,6 +17,7 @@
 #include <QStyleOptionSlider>
 #include <QTextFragment>
 #include <QTextList>
+#include <QTextObjectInterface>
 #include <QTimer>
 #include <QUrl>
 
@@ -236,6 +237,84 @@ private slots:
                 ->loadResource(QTextDocument::ImageResource,
                                QUrl(QStringLiteral("only-in-b.png")))
                 .isValid());
+  }
+
+  // How much room the page makes for each of its images, in order. None for
+  // one that isn't shown.
+  static QList<QSize> imageSizes(DocumentView *view) {
+    QTextDocument *doc = browserOf(view)->document();
+    QTextObjectInterface *images =
+        doc->documentLayout()->handlerForObject(QTextFormat::ImageObject);
+    QList<QSize> sizes;
+    for(QTextBlock b = doc->begin(); b.isValid(); b = b.next())
+      for(auto it = b.begin(); !it.atEnd(); ++it) {
+        const QTextFragment part = it.fragment();
+        if(!part.charFormat().isImageFormat()) continue;
+        sizes << images->intrinsicSize(doc, part.position(), part.charFormat())
+                     .toSize();
+      }
+    return sizes;
+  }
+
+  // A source that names another machine is not fetched: on Windows, showing
+  // it would connect to that machine and offer it the user's sign-in. The
+  // sources here are spelled as a share on the network, and on Linux and
+  // macOS most are also a way to spell a real file, so a fetch would succeed.
+  void imagesOnAnotherMachineAreNotFetched() {
+    QImage img(4, 4, QImage::Format_RGB32);
+    img.fill(Qt::green);
+    const QString pic = dir() + QStringLiteral("/pic.png");
+    QVERIFY(img.save(pic));
+    QVERIFY(pic.startsWith(QLatin1Char('/')) || pic.at(1) == QLatin1Char(':'));
+    // "/tmp/x/pic.png" as "tmp/x/pic.png", "C:/x/pic.png" as "C$/x/pic.png".
+    QString share = pic.mid(pic.startsWith(QLatin1Char('/')) ? 1 : 0);
+    share.replace(QLatin1Char(':'), QLatin1Char('$'));
+    QString backslashed = share;
+    backslashed.replace(QLatin1Char('/'), QLatin1Char('\\'));
+
+    const QStringList refused = {
+        QStringLiteral("//") + share,
+        QStringLiteral("\\\\") + backslashed,
+        QStringLiteral("file:////") + share,
+        QStringLiteral("file://127.0.0.1/") + share,
+        QStringLiteral("file://localhost/") + share,
+        QStringLiteral("//127.0.0.1/") + share,
+        QStringLiteral("http://127.0.0.1/") + share,
+    };
+    // Every spelling of a file on this computer still shows.
+    const QStringList shown = {QStringLiteral("pic.png"),
+                               QStringLiteral("./pic.png"), pic,
+                               QUrl::fromLocalFile(pic).toString()};
+
+    // In the text, as HTML and as Markdown.
+    for(const bool html : {true, false}) {
+      QByteArray text;
+      for(QString src : refused + shown) {
+        // Markdown takes two backslashes for one.
+        if(!html) src.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
+        text += (html ? QStringLiteral("<img src=\"%1\">\n\n")
+                      : QStringLiteral("![x](<%1>)\n\n"))
+                    .arg(src)
+                    .toUtf8();
+      }
+      DocumentView *view = open(text);
+      const QList<QSize> sizes = imageSizes(view);
+      QCOMPARE(sizes.size(), refused.size() + shown.size());
+      for(qsizetype i = 0; i < sizes.size(); ++i)
+        QVERIFY2(sizes[i] == (i < refused.size() ? QSize(0, 0) : QSize(4, 4)),
+                 qPrintable(QStringLiteral("%1: %2 as %3x%4")
+                                .arg(html ? "html" : "markdown",
+                                     (refused + shown).at(i))
+                                .arg(sizes[i].width())
+                                .arg(sizes[i].height())));
+    }
+
+    // And asked for by a stylesheet, which goes through the browser.
+    QTextBrowser *b = browserOf(open("![a](pic.png)\n"));
+    for(const QString &src : refused)
+      QVERIFY2(
+          !b->loadResource(QTextDocument::ImageResource, QUrl(src)).isValid(),
+          qPrintable(src));
   }
 
   // === What the rendered page contains ===================================

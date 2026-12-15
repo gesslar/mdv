@@ -60,6 +60,7 @@
 #include "OutlinePanel.h"
 #include "OverlayScrollBar.h"
 #include "PagePatch.h"
+#include "RemoteImages.h"
 
 namespace {
 
@@ -70,17 +71,32 @@ QString propertiesOutlineId() { return QStringLiteral("mdv:properties"); }
 // The link behind the Properties bar: clicking it expands or collapses.
 QUrl propertiesToggleUrl() { return {QStringLiteral("mdv:toggle-properties")}; }
 
-// The text view. It changes two things about QTextBrowser.
+// The text view. It changes three things about QTextBrowser.
 //
 // What a double-click and drag selects: Qt grows that selection only while the
 // pointer is on a word, so the closing paren or full stop at the end of a line
 // could never be reached.
 //
-// And the Properties bar works as a button from edge to edge, where a link is
+// The Properties bar works as a button from edge to edge, where a link is
 // only as wide as its text.
+//
+// And it fetches nothing from another machine. This covers what a stylesheet
+// asks for; images in the text are refused by mdv::refuseRemoteImages().
 class DocumentBrowser : public QTextBrowser {
 public:
   using QTextBrowser::QTextBrowser;
+
+  QVariant loadResource(int type, const QUrl &name) override {
+    // An address Qt can't make sense of names nothing: "//C$/x.png" has a
+    // host that can't be one, and what is left of it reads as a path here.
+    if(!name.isValid()) return {};
+    // Every way the address can be read.
+    for(const QString &spelled :
+        {name.toString(), name.toString(QUrl::FullyDecoded),
+         name.path(QUrl::FullyDecoded)})
+      if(mdv::namesAnotherMachine(spelled)) return {};
+    return QTextBrowser::loadResource(type, name);
+  }
 
   // Whether a point in the viewport is on the Properties bar, and what a click
   // there does.
@@ -459,7 +475,8 @@ bool DocumentView::loadFile(const QString &path) {
   // fetch each src, and for a relative path it joins it onto a search path. We
   // feed HTML via setHtml() (not setSource), so there's no document source to
   // resolve against — without this, relative image srcs would never load.
-  // Absolute paths and file:// URLs are handled by Qt directly. Set before
+  // Absolute paths and file:// URLs are handled by Qt directly, except those
+  // on another machine, which are refused (RemoteImages.h). Set before
   // setHtml() so the resources are findable during the layout pass it kicks
   // off.
   m_browser->setSearchPaths({info.absolutePath()});
@@ -1042,6 +1059,7 @@ DocumentView::makePage(const QString &html) const {
   page->setDocumentMargin(now->documentMargin());
   page->setDefaultTextOption(now->defaultTextOption());
   page->setHtml(html);
+  mdv::refuseRemoteImages(page.get());
   applyHeadingSizes(page.get());
   return page;
 }
@@ -1110,6 +1128,9 @@ void DocumentView::noteImages(const QTextDocument *page) {
 QString DocumentView::versionOnDisk(const QString &image) const {
   const QDir folder = QFileInfo(m_filePath).dir();
   const QUrl url(image);
+  // Never shown, so never looked for: asking about it would be the same
+  // call on that machine.
+  if(mdv::namesAnotherMachine(image)) return {};
   QString out;
   // As it stands, and as an address, with "%20" for a space.
   for(const QString &path :
