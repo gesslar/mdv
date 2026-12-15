@@ -5,6 +5,12 @@ prose, headings, tables, blockquotes, code blocks, and syntax highlighting.
 It's a small JSON file; no rebuild is needed to switch themes or to add your
 own (import a JSON file — see below).
 
+The easiest way to make one is the [theme maker](https://m-d-v.app/themes/create/)
+(**Make your own theme…** under the theme picker in Preferences opens it): start
+from a bundled theme or your own file, change colors with a live preview and a
+contrast check on every text color, and download a file ready to import. The
+rest of this page is the file format, for editing a theme by hand.
+
 What a theme does **not** control, by design:
 
 - **Fonts** — the prose and monospace families/sizes live in app settings
@@ -191,7 +197,8 @@ MD040).
 
 No rebuild needed:
 
-1. Write a `.json` file with the structure above. It **must** set `type` to
+1. Download one from the [theme maker](https://m-d-v.app/themes/create/), or
+   write a `.json` file with the structure above. It **must** set `type` to
    `light` or `dark` — Import rejects a theme that doesn't, because the pickers
    bucket by it.
 2. Choose **File → Preferences**, then **Appearance**. Click the **Import** button

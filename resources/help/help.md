@@ -84,8 +84,10 @@ Choose **File → Preferences**, or press `Ctrl+,`, to pick a theme and fonts. O
 Mac, it is in the **mdv** menu. Turn on **Follow system color scheme** to have
 one theme for light and one for dark.
 
-You can also
-[make your own theme](https://github.com/gesslar/mdv/blob/main/docs/THEMING.md).
+You can also make your own theme: choose **Make your own theme…** under the theme
+picker. It opens the [theme maker](https://m-d-v.app/themes/create/) in your
+browser, where you change the colors and watch a preview follow along. Download
+the theme, then choose **Import** in **File → Preferences** to add it.
 
 If mdv doesn't color the code in a language you use, you can
 [add the language](https://github.com/gesslar/mdv/blob/main/docs/GRAMMARS.md):

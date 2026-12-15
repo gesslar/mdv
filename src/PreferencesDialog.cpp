@@ -37,6 +37,7 @@
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include "AboutDialog.h"
 #include "ChromeStyle.h"
 #include "CodiconFont.h"
 #include "ContentTheme.h"
@@ -234,6 +235,20 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
   pairForm->addRow(tr("Preferred light:"), lightRow);
   pairForm->addRow(tr("Preferred dark:"), darkRow);
   themeOuter->addWidget(m_pairWidget);
+
+  // The theme maker on the website: change colors with a live preview and a
+  // readability check, then download a file the Import button above takes.
+  auto *makeTheme =
+      new QLabel(QStringLiteral("<a href=\"%1/themes/create/\">%2</a>")
+                     .arg(QString::fromLatin1(AboutDialog::homePageUrl()),
+                          tr("Make your own theme…")),
+                 themeGroup);
+  makeTheme->setObjectName(QStringLiteral("makeThemeLink"));
+  makeTheme->setToolTip(
+      tr("Opens the theme maker on m-d-v.app in your browser."));
+  makeTheme->setOpenExternalLinks(true);
+  makeTheme->setTextInteractionFlags(Qt::TextBrowserInteraction);
+  themeOuter->addWidget(makeTheme);
 
   appearance->addWidget(themeGroup);
 
