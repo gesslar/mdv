@@ -1,13 +1,14 @@
 #!/bin/bash
 # Take the screenshots in screenshots/ from this checkout's build: the same
-# four views in every bundled theme.
+# four views in each of the two default themes, or in any bundled theme.
 #
-#   shots.sh OUT [THEME...]
+#   shots.sh OUT [THEME... | all]
 #
 # Writes OUT/<theme>/<view>.png for each view, a contact sheet per theme,
 # OUT/<theme>/sheet.png, and one of every theme's first view, OUT/sheet.png.
-# THEME is a bundled theme's id (suit-and-tie, tuxedo, ...); with none given,
-# every theme in resources/themes is taken, several at a time. The binary is
+# THEME is a bundled theme's id. With none given, the two defaults are taken,
+# suit-and-tie and tuxedo, which are the ones kept in screenshots/; "all" takes
+# every theme in resources/themes. Several run at a time. The binary is
 # build/mdv (run `make build` first), or $MDV. Nothing here touches your own
 # settings, session or display: mdv runs on its own X display, in a sandbox
 # whose home is a temporary folder.
@@ -23,7 +24,9 @@ mdv=$(realpath "${MDV:-$repo/build/mdv}")
 [ -x "$mdv" ] || { echo "No mdv at $mdv: run make build"; exit 1; }
 
 themes=("$@")
-if [ ${#themes[@]} -eq 0 ]; then
+[ ${#themes[@]} -gt 0 ] || themes=(suit-and-tie tuxedo)
+if [ "${themes[*]}" = all ]; then
+  themes=()
   for file in "$repo"/resources/themes/*.content.json; do
     themes+=("$(basename "$file" .content.json)")
   done
