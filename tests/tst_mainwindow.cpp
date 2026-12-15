@@ -947,6 +947,52 @@ private slots:
     QCOMPARE(recentEntries(), QStringList({"b.md", "a.md"}));
   }
 
+  // As for a group: a move offered with Shift held is taken as a copy, so the
+  // program the file came from keeps it.
+  void filesOfferedToTheWindowAsAMoveAreTakenAsACopy() {
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(file(QStringLiteral("a.md")))});
+    const QPoint pos(20, window()->height() - 5);  // over the status bar
+    const Qt::DropActions offered = Qt::MoveAction | Qt::CopyAction;
+
+    QDragEnterEvent enter(mdvtest::dragPos(pos), offered, &mime, Qt::LeftButton,
+                          Qt::ShiftModifier);
+    enter.setDropAction(Qt::MoveAction);
+    enter.ignore();
+    QApplication::sendEvent(window(), &enter);
+    QVERIFY(enter.isAccepted());
+    QCOMPARE(enter.dropAction(), Qt::CopyAction);
+
+    QDropEvent drop(QPointF(pos), offered, &mime, Qt::LeftButton,
+                    Qt::ShiftModifier);
+    drop.setDropAction(Qt::MoveAction);
+    drop.ignore();
+    QApplication::sendEvent(window(), &drop);
+    QVERIFY(drop.isAccepted());
+    QCOMPARE(drop.dropAction(), Qt::CopyAction);
+    QCOMPARE(tabNames(), QStringList({"a.md"}));
+  }
+
+  // Offered only as a move, the file is not taken, and nothing opens.
+  void filesOfferedToTheWindowOnlyAsAMoveAreRefused() {
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(file(QStringLiteral("a.md")))});
+    const QPoint pos(20, window()->height() - 5);  // over the status bar
+
+    QDragEnterEvent enter(mdvtest::dragPos(pos), Qt::MoveAction, &mime,
+                          Qt::LeftButton, Qt::NoModifier);
+    enter.ignore();
+    QApplication::sendEvent(window(), &enter);
+    QVERIFY(!enter.isAccepted());
+
+    QDropEvent drop(QPointF(pos), Qt::MoveAction, &mime, Qt::LeftButton,
+                    Qt::NoModifier);
+    drop.ignore();
+    QApplication::sendEvent(window(), &drop);
+    QVERIFY(!drop.isAccepted());
+    QCOMPARE(tabNames(), QStringList());
+  }
+
   // === View ▸ Show Outline ================================================
 
   void theOutlineToggleTracksTheCurrentDocument() {

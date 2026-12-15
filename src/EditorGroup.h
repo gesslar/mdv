@@ -74,6 +74,14 @@ public:
 
   enum DropZone { ZoneNone, ZoneTab, ZoneLeft, ZoneRight, ZoneTop, ZoneBottom };
 
+  // Accept a drag of files as a copy, whatever the source proposed. mdv only
+  // reads what is dropped on it. Accepting a move (Shift held, on Windows)
+  // tells the source the files were taken, and Explorer then deletes them.
+  // A source that offers no copy is asked for a link, which leaves its files
+  // alone as well. One that offers neither is refused: false, and nothing
+  // is to be opened.
+  static bool acceptFileDrop(QDropEvent *e);
+
 signals:
   void activated();
   // A tab was added or taken out.

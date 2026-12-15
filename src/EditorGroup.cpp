@@ -455,6 +455,17 @@ void EditorGroup::refreshTabButton(DocumentView *doc) {
   }
 }
 
+bool EditorGroup::acceptFileDrop(QDropEvent *e) {
+  for(const Qt::DropAction action : {Qt::CopyAction, Qt::LinkAction}) {
+    if(!(e->possibleActions() & action)) continue;
+    e->setDropAction(action);
+    e->accept();
+    return true;
+  }
+  e->ignore();
+  return false;
+}
+
 void EditorGroup::dragEnterEvent(QDragEnterEvent *e) {
   if(e->mimeData()->hasFormat(TabBar::mimeType())) {
     // Null for a tab that isn't this mdv's: not accepted.
@@ -469,7 +480,7 @@ void EditorGroup::dragEnterEvent(QDragEnterEvent *e) {
   if(e->mimeData()->hasUrls()) {
     for(const QUrl &url : e->mimeData()->urls()) {
       if(url.isLocalFile()) {
-        e->acceptProposedAction();
+        acceptFileDrop(e);
         return;
       }
     }
@@ -502,9 +513,7 @@ void EditorGroup::dragMoveEvent(QDragMoveEvent *e) {
     return;
   }
 
-  if(e->mimeData()->hasUrls()) {
-    e->acceptProposedAction();
-  }
+  if(e->mimeData()->hasUrls()) acceptFileDrop(e);
 }
 
 void EditorGroup::dragLeaveEvent(QDragLeaveEvent *) {
@@ -522,13 +531,12 @@ void EditorGroup::dropEvent(QDropEvent *e) {
     for(const QUrl &url : e->mimeData()->urls()) {
       if(url.isLocalFile()) paths << url.toLocalFile();
     }
-    if(!paths.isEmpty()) {
+    if(!paths.isEmpty() && acceptFileDrop(e)) {
       // Take focus so this group becomes active before the open routes
       // through openFile() — that way the file opens in the group the
       // user actually dropped on.
       setFocus();
       emit filesDropped(paths);
-      e->acceptProposedAction();
     }
     return;
   }
