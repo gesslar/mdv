@@ -1340,8 +1340,10 @@ private slots:
 
     vbarOf(view)->setValue(vbarOf(view)->maximum() / 2);
     const QString top = topBlockText(view);
+    QVERIFY(browserOf(view)->palette().color(QPalette::Base).lightness() > 128);
+    QSettings().setValue(QStringLiteral("theme/followSystem"), false);
     QSettings().setValue(QStringLiteral("theme/content"),
-                         QStringLiteral("whiteboard"));
+                         QStringLiteral("blackboard"));
     ContentTheme::active().reload();
     view->refresh();
     QTest::qWait(400);
@@ -1349,7 +1351,7 @@ private slots:
     QCOMPARE(browserOf(view)->palette().color(QPalette::Base),
              QColor(ContentTheme::active().color(
                  QStringLiteral("text.background"))));
-    QVERIFY(browserOf(view)->palette().color(QPalette::Base).lightness() > 128);
+    QVERIFY(browserOf(view)->palette().color(QPalette::Base).lightness() < 128);
     // Re-theming keeps the reader's place.
     QCOMPARE(topBlockText(view), top);
   }
@@ -1361,11 +1363,14 @@ private slots:
     const QString reading = QStringLiteral("Paragraph 5.4");
     readAt(view, reading, -20);
     if(QTest::currentTestFailed()) return;
+    const QColor before = browserOf(view)->palette().color(QPalette::Base);
+    QSettings().setValue(QStringLiteral("theme/followSystem"), false);
     QSettings().setValue(QStringLiteral("theme/content"),
-                         QStringLiteral("whiteboard"));
+                         QStringLiteral("blackboard"));
     ContentTheme::active().reload();
     view->refresh();
     QTest::qWait(450);
+    QVERIFY(browserOf(view)->palette().color(QPalette::Base) != before);
     compareY(view, reading, -20);
     QSettings().setValue(QStringLiteral("fonts/prose.size"), 20);
     view->refresh();
