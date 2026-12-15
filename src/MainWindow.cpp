@@ -73,8 +73,11 @@ void revealInFileManager(const QString &path) {
     return;
   }
 #if defined(Q_OS_WIN)
+  // The switch and the path as two arguments. As one, a path with a space in
+  // it has quotes put around the whole of it, switch included, and Explorer
+  // takes that for something it can't make sense of and opens Documents.
   QProcess::startDetached(QStringLiteral("explorer.exe"),
-                          {QStringLiteral("/select,") +
+                          {QStringLiteral("/select,"),
                            QDir::toNativeSeparators(info.absoluteFilePath())});
 #elif defined(Q_OS_MACOS)
   QProcess::startDetached(QStringLiteral("open"),
