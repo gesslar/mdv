@@ -3180,6 +3180,41 @@ private slots:
     QTRY_VERIFY(browserOf(view)->hasFocus());
   }
 
+  // Closing the find bar leaves the page where the find took it. Hiding the
+  // box that has the focus makes Qt pass the focus on as Tab would, and a
+  // text browser that is given the focus that way goes to its next link.
+  void closingTheFindBarLeavesThePageWhereItIs_data() {
+    QTest::addColumn<bool>("withEsc");
+    QTest::newRow("Esc") << true;
+    QTest::newRow("the close button") << false;
+  }
+  void closingTheFindBarLeavesThePageWhereItIs() {
+    QFETCH(bool, withEsc);
+    DocumentView *view =
+        open(longDocument(6) + "\n[a link](https://example.org)\n\n" +
+             longDocument(30) + "\nneedle\n");
+    view->activateWindow();
+    QVERIFY(clickText(view, QStringLiteral("Section 1")));
+
+    view->showFindBar();
+    QTRY_VERIFY(findInputOf(view)->hasFocus());
+    QTest::keyClicks(findInputOf(view), QStringLiteral("needle"));
+    QTRY_VERIFY(vbarOf(view)->value() > 2000);
+    QTest::qWait(400);
+    const int found = vbarOf(view)->value();
+
+    if(withEsc) QTest::keyClick(findInputOf(view), Qt::Key_Escape);
+    else
+      QTest::mouseClick(findButtonOf(view, QStringLiteral("Close")),
+                        Qt::LeftButton);
+    QVERIFY(!findBarOf(view)->isVisible());
+    QTRY_VERIFY(browserOf(view)->hasFocus());
+    QTest::qWait(400);
+    QCOMPARE(vbarOf(view)->value(), found);
+    // No link was picked out as Tab would pick it.
+    QVERIFY(!browserOf(view)->textCursor().hasSelection());
+  }
+
   void findCountsMatchesPerTheToggles_data() {
     QTest::addColumn<QString>("query");
     QTest::addColumn<bool>("matchCase");
