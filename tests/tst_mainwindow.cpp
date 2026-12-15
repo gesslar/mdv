@@ -428,8 +428,12 @@ private slots:
   void anOlderSpellingInRecentFilesIsReplaced() {
     const QString path = file(QStringLiteral("CaseTest.md"));
     const QString other = file(QStringLiteral("other.md"));
-    const QString upper =
-        QFileInfo(path).dir().filePath(QStringLiteral("CASETEST.MD"));
+    // As an older mdv would have kept it: the folder as the disk spells it
+    // (on macOS the temporary folder is reached through a link), and only
+    // the name in another case.
+    const QString upper = QFileInfo(mdv::canonicalPath(path))
+                              .dir()
+                              .filePath(QStringLiteral("CASETEST.MD"));
     if(!QFileInfo::exists(upper))
       QSKIP("letter case tells files apart on this file system");
     window()->openFile(other);
