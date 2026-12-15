@@ -816,15 +816,16 @@ void MainWindow::saveRecentFiles() {
 
 void MainWindow::addToRecentFiles(const QString &canonical) {
   if(canonical.isEmpty()) return;
-  // On Windows a list kept by an older mdv can hold the same file under
-  // another letter case.
-#ifdef Q_OS_WIN
-  const Qt::CaseSensitivity cs = Qt::CaseInsensitive;
-#else
-  const Qt::CaseSensitivity cs = Qt::CaseSensitive;
-#endif
+  // A list kept by an older mdv can hold this file under another spelling:
+  // another letter case, or a short (8.3) name. Only the disk can say whether
+  // such an entry is this file, since a folder can be set to tell letter
+  // cases apart, so it is asked, about entries that could be that and no
+  // others.
   m_recentFiles.removeIf([&](const QString &entry) {
-    return entry.compare(canonical, cs) == 0;
+    if(entry == canonical) return true;
+    return (entry.compare(canonical, Qt::CaseInsensitive) == 0 ||
+            entry.contains(QLatin1Char('~'))) &&
+           mdv::canonicalPath(entry) == canonical;
   });
   m_recentFiles.prepend(canonical);
   while(m_recentFiles.size() > kRecentFilesLimit) m_recentFiles.removeLast();

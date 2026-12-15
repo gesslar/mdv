@@ -32,6 +32,7 @@
 #include "DocumentHarness.h"
 #include "EditorArea.h"
 #include "EditorGroup.h"
+#include "FilePath.h"
 #include "FindBar.h"
 #include "JumpScrollBar.h"
 #include "MainWindow.h"
@@ -420,6 +421,40 @@ private slots:
     QCOMPARE(window()->openFile(path), doc);
     QCOMPARE(tabNames(), QStringList({"CaseTest.md"}));
     QCOMPARE(recentEntries(), QStringList({"CaseTest.md"}));
+  }
+
+  // A list kept by an older mdv can name a file in another letter case. When
+  // the file is opened, that entry is replaced, and the others stay.
+  void anOlderSpellingInRecentFilesIsReplaced() {
+    const QString path = file(QStringLiteral("CaseTest.md"));
+    const QString other = file(QStringLiteral("other.md"));
+    const QString upper =
+        QFileInfo(path).dir().filePath(QStringLiteral("CASETEST.MD"));
+    if(!QFileInfo::exists(upper))
+      QSKIP("letter case tells files apart on this file system");
+    window()->openFile(other);
+    relaunch();
+    QSettings().setValue(QStringLiteral("recentFiles"),
+                         QStringList({upper, mdv::canonicalPath(other)}));
+    relaunch();
+    QCOMPARE(recentEntries(), QStringList({"CASETEST.MD", "other.md"}));
+
+    QVERIFY(window()->openFile(path));
+    QCOMPARE(recentEntries(), QStringList({"CaseTest.md", "other.md"}));
+  }
+
+  // Where a folder tells letter cases apart, two files that differ only in
+  // case are two entries.
+  void filesThatDifferOnlyInCaseAreBothRecent() {
+    const QString lower = file(QStringLiteral("twins.md"));
+    const QString upper =
+        QFileInfo(lower).dir().filePath(QStringLiteral("TWINS.MD"));
+    if(QFileInfo::exists(upper))
+      QSKIP("letter case doesn't tell files apart on this file system");
+    file(QStringLiteral("TWINS.MD"));
+    window()->openFile(lower);
+    window()->openFile(upper);
+    QCOMPARE(recentEntries(), QStringList({"TWINS.MD", "twins.md"}));
   }
 
   void recentFilesSurviveARestart() {
