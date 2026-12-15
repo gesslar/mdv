@@ -485,6 +485,10 @@ bool DocumentView::loadFile(const QString &path) {
   // the document's default stylesheet actually applies. setMarkdown
   // would bypass CSS by baking in QTextCharFormats during import.
   m_text = in.readAll();
+  // Let go of the file before drawing the page. While it is open here,
+  // Windows won't let another program rename a new version over it or
+  // delete it, which is how most of them save.
+  file.close();
   const mdv::RenderResult rendered = mdv::renderMarkdown(m_text);
   hideCopyButton();
   showRendered(rendered);
@@ -1552,6 +1556,9 @@ void DocumentView::showNewContent(QFile &file) {
   QTextStream in(&file);
   in.setEncoding(QStringConverter::Utf8);
   noteText(in.readAll());
+  // Before drawing, as in loadFile(): a slow page would otherwise keep the
+  // next save out for as long as it takes to draw.
+  file.close();
 
   QElapsedTimer clock;
   clock.start();
