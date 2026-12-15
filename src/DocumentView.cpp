@@ -87,8 +87,10 @@ public:
   using QTextBrowser::QTextBrowser;
 
   QVariant loadResource(int type, const QUrl &name) override {
-    // Every way the address can be read: one that Qt can't make sense of
-    // as a whole can still have a path that is a share.
+    // An address Qt can't make sense of names nothing: "//C$/x.png" has a
+    // host that can't be one, and what is left of it reads as a path here.
+    if(!name.isValid()) return {};
+    // Every way the address can be read.
     for(const QString &spelled :
         {name.toString(), name.toString(QUrl::FullyDecoded),
          name.path(QUrl::FullyDecoded)})
