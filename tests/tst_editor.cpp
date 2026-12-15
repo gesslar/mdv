@@ -1196,6 +1196,44 @@ private slots:
     QCOMPARE(drop.dropAction(), Qt::CopyAction);
   }
 
+  // A source that offers only a move can't be taken up on it. A link leaves
+  // its files alone as a copy does, so that will do; with neither, the drag
+  // is refused and nothing opens.
+  void filesOfferedOnlyAsAMoveAreRefused() {
+    EditorGroup *g = area()->activeGroup();
+    const QPoint pos = bodyPoint(g, 0.5, 0.5);
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(file(QStringLiteral("x.md")))});
+    QSignalSpy dropped(area(), &EditorArea::filesDropped);
+
+    for(const Qt::DropActions offered :
+        {Qt::DropActions(Qt::MoveAction), Qt::MoveAction | Qt::LinkAction}) {
+      const bool taken = offered.testFlag(Qt::LinkAction);
+      QDragEnterEvent enter(mdvtest::dragPos(pos), offered, &mime,
+                            Qt::LeftButton, Qt::NoModifier);
+      enter.setDropAction(Qt::MoveAction);
+      enter.ignore();
+      QApplication::sendEvent(g, &enter);
+      QCOMPARE(enter.isAccepted(), taken);
+
+      QDragMoveEvent move(mdvtest::dragPos(pos), offered, &mime, Qt::LeftButton,
+                          Qt::NoModifier);
+      move.setDropAction(Qt::MoveAction);
+      move.ignore();
+      QApplication::sendEvent(g, &move);
+      QCOMPARE(move.isAccepted(), taken);
+
+      QDropEvent drop(QPointF(pos), offered, &mime, Qt::LeftButton,
+                      Qt::NoModifier);
+      drop.setDropAction(Qt::MoveAction);
+      drop.ignore();
+      QApplication::sendEvent(g, &drop);
+      QCOMPARE(drop.isAccepted(), taken);
+      if(taken) QCOMPARE(drop.dropAction(), Qt::LinkAction);
+      QCOMPARE(dropped.count(), taken ? 1 : 0);
+    }
+  }
+
   void aDropWithNoLocalFilesIsRefused() {
     EditorGroup *g = area()->activeGroup();
     QSignalSpy dropped(area(), &EditorArea::filesDropped);

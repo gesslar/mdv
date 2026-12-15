@@ -471,16 +471,13 @@ void MainWindow::dragEnterEvent(QDragEnterEvent *e) {
 
 void MainWindow::dropEvent(QDropEvent *e) {
   if(!e->mimeData()->hasUrls()) return;
-  // Only accept the drop if we actually opened something, and then only as
-  // a copy: a source told its files were moved may remove the originals.
-  bool accepted = false;
-  for(const QUrl &url : e->mimeData()->urls()) {
-    if(url.isLocalFile()) {
-      openFile(url.toLocalFile());
-      accepted = true;
-    }
-  }
-  if(accepted) EditorGroup::acceptFileDrop(e);
+  QStringList paths;
+  for(const QUrl &url : e->mimeData()->urls())
+    if(url.isLocalFile()) paths << url.toLocalFile();
+  // Only accept the drop if there is something to open, and then only as a
+  // copy: a source told its files were moved may remove the originals.
+  if(paths.isEmpty() || !EditorGroup::acceptFileDrop(e)) return;
+  for(const QString &path : paths) openFile(path);
 }
 
 void MainWindow::onOpen() {

@@ -973,6 +973,26 @@ private slots:
     QCOMPARE(tabNames(), QStringList({"a.md"}));
   }
 
+  // Offered only as a move, the file is not taken, and nothing opens.
+  void filesOfferedToTheWindowOnlyAsAMoveAreRefused() {
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(file(QStringLiteral("a.md")))});
+    const QPoint pos(20, window()->height() - 5);  // over the status bar
+
+    QDragEnterEvent enter(mdvtest::dragPos(pos), Qt::MoveAction, &mime,
+                          Qt::LeftButton, Qt::NoModifier);
+    enter.ignore();
+    QApplication::sendEvent(window(), &enter);
+    QVERIFY(!enter.isAccepted());
+
+    QDropEvent drop(QPointF(pos), Qt::MoveAction, &mime, Qt::LeftButton,
+                    Qt::NoModifier);
+    drop.ignore();
+    QApplication::sendEvent(window(), &drop);
+    QVERIFY(!drop.isAccepted());
+    QCOMPARE(tabNames(), QStringList());
+  }
+
   // === View ▸ Show Outline ================================================
 
   void theOutlineToggleTracksTheCurrentDocument() {
