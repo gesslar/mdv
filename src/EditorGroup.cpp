@@ -2,7 +2,6 @@
 
 #include <QAbstractButton>
 #include <QAction>
-#include <QDataStream>
 #include <QDragEnterEvent>
 #include <QDragLeaveEvent>
 #include <QDragMoveEvent>
@@ -458,13 +457,9 @@ void EditorGroup::refreshTabButton(DocumentView *doc) {
 
 void EditorGroup::dragEnterEvent(QDragEnterEvent *e) {
   if(e->mimeData()->hasFormat(TabBar::mimeType())) {
-    QByteArray payload = e->mimeData()->data(TabBar::mimeType());
-    QDataStream ds(payload);
-    qintptr ptr = 0;
-    qint32 idx = -1;
-    ds >> ptr >> idx;
-    m_dragSource = reinterpret_cast<EditorGroup *>(ptr);
-    e->acceptProposedAction();
+    // Null for a tab that isn't this mdv's: not accepted.
+    m_dragSource = TabBar::draggedGroup(e->mimeData());
+    if(m_dragSource) e->acceptProposedAction();
     return;
   }
 
@@ -483,9 +478,10 @@ void EditorGroup::dragEnterEvent(QDragEnterEvent *e) {
 
 void EditorGroup::dragMoveEvent(QDragMoveEvent *e) {
   if(e->mimeData()->hasFormat(TabBar::mimeType())) {
-    // Pinned tabs can't change groups — reject so the OS shows the forbidden
-    // cursor and the drop no-ops.
-    if(TabBar::draggedTabIsPinned(e->mimeData())) {
+    // Pinned tabs can't change groups, and a tab of another mdv can't come
+    // here — reject so the OS shows the forbidden cursor and the drop no-ops.
+    if(!TabBar::draggedGroup(e->mimeData()) ||
+       TabBar::draggedTabIsPinned(e->mimeData())) {
       hideDropOverlay();
       e->ignore();
       return;
@@ -541,14 +537,8 @@ void EditorGroup::dropEvent(QDropEvent *e) {
   // the drop too).
   if(TabBar::draggedTabIsPinned(e->mimeData())) return;
 
-  QByteArray payload = e->mimeData()->data(TabBar::mimeType());
-  QDataStream ds(payload);
-  qintptr ptr = 0;
-  qint32 idx = -1;
-  ds >> ptr >> idx;
-  if(ds.status() != QDataStream::Ok) return;
-
-  auto *source = reinterpret_cast<EditorGroup *>(ptr);
+  int idx = -1;
+  EditorGroup *source = TabBar::draggedGroup(e->mimeData(), &idx);
   if(!source) return;
 
   const DropZone zone = zoneAt(e->position().toPoint());
