@@ -13,9 +13,9 @@
     "heading": "600"
   },
   "colors": {
-    "text.foreground": "#e0e0e0",
+    "text.foreground": "#e9e9e9",
     "text.background": "#1e1e1e",
-    "heading.foreground": "#ffffff",
+    "heading.foreground": "#e1e1e1",
     "heading.border": "#444444",
     "link.foreground": "#66b3ff",
     "code.foreground": "#cccccc",
@@ -27,7 +27,7 @@
     "blockquote.background": "#262626",
     "table.border": "#444444",
     "table.header.background": "#262626",
-    "table.header.foreground": "#ffffff",
+    "table.header.foreground": "#e1e1e1",
     "hr.foreground": "#444444",
     "syntax.keyword": "#66d9ff",
     "syntax.keyword.style": "bold",
