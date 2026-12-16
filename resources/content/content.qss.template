@@ -84,7 +84,6 @@ pre {
 
 code {
   background-color: @{code.inline.background};
-  border: 1px dotted @{code.inline.outline};
   border-radius: 4px;
   padding: 0.1em 0.3em;
   color: @{code.foreground};
@@ -94,7 +93,6 @@ code {
 
 pre > code {
   background-color: transparent;
-  border: none;
   padding: 0;
   color: @{text.foreground};
 }

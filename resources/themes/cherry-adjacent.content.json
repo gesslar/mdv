@@ -28,7 +28,6 @@
     "code.background":          "#c542a026",
     "code.border":              "#c542a0bf",
     "code.inline.background":   "#c542a033",
-    "code.inline.outline":      "#c542a066",
 
     "blockquote.foreground":    "#18181b",
     "blockquote.border":        "#a2277f",
