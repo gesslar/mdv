@@ -7,6 +7,7 @@
 #include <QDataStream>
 #include <QDrag>
 #include <QDropEvent>
+#include <QKeyEvent>
 #include <QMenu>
 #include <QMimeData>
 #include <QPointer>
@@ -15,6 +16,7 @@
 #include <QSplitter>
 #include <QStyle>
 #include <QTabBar>
+#include <QTimer>
 #include <QUuid>
 #include <QVBoxLayout>
 
@@ -1165,6 +1167,45 @@ private slots:
     QCOMPARE(tabNames(first), QStringList({"a.md", "b.md"}));
     QCOMPARE(area()->activeGroup(), first);
     QCOMPARE(area()->currentDocument(), b.data());
+  }
+
+  // Sliding a tab along its bar and then out of it hands over from QTabBar's
+  // own reordering to a drag. The reordering has to be finished first, or the
+  // tab stays drawn where it had slid to, with a gap beside it.
+  void aTabDraggedOutAndLetGoSettlesBackInItsPlace() {
+    EditorGroup *g = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    area()->openFile(file(QStringLiteral("b.md")));
+    QTest::qWait(50);
+    QTabBar *bar = g->tabBar();
+    // QTabBar draws the tab being slid as a plain child widget of its own,
+    // shown only while the tab is away from its place.
+    const auto slidingTab = [bar]() -> QWidget * {
+      for(QWidget *w :
+          bar->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+        if(w->isVisible() &&
+           QByteArray(w->metaObject()->className()) == "QWidget")
+          return w;
+      return nullptr;
+    };
+
+    const QPoint start = bar->tabRect(1).center();
+    const QPoint slid = start - QPoint(30, 0);
+    QTest::mousePress(bar, Qt::LeftButton, Qt::NoModifier, start);
+    QTest::mouseMove(bar, start - QPoint(15, 0));
+    QTest::mouseMove(bar, slid);
+    QVERIFY(slidingTab());
+    QVERIFY(slidingTab()->x() < bar->tabRect(1).x());
+
+    // The drag takes over the event loop until it ends: cancel it from inside.
+    QTimer::singleShot(200, bar, [this] {
+      QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+      QCoreApplication::sendEvent(m_window, &esc);
+    });
+    QTest::mouseMove(bar, slid + QPoint(0, bar->height() + 60));
+
+    QTRY_VERIFY(!slidingTab());
+    QCOMPARE(tabNames(g), QStringList({"a.md", "b.md"}));
   }
 
   // A link clicked in a tab that has been moved between groups asks for the
