@@ -91,9 +91,10 @@ public:
     // An address Qt can't make sense of names nothing: "//C$/x.png" has a
     // host that can't be one, and what is left of it reads as a path here.
     if(!name.isValid()) return {};
-    // Every way the address can be read.
+    // Every way the address can be read. The whole address is decoded by
+    // hand: QUrl::toString() refuses FullyDecoded, with a warning each time.
     for(const QString &spelled :
-        {name.toString(), name.toString(QUrl::FullyDecoded),
+        {name.toString(), QUrl::fromPercentEncoding(name.toEncoded()),
          name.path(QUrl::FullyDecoded)})
       if(mdv::namesAnotherMachine(spelled)) return {};
     return QTextBrowser::loadResource(type, name);

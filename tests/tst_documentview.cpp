@@ -211,6 +211,8 @@ private slots:
     QVERIFY(img.save(dir() + QStringLiteral("/pic.png")));
     QVERIFY(img.save(dir() + QStringLiteral("/img/nested.png")));
 
+    // Loading a picture is an everyday thing: Qt must have nothing to say.
+    QTest::failOnWarning(QRegularExpression(QStringLiteral("QUrl")));
     DocumentView *view = open("![a](pic.png)\n\n![b](img/nested.png)\n");
     QTextBrowser *b = browserOf(view);
     for(const char *src : {"pic.png", "img/nested.png"}) {
