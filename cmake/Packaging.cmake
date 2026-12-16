@@ -90,6 +90,25 @@ if(UNIX AND NOT APPLE)
     # does), so without this the %description is CPack's "created using CPack"
     # boilerplate. Point it at the same text the .deb uses.
     set(CPACK_RPM_PACKAGE_DESCRIPTION "${CPACK_PACKAGE_DESCRIPTION}")
+    # The %changelog is what a software centre prints under "Update Details".
+    # Left unset, CPackRPM writes its stock entry, which names the generator's
+    # author and says no changelog was provided. mdv keeps its release notes on
+    # GitHub, so the entry is generated: one line, for this version, linking to
+    # them. rpm wants the date as "Tue Dec 15 2026" and checks the weekday, so
+    # it is formatted from MDV_RELEASE_DATE by date(1) in the C locale.
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -E env LC_ALL=C
+                date -u -d "${MDV_RELEASE_DATE}" "+%a %b %d %Y"
+        OUTPUT_VARIABLE MDV_RPM_CHANGELOG_DATE
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET)
+    if(MDV_RPM_CHANGELOG_DATE)
+        set(MDV_RPM_CHANGELOG "${CMAKE_BINARY_DIR}/rpm-changelog")
+        file(WRITE "${MDV_RPM_CHANGELOG}"
+            "* ${MDV_RPM_CHANGELOG_DATE} ${CPACK_PACKAGE_CONTACT} - ${CPACK_PACKAGE_VERSION}-1\n"
+            "- Release notes: ${CPACK_PACKAGE_HOMEPAGE_URL}/releases/tag/v${CPACK_PACKAGE_VERSION}\n")
+        set(CPACK_RPM_CHANGELOG_FILE "${MDV_RPM_CHANGELOG}")
+    endif()
 
     include(CPack)
 endif()

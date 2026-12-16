@@ -16,6 +16,9 @@
 # only when the submission is committed through its API, so until then Partner
 # Center still shows the old package.
 #
+# Between the upload and the commit, the draft's "What's new in this version"
+# text is set to a link to the release notes on GitHub.
+#
 # Repository secrets: MS_TENANT_ID, MS_CLIENT_ID and MS_CLIENT_SECRET (an
 # Entra app with the Manager role in Partner Center), MS_SELLER_ID, and
 # MS_STORE_ID (the product's Store ID).
@@ -134,4 +137,46 @@ jobs:
             echo "::error title=No single MSIX::Expected one .msix, found ${#files[@]}."
             exit 1
           fi
-          msstore publish "${files[0]}" --appId "$MS_STORE_ID" --uploadTimeout 600
+          # Upload only: the submission stays a draft, so its "What's new in
+          # this version" text can be set before it is committed.
+          msstore publish "${files[0]}" --appId "$MS_STORE_ID" --uploadTimeout 600 --noCommit
+
+      # The draft is a copy of the last published submission, so without this
+      # every version would repeat the previous one's text. mdv keeps its
+      # release notes on GitHub, so the text is a link to this version's.
+      #
+      # Best effort: a release without the text is better than no release, so
+      # a failure here is a warning and the package is still submitted.
+      - name: Set "What's new in this version"
+        if: env.MODE == 'submit'
+        run: |
+          set -o pipefail
+          file=$(basename msix/*.msix)
+          version=${file#mdv-}; version=${version%-x64.msix}
+          notes="Release notes: https://github.com/gesslar/mdv/releases/tag/v$version"
+
+          # `update` replaces the whole submission, so the draft is read back,
+          # changed in the one place, and sent back whole. The key is written
+          # in whichever case the CLI printed its neighbours in.
+          if msstore submission get "$MS_STORE_ID" > draft.json \
+            && jq --arg notes "$notes" '
+                walk(if type == "object" then with_entries(
+                  if (.key | ascii_downcase) == "baselisting" and (.value | type) == "object" then
+                    (if .key[0:1] == "b" then "releaseNotes" else "ReleaseNotes" end) as $name
+                    | .value |= (with_entries(select((.key | ascii_downcase) != "releasenotes"))
+                                 + {($name): $notes})
+                  else . end) else . end)' draft.json > updated.json \
+            && grep -qF "$notes" updated.json \
+            && msstore submission update "$MS_STORE_ID" --payload updated.json > /dev/null; then
+            echo "Set to: $notes"
+          else
+            echo "::warning title=What's new not set::The draft could not be updated; the Store will repeat the previous version's text."
+          fi
+
+      - name: Submit for certification
+        if: env.MODE == 'submit'
+        run: |
+          msstore submission publish "$MS_STORE_ID"
+          # Wait for the Store to finish processing the commit, and fail if it
+          # rejects it.
+          msstore submission poll "$MS_STORE_ID"

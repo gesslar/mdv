@@ -38,8 +38,12 @@
     <category>Office</category>
   </categories>
 
+  <!-- The release notes live on GitHub; the link is what a software centre
+       can offer next to an update. -->
   <releases>
-    <release version="@PROJECT_VERSION@" date="@MDV_RELEASE_DATE@"/>
+    <release version="@PROJECT_VERSION@" date="@MDV_RELEASE_DATE@">
+      <url type="details">https://github.com/gesslar/mdv/releases/tag/v@PROJECT_VERSION@</url>
+    </release>
   </releases>
 
   <!-- Pinned to this release's tag, so each release's catalog shows the

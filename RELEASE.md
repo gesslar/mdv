@@ -172,7 +172,9 @@ After a release, the `store` job submits that package to the Store by itself
 (`.github/workflows/Store.yml`, using Microsoft's Store CLI). Certification
 follows; Partner Center shows its progress. The new submission starts as a
 copy of the last published one, so the listing, price and screenshots carry
-over.
+over. Its "What's new in this version" text is set to a link to the
+release notes on GitHub; if that step fails, the job warns and submits the
+package with the previous version's text.
 
 If the job stops because Partner Center already has a submission:
 
