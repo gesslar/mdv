@@ -36,7 +36,7 @@ public:
   void populateTabContextMenu(class QMenu *menu, DocumentView *doc);
 
   // Close one tab because the user asked to: its × button, its menu's Close, or
-  // Ctrl+W. The bulk closes below don't count as that (see singleTabClosed).
+  // Ctrl+W.
   void closeTab(int index);
 
   // Close every tab in this group. Emits becameEmpty() after the last
@@ -92,9 +92,6 @@ signals:
   // Emitted when a tab is actually closed (deleted). Not emitted for
   // moves (drag-out to another group goes through takeDocument()).
   void tabClosed(const QString &filePath);
-
-  // closeTab() is done: the user closed one tab, rather than several at once.
-  void singleTabClosed();
 
   // Emitted when the user drops one or more file URLs onto this group
   // from the OS. The group has already focused itself before emitting.

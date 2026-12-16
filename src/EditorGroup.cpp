@@ -300,10 +300,7 @@ void EditorGroup::removeAndDelete(int index) {
   if(count() == 0) emit becameEmpty();
 }
 
-void EditorGroup::closeTab(int index) {
-  removeAndDelete(index);
-  emit singleTabClosed();
-}
+void EditorGroup::closeTab(int index) { removeAndDelete(index); }
 
 void EditorGroup::closeAll() {
   // Bulk close — pinned tabs survive (only an explicit Close/X removes one).

@@ -72,11 +72,6 @@ public:
 signals:
   void currentDocumentChanged(DocumentView *doc);
 
-  // The user closed the only open document, which closes mdv. Deliberately not
-  // sent when a bulk close (Close All Tabs and the like) empties the area: that
-  // is the way to clear everything and start afresh without quitting.
-  void lastDocumentClosed();
-
   // Re-emission of an EditorGroup's filesDropped signal — the active
   // group has already been set before this fires, so subscribers can
   // route through their normal openFile path.
