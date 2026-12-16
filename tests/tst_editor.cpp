@@ -62,6 +62,12 @@ QMimeData *tabPayload(EditorGroup *source, int index) {
   return mime;
 }
 
+// A spot on a tab: `fx` of the way along it.
+QPoint onTab(QTabBar *bar, int index, double fx) {
+  const QRect r = bar->tabRect(index);
+  return QPoint(r.left() + int(r.width() * fx), r.center().y());
+}
+
 // Deliver a drag-and-drop to `target` at `pos` the way the windowing system
 // would: enter, move, then drop only if the move was accepted. Returns
 // whether the target accepted the drag at that spot.
@@ -1206,6 +1212,101 @@ private slots:
 
     QTRY_VERIFY(!slidingTab());
     QCOMPARE(tabNames(g), QStringList({"a.md", "b.md"}));
+  }
+
+  // A tab dragged off its bar can come back to it, landing where it is dropped.
+  void aTabDroppedBackOnItsOwnBarMovesThere() {
+    EditorGroup *g = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    area()->openFile(file(QStringLiteral("b.md")));
+    area()->openFile(file(QStringLiteral("c.md")));
+    QTest::qWait(50);
+    QTabBar *bar = g->tabBar();
+
+    QVERIFY(dragAndDrop(bar, onTab(bar, 0, 0.25), tabPayload(g, 2)));
+    QCOMPARE(tabNames(g), QStringList({"c.md", "a.md", "b.md"}));
+
+    // The second half of a tab is the gap after it.
+    QVERIFY(dragAndDrop(bar, onTab(bar, 1, 0.75), tabPayload(g, 0)));
+    QCOMPARE(tabNames(g), QStringList({"a.md", "c.md", "b.md"}));
+
+    // Past the last tab: to the end.
+    const QPoint past(bar->tabRect(2).right() + 30, bar->height() / 2);
+    QVERIFY(dragAndDrop(bar, past, tabPayload(g, 1)));
+    QCOMPARE(tabNames(g), QStringList({"a.md", "b.md", "c.md"}));
+
+    // Either side of where it already is: it stays.
+    QVERIFY(dragAndDrop(bar, onTab(bar, 1, 0.25), tabPayload(g, 1)));
+    QVERIFY(dragAndDrop(bar, onTab(bar, 1, 0.75), tabPayload(g, 1)));
+    QCOMPARE(tabNames(g), QStringList({"a.md", "b.md", "c.md"}));
+    QCOMPARE(groups().size(), 1);
+  }
+
+  void aTabDroppedBetweenAnotherGroupsTabsLandsThere() {
+    EditorGroup *first = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    QPointer<DocumentView> b = area()->openFile(file(QStringLiteral("b.md")));
+    area()->splitActive(EditorArea::Right);
+    EditorGroup *second = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("c.md")));
+    area()->openFile(file(QStringLiteral("d.md")));
+    QTest::qWait(50);
+    QTabBar *bar = second->tabBar();
+
+    QVERIFY(dragAndDrop(bar, onTab(bar, 1, 0.25), tabPayload(first, 1)));
+    settle();
+    QCOMPARE(tabNames(first), QStringList({"a.md"}));
+    QCOMPARE(tabNames(second), QStringList({"c.md", "b.md", "d.md"}));
+    QCOMPARE(second->currentWidget(), b.data());
+  }
+
+  // While a tab is held over a bar, the bar marks where it would land.
+  void aTabHeldOverABarShowsWhereItWouldLand() {
+    EditorGroup *g = area()->activeGroup();
+    area()->openFile(file(QStringLiteral("a.md")));
+    area()->openFile(file(QStringLiteral("b.md")));
+    QTest::qWait(50);
+    auto *bar = static_cast<TabBar *>(g->tabBar());
+    QCOMPARE(bar->dropIndex(), -1);
+
+    std::unique_ptr<QMimeData> mime(tabPayload(g, 0));
+    const auto hold = [&](const QPoint &pos) {
+      QDragMoveEvent move(mdvtest::dragPos(pos), Qt::MoveAction, mime.get(),
+                          Qt::LeftButton, Qt::NoModifier);
+      QApplication::sendEvent(bar, &move);
+    };
+    QDragEnterEvent enter(mdvtest::dragPos(onTab(bar, 0, 0.25)), Qt::MoveAction,
+                          mime.get(), Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(bar, &enter);
+    hold(onTab(bar, 0, 0.25));
+    QCOMPARE(bar->dropIndex(), 0);
+    hold(onTab(bar, 0, 0.75));
+    QCOMPARE(bar->dropIndex(), 1);
+    hold(onTab(bar, 1, 0.75));
+    QCOMPARE(bar->dropIndex(), 2);
+
+    QDragLeaveEvent leave;
+    QApplication::sendEvent(bar, &leave);
+    QCOMPARE(bar->dropIndex(), -1);
+  }
+
+  // Pinned tabs keep to the start of the bar, whatever is dropped where.
+  void aDropOnABarKeepsPinnedTabsFirst() {
+    EditorGroup *g = area()->activeGroup();
+    DocumentView *a = area()->openFile(file(QStringLiteral("a.md")));
+    area()->openFile(file(QStringLiteral("b.md")));
+    area()->openFile(file(QStringLiteral("c.md")));
+    a->setPinned(true);
+    QTest::qWait(50);
+    QTabBar *bar = g->tabBar();
+
+    // c, dropped before the pinned a, goes just after it.
+    QVERIFY(dragAndDrop(bar, onTab(bar, 0, 0.25), tabPayload(g, 2)));
+    QCOMPARE(tabNames(g), QStringList({"a.md", "c.md", "b.md"}));
+
+    // The pinned a, dropped at the far end, stays first.
+    QVERIFY(dragAndDrop(bar, onTab(bar, 2, 0.75), tabPayload(g, 0)));
+    QCOMPARE(tabNames(g), QStringList({"a.md", "c.md", "b.md"}));
   }
 
   // A link clicked in a tab that has been moved between groups asks for the
