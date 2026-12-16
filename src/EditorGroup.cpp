@@ -302,7 +302,6 @@ void EditorGroup::removeAndDelete(int index) {
 
 void EditorGroup::closeTab(int index) {
   removeAndDelete(index);
-  emit singleTabClosed();
 }
 
 void EditorGroup::closeAll() {

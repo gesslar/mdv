@@ -299,9 +299,6 @@ void EditorArea::registerGroup(EditorGroup *group) {
   connect(group, &EditorGroup::currentDocumentChanged, this,
           &EditorArea::onGroupCurrentDocumentChanged);
   connect(group, &EditorGroup::tabClosed, this, &EditorArea::onTabClosed);
-  connect(group, &EditorGroup::singleTabClosed, this, [this] {
-    if(documentCount() == 0) emit lastDocumentClosed();
-  });
   connect(group, &EditorGroup::filesDropped, this, &EditorArea::filesDropped);
   connect(group, &EditorGroup::openFileRequested, this,
           &EditorArea::openFileRequested);

@@ -96,8 +96,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   m_area = new EditorArea(this);
   connect(m_area, &EditorArea::currentDocumentChanged, this,
           &MainWindow::onCurrentDocumentChanged);
-  // Closing the last document closes mdv.
-  connect(m_area, &EditorArea::lastDocumentClosed, this, &QWidget::close);
   connect(m_area, &EditorArea::filesDropped, this,
           [this](const QStringList &paths) {
             for(const QString &p : paths) openFile(p);
@@ -516,7 +514,6 @@ void MainWindow::onCloseCurrentTab() {
 
 void MainWindow::onCloseAllInActive() { m_area->closeAllInActive(); }
 
-// Leaves the window open and empty, by design; see lastDocumentClosed().
 void MainWindow::onCloseAllEverywhere() { m_area->closeAllEverywhere(); }
 
 void MainWindow::onReopenClosed() { m_area->reopenLastClosed(); }

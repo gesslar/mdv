@@ -75,8 +75,8 @@ Tabs appear when you open a second document, or split the window.
   itself. The commands that close several tabs leave pinned ones open. A pinned
   tab stays in its group.
 
-Closing the last document closes mdv. To clear everything and keep mdv open,
-choose **File → Close All Tabs**.
+mdv stays open when you close the last document. The window is empty until you
+open another one, and `Ctrl+T` brings back the one you closed.
 
 ## Change how it looks
 
