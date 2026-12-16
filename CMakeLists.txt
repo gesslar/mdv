@@ -325,6 +325,15 @@ if(WIN32 OR APPLE)
         GIT_REPOSITORY https://invent.kde.org/frameworks/syntax-highlighting.git
         GIT_TAG v6.26.0
         GIT_SHALLOW TRUE
+        # KSH carries translations of its own text into 87 languages, in
+        # poqm/, and converts every one on each clean build (two steps apiece,
+        # each printing a line about plural forms). Nothing ships the results:
+        # KSH looks for them as files on disk, its install rules are off on
+        # Windows, and macOS takes the app bundle from the build tree. Its
+        # ecm_install_po_files_as_qm(poqm) does nothing when the folder is
+        # missing, and there is no option to skip it, so the folder is removed
+        # once the source has been fetched.
+        PATCH_COMMAND ${CMAKE_COMMAND} -E rm -rf poqm
     )
     # On Windows install() is still gated OFF here (see the if(WIN32) block
     # above), so KSH's install rules become no-ops. macOS ships the app
