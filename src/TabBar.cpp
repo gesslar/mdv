@@ -118,6 +118,15 @@ void TabBar::mouseMoveEvent(QMouseEvent *e) {
   auto *group = qobject_cast<EditorGroup *>(parentWidget());
   const int idx = group ? group->indexOf(m_pressTab) : -1;
   if(idx < 0) return;
+
+  // QTabBar has been sliding the tab along the bar, and waits for the button
+  // to come up to put it back. The drag takes that release, so give the bar
+  // one now; otherwise the tab stays drawn where it had slid to.
+  QMouseEvent release(QEvent::MouseButtonRelease, e->position(),
+                      e->globalPosition(), Qt::LeftButton, Qt::NoButton,
+                      e->modifiers());
+  QTabBar::mouseReleaseEvent(&release);
+
   startCrossGroupDrag(idx);
 }
 
