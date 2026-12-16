@@ -61,7 +61,7 @@ Task list:
 
 ## Tables
 
-| Option        | Description                  | Default |
+| Option        | Description                  | [Default](https://example.com) |
 | ------------- | ---------------------------- | ------- |
 | `--name`      | Package name (required)      | —       |
 | `--version`   | Package version              | `1.0.0` |
@@ -71,7 +71,8 @@ Task list:
 ## Blockquotes
 
 > A single-level blockquote. It should pick up the blockquote border, background
-> and foreground from the active theme.
+> and foreground from the active theme, and [a link](https://example.com) in it
+> keeps the link color.
 >
 > > A nested blockquote, one level deeper.
 
