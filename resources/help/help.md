@@ -70,7 +70,8 @@ Tabs appear when you open a second document, or split the window.
   window.
 - Choose **View → Split Right** or **Split Down** for two groups of tabs side by
   side.
-- Drag a tab onto another group to move it there.
+- Drag a tab onto another group to move it there. Over a row of tabs, a line
+  shows where it will land.
 - Press `F8` to pin the document you are reading, or right-click a tab or the page
   itself. The commands that close several tabs leave pinned ones open. A pinned
   tab stays in its group.

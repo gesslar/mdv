@@ -16,9 +16,9 @@ class EditorGroup : public QTabWidget {
 public:
   explicit EditorGroup(QWidget *parent = nullptr);
 
-  // Take ownership of doc, append it as a tab, and focus it. Returns the
-  // tab's index.
-  int addDocument(DocumentView *doc);
+  // Take ownership of doc, add it as a tab, and focus it: before the tab at
+  // `at`, or at the end when `at` is -1. Returns the tab's index.
+  int addDocument(DocumentView *doc, int at = -1);
 
   // Remove the tab at index without deleting its DocumentView and return
   // the doc to the caller. Emits becameEmpty() if this was the last tab.

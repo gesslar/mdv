@@ -173,7 +173,7 @@ EditorGroup::EditorGroup(QWidget *parent) : QTabWidget(parent) {
   m_dropOverlay = new DropOverlay(this);
 }
 
-int EditorGroup::addDocument(DocumentView *doc) {
+int EditorGroup::addDocument(DocumentView *doc, int at) {
   // Relay link-driven opens up toward the window. UniqueConnection because a
   // tab can pass through addDocument again when dragged between groups.
   connect(doc, &DocumentView::openFileRequested, this,
@@ -187,7 +187,8 @@ int EditorGroup::addDocument(DocumentView *doc) {
   connect(doc, &DocumentView::fileStateChanged, this,
           &EditorGroup::refreshFileStates, Qt::UniqueConnection);
 
-  const int idx = addTab(doc, literalLabel(doc->displayName()));
+  const QString label = literalLabel(doc->displayName());
+  const int idx = at < 0 ? addTab(doc, label) : insertTab(at, doc, label);
   installTabButton(idx, doc);
   refreshFileStates();
   setCurrentIndex(idx);
