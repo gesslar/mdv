@@ -24,7 +24,6 @@
     "code.background":          "#5d88af26",
     "code.border":              "#5d88afbf",
     "code.inline.background":   "#5d88af33",
-    "code.inline.outline":      "#5d88af66",
 
     "blockquote.foreground":    "#e4e4e7",
     "blockquote.border":        "#5d88af",

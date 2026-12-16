@@ -124,7 +124,6 @@ it just resolves to the exact color it would show over the page.
 | `code.background`         | fenced code-block background            |
 | `code.border`             | fenced code-block border                |
 | `code.inline.background`  | inline-code background                  |
-| `code.inline.outline`     | inline-code border                      |
 | `blockquote.foreground`   | blockquote text                         |
 | `blockquote.background`   | blockquote background                   |
 | `blockquote.border`       | blockquote left bar                     |

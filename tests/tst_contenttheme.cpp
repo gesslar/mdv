@@ -115,7 +115,6 @@ private slots:
         QStringLiteral("code.background"),
         QStringLiteral("code.border"),
         QStringLiteral("code.inline.background"),
-        QStringLiteral("code.inline.outline"),
         QStringLiteral("blockquote.foreground"),
         QStringLiteral("blockquote.border"),
         QStringLiteral("blockquote.background"),
