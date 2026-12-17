@@ -1194,6 +1194,38 @@ private slots:
     QCOMPARE(withFence.at(3), QStringLiteral("{co: * ```}"));
     QCOMPARE(withFence.at(4), QStringLiteral("{co: */}"));
     QCOMPARE(withFence.at(5), QStringLiteral("{ty:int} g;"));
+
+    // A fence inside @example is a fence, and the code in it LPC: not one
+    // long string from the first backtick on.
+    const QStringList fenceInExample =
+        lines(QStringLiteral("/**\n"
+                             " * Heals.\n"
+                             " * @example\n"
+                             " * ```lpc\n"
+                             " * int x = query_hp();\n"
+                             " * ```\n"
+                             " */\n"
+                             "int f() { return 1; }\n"));
+    QCOMPARE(fenceInExample.size(), 9);
+    QCOMPARE(fenceInExample.at(2), QStringLiteral("{co: * }{kw:@example}"));
+    QCOMPARE(fenceInExample.at(3), QStringLiteral("{co: *} ```lpc"));
+    QCOMPARE(fenceInExample.at(4),
+             QStringLiteral("{co: *} {ty:int} x {op:=} {fn:query_hp}();"));
+    QCOMPARE(fenceInExample.at(5), QStringLiteral("{co: *} ```"));
+    QCOMPARE(fenceInExample.at(6), QStringLiteral("{co: */}"));
+    QCOMPARE(fenceInExample.at(7),
+             QStringLiteral("{ty:int} {fn:f}() { {kw:return} {nu:1}; }"));
+
+    // It says what it is called and what it adds to.
+    bool listed = false;
+    for(const UserGrammars::File &file : UserGrammars::files()) {
+      if(!file.injection) continue;
+      listed = true;
+      QCOMPARE(file.language, QStringLiteral("lpcdoc"));
+      QCOMPARE(file.addsTo, QStringList({"source.lpc.lang-server"}));
+      QVERIFY2(file.problem.isEmpty(), qPrintable(file.problem));
+    }
+    QVERIFY(listed);
   }
 
   void theOlderXmlFormWorksToo() {
