@@ -7,6 +7,9 @@ theme renders the full range of elements and code.
 - **[elements.md](elements.md)** — every Markdown element mdv themes:
   headings, text emphasis, lists, tables, blockquotes, inline code, links,
   local images, rules.
+- **[front-matter.md](front-matter.md)** — the Properties panel: plain
+  values, a list, text over several lines, and objects and lists of objects,
+  which open as a tree.
 - **[syntax-highlighting.md](syntax-highlighting.md)** — fenced code blocks
   across many languages, plus the "no highlighting" cases (`text`, `none`,
   and an unlabeled fence).

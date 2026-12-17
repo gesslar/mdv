@@ -6,6 +6,8 @@
 // blockquotes turned into, single-cell tables, because that is the only box
 // Qt's document engine will paint a border and padding on.
 
+#include <functional>
+
 #include <QRegularExpression>
 #include <QSet>
 #include <QTextDocument>
@@ -216,14 +218,11 @@ private slots:
     row("list at the margin", "tags:\n- a\n- b", "tags", "a, b");
     row("literal text", "d: |\n  one\n  two\n", "d", "one\ntwo");
     row("folded text", "d: >-\n  one\n  two\n", "d", "one two");
-    // Not flattened: shown as it was written.
-    row("nested map", "loc:\n    lat: 1\n    lon: 2", "loc", "lat: 1\nlon: 2",
-        true);
-    row("list of maps", "by:\n  - name: A\n  - name: B", "by",
-        "- name: A\n- name: B", true);
+    // Not read: shown as it was written.
     row("labelled list", "tags: &t\n- a\n- b", "tags", "&t\n- a\n- b", true);
     row("nested inline", "x: [a, [b]]", "x", "[a, [b]]", true);
-    row("inline map", "x: {a: 1}", "x", "{a: 1}", true);
+    row("nested inline map", "x: {a: {b: 1}}", "x", "{a: {b: 1}}", true);
+    row("list in a list", "x:\n  - - a\n  - b: 1", "x", "- - a\n- b: 1", true);
     row("unclosed quote", "x: \"abc", "x", "\"abc", true);
   }
   void frontMatterValuesReadAsAReaderSeesThem() {
@@ -238,6 +237,56 @@ private slots:
     QCOMPARE(r.headings.size(), 1);
     QVERIFY2(r.html.trimmed().startsWith(QLatin1String("<h1")),
              qPrintable(r.html));
+  }
+
+  // Nested objects and lists of objects become trees. Written here as
+  // key=value for a plain value, key{...} for an object, key[...] for a list
+  // of items, an item with no key.
+  void frontMatterReadsNestedDataAsATree_data() {
+    QTest::addColumn<QString>("yaml");
+    QTest::addColumn<QString>("tree");
+    const auto row = [](const char *name, const char *yaml, const char *tree) {
+      QTest::newRow(name) << QString::fromUtf8(yaml) << QString::fromUtf8(tree);
+    };
+    row("an object", "loc:\n    lat: 1\n    lon: 2", "loc{lat=1, lon=2}");
+    // The example in #203.
+    row("an object after plain values",
+        "title: Data Types\nsidebar:\n  order: 3",
+        "title=Data Types, sidebar{order=3}");
+    row("objects in objects",
+        "a:\n  b:\n    c: 1\n  d: [x, y]\n  e: |\n    one\n    two",
+        "a{b{c=1}, d=x, y, e=one\ntwo}");
+    row("a list of objects", "by:\n  - name: A\n    url: u\n  - name: B",
+        "by[{name=A, url=u}, {name=B}]");
+    row("a list of objects at the margin", "by:\n- name: A\n- name: B",
+        "by[{name=A}, {name=B}]");
+    row("plain items among objects", "x:\n  - one\n  - k: v", "x[=one, {k=v}]");
+    row("an object in a list item", "x:\n  - a:\n      b: 1", "x[{a{b=1}}]");
+    row("an inline object", "x: {a: 1, 'b': \"c, d\"}", "x{a=1, b=c, d}");
+    row("an empty inline object", "x: {}", "x=");
+  }
+
+  void frontMatterReadsNestedDataAsATree() {
+    QFETCH(QString, yaml);
+    QFETCH(QString, tree);
+    const std::function<QString(const QList<mdv::Property> &)> show =
+        [&show](const QList<mdv::Property> &properties) {
+          QStringList out;
+          for(const mdv::Property &p : properties) {
+            if(p.raw) out << p.key + QStringLiteral("(raw)");
+            else if(p.list) out << p.key + u'[' + show(p.children) + u']';
+            else if(!p.children.isEmpty())
+              out << p.key + u'{' + show(p.children) + u'}';
+            else out << p.key + u'=' + p.value;
+          }
+          return out.join(QStringLiteral(", "));
+        };
+    const mdv::FrontMatter fm = mdv::parseFrontMatter(
+        QStringLiteral("---\n") + yaml + QStringLiteral("\n---\n# Body\n"));
+    QVERIFY(fm.bodyStart > 0);
+    QString shown = show(fm.properties);
+    // An item has no key, which the list shows as a bare "=" or "{".
+    QCOMPARE(shown, tree);
   }
 
   void frontMatterKeepsItsOrder() {

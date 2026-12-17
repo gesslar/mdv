@@ -136,9 +136,100 @@ QString dedented(QStringList lines) {
   return lines.join(QLatin1Char('\n'));
 }
 
+// How deep nested objects are read. Deeper ones are shown as written.
+constexpr int kDeepest = 16;
+
+// `key:` then a space or the end of the line. The key may be quoted.
+const QRegularExpression &keyLine() {
+  static const QRegularExpression re(QStringLiteral(
+      "^(\"[^\"]+\"|'[^']+'|[^\\s\"'#\\[\\]{}&*!|>%@`,?-].*?)\\s*:"
+      "(?:\\s+(.*))?$"));
+  return re;
+}
+
+QString keyOf(const QRegularExpressionMatch &m) {
+  QString key = m.captured(1);
+  if(key[0] == u'"' || key[0] == u'\'') key = unquote(key);
+  return key;
+}
+
+std::optional<QList<Property>> parseMapping(const QStringList &lines,
+                                            int depth);
+
+// `{a: 1, b: "x, y"}` → its properties. Nothing if anything in it is nested
+// or malformed.
+std::optional<QList<Property>> inlineMap(const QString &source) {
+  const QString s = source.trimmed();
+  QStringList parts(QString{});
+  qsizetype i = 1;
+  for(; i < s.size(); ++i) {
+    const QChar c = s[i];
+    if(c == u'}') break;
+    if(c == u'[' || c == u'{' || c == u']') return {};
+    if(c == u',') {
+      parts << QString();
+    } else if(c == u'"' || c == u'\'') {
+      const qsizetype length = quotedLength(s.sliced(i));
+      if(length < 0) return {};
+      parts.last() += s.sliced(i, length);
+      i += length - 1;
+    } else {
+      parts.last() += c;
+    }
+  }
+  if(i >= s.size() || !withoutComment(s.sliced(i + 1)).isEmpty()) return {};
+  QList<Property> out;
+  for(const QString &part : std::as_const(parts)) {
+    if(part.trimmed().isEmpty()) continue;
+    const auto m = keyLine().match(part.trimmed());
+    if(!m.hasMatch()) return {};
+    const auto value = scalar(m.captured(2));
+    if(!value) return {};
+    out << Property{.key = keyOf(m), .value = *value};
+  }
+  return out;
+}
+
+// A list in which some item is an object: its items, each with no key. The
+// lines are those below the list's key, with their own indentation.
+std::optional<QList<Property>> listOfItems(const QStringList &below,
+                                           int depth) {
+  QList<QStringList> items;
+  qsizetype indent = -1;
+  for(const QString &line : below) {
+    if(isBlank(line) || isComment(line)) {
+      if(!items.isEmpty()) items.last() << QString();
+      continue;
+    }
+    if(indent < 0) indent = indentOf(line);
+    if(indentOf(line) == indent && isListItem(line)) {
+      // What follows "- " lines up with the item's lines below it.
+      items << QStringList(line.mid(indent + 2));
+      continue;
+    }
+    if(items.isEmpty() || indentOf(line) < indent + 2) return {};
+    items.last() << line.mid(indent + 2);
+  }
+  QList<Property> out;
+  for(QStringList lines : std::as_const(items)) {
+    while(!lines.isEmpty() && isBlank(lines.last())) lines.removeLast();
+    const QString first = lines.value(0);
+    if(lines.size() <= 1 && !keyLine().match(first).hasMatch()) {
+      const auto value = scalar(first);
+      if(!value || isListItem(first)) return {};
+      out << Property{.value = *value};
+      continue;
+    }
+    const auto children = parseMapping(lines, depth + 1);
+    if(!children) return {};
+    out << Property{.children = *children};
+  }
+  return out;
+}
+
 // Build the property from the text after the colon and the lines below it.
 Property makeProperty(const QString &key, const QString &inlineValue,
-                      const QStringList &below) {
+                      const QStringList &below, int depth) {
   const bool hasBelow = std::ranges::any_of(below, [](const QString &line) {
     return !isBlank(line) && !isComment(line);
   });
@@ -162,6 +253,14 @@ Property makeProperty(const QString &key, const QString &inlineValue,
     return {.key = key, .value = text};
   }
 
+  if(inlineValue.trimmed().startsWith(QLatin1Char('{'))) {
+    const QString all =
+        (QStringList(inlineValue) + below).join(QLatin1Char(' '));
+    if(const auto children = inlineMap(all); children && depth < kDeepest)
+      return {.key = key, .children = *children};
+    return asWritten();
+  }
+
   if(inlineValue.trimmed().startsWith(QLatin1Char('['))) {
     const QString all =
         (QStringList(inlineValue) + below).join(QLatin1Char(' '));
@@ -176,26 +275,88 @@ Property makeProperty(const QString &key, const QString &inlineValue,
     return asWritten();
   }
 
+  if(!withoutComment(inlineValue).isEmpty() || depth >= kDeepest)
+    return asWritten();
+
+  const auto firstBelow = std::ranges::find_if(below, [](const QString &line) {
+    return !isBlank(line) && !isComment(line);
+  });
+  if(!isListItem(*firstBelow)) {
+    // A nested object: its keys, read the same way as these.
+    const auto children =
+        parseMapping(dedented(below).split(QLatin1Char('\n')), depth + 1);
+    if(!children || children->isEmpty()) return asWritten();
+    return {.key = key, .children = *children};
+  }
+
   // A plain list, one `- item` per line.
-  if(withoutComment(inlineValue).isEmpty()) {
+  const auto plainList = [&]() -> std::optional<QStringList> {
     static const QRegularExpression nestedKey(QStringLiteral(":(\\s|$)"));
     QStringList items;
     qsizetype indent = -1;
     for(const QString &line : below) {
       if(isBlank(line) || isComment(line)) continue;
       if(indent < 0) indent = indentOf(line);
-      if(!isListItem(line) || indentOf(line) != indent) return asWritten();
+      if(!isListItem(line) || indentOf(line) != indent) return {};
       const QString item = line.trimmed().sliced(1).trimmed();
       const auto value = scalar(item);
       const bool quoted = item.startsWith(QLatin1Char('"')) ||
                           item.startsWith(QLatin1Char('\''));
       if(!value || isListItem(item) || (!quoted && item.contains(nestedKey)))
-        return asWritten();
+        return {};
       if(!value->isEmpty()) items << *value;
     }
-    return {.key = key, .value = items.join(QStringLiteral(", "))};
-  }
+    return items;
+  };
+  if(const auto items = plainList())
+    return {.key = key, .value = items->join(QStringLiteral(", "))};
+  // Some item is an object.
+  if(const auto items = listOfItems(below, depth))
+    return {.key = key, .children = *items, .list = true};
   return asWritten();
+}
+
+// Keys at the margin of <lines>, each with what belongs to it below. Nothing if
+// a line can't be read so.
+std::optional<QList<Property>> parseMapping(const QStringList &lines,
+                                            int depth) {
+  QList<Property> out;
+  bool haveKey = false;
+  QString key;
+  QString inlineValue;
+  QStringList below;
+  const auto finish = [&] {
+    if(haveKey) out << makeProperty(key, inlineValue, below, depth);
+    below.clear();
+  };
+
+  for(const QString &line : lines) {
+    // Below a key, an indented line carries on its value. At the margin only a
+    // list can, under a key with no value of its own (an &anchor or !tag only
+    // labels the list), and the closing bracket of an inline collection.
+    static const QRegularExpression noValue(
+        QStringLiteral("^(?:[&!]\\S*(?:\\s+|$))*$"));
+    const QString own = withoutComment(inlineValue);
+    const bool continues =
+        isBlank(line) || line.at(0).isSpace() ||
+        (isListItem(line) && noValue.match(own).hasMatch()) ||
+        (line.startsWith(u']') && own.startsWith(u'[')) ||
+        (line.startsWith(u'}') && own.startsWith(u'{'));
+    if(continues) {
+      if(!haveKey && !isBlank(line)) return {};
+      below << line;
+      continue;
+    }
+    if(isComment(line)) continue;
+    const auto m = keyLine().match(line);
+    if(!m.hasMatch()) return {};
+    finish();
+    key = keyOf(m);
+    inlineValue = m.captured(2);
+    haveKey = true;
+  }
+  finish();
+  return out;
 }
 
 }  // namespace
@@ -217,53 +378,20 @@ FrontMatter parseFrontMatter(const QString &text) {
   const QLatin1String fence("---");
   if(nextLine() != fence) return {};
 
-  // `key:` then a space or the end of the line. The key may be quoted.
-  static const QRegularExpression keyLine(QStringLiteral(
-      "^(\"[^\"]+\"|'[^']+'|[^\\s\"'#\\[\\]{}&*!|>%@`,?-].*?)\\s*:"
-      "(?:\\s+(.*))?$"));
-
-  FrontMatter result;
-  QString key;
-  QString inlineValue;
-  QStringList below;
-  const auto finish = [&] {
-    if(!key.isEmpty())
-      result.properties << makeProperty(key, inlineValue, below);
-    below.clear();
-  };
-
+  QStringList lines;
   bool first = true;
   while(const auto line = nextLine()) {
     if(first && isBlank(*line)) return {};
     first = false;
     if(*line == fence || *line == QLatin1String("...")) {
-      finish();
+      const auto properties = parseMapping(lines, 0);
+      if(!properties) return {};
+      FrontMatter result;
+      result.properties = *properties;
       if(!result.properties.isEmpty()) result.bodyStart = pos;
       return result;
     }
-    // Below a key, an indented line carries on its value. At the margin only a
-    // list can, under a key with no value of its own (an &anchor or !tag only
-    // labels the list), and the closing bracket of an inline collection.
-    static const QRegularExpression noValue(
-        QStringLiteral("^(?:[&!]\\S*(?:\\s+|$))*$"));
-    const QString own = withoutComment(inlineValue);
-    const bool continues =
-        isBlank(*line) || line->at(0).isSpace() ||
-        (isListItem(*line) && noValue.match(own).hasMatch()) ||
-        (line->startsWith(u']') && own.startsWith(u'[')) ||
-        (line->startsWith(u'}') && own.startsWith(u'{'));
-    if(continues) {
-      if(key.isEmpty() && !isBlank(*line)) return {};
-      below << *line;
-      continue;
-    }
-    if(isComment(*line)) continue;
-    const auto m = keyLine.match(*line);
-    if(!m.hasMatch()) return {};
-    finish();
-    key = m.captured(1);
-    if(key[0] == u'"' || key[0] == u'\'') key = unquote(key);
-    inlineValue = m.captured(2);
+    lines << *line;
   }
   return {};  // never closed
 }

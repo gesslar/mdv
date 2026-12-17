@@ -46,6 +46,7 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QUrl>
+#include <QUrlQuery>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 #include <QtMath>
@@ -71,6 +72,26 @@ QString propertiesOutlineId() { return QStringLiteral("mdv:properties"); }
 
 // The link behind the Properties bar: clicking it expands or collapses.
 QUrl propertiesToggleUrl() { return {QStringLiteral("mdv:toggle-properties")}; }
+
+// Opens or closes the nested object at <path> in the Properties panel.
+QUrl propertyToggleUrl(const QString &path) {
+  QUrl url(QStringLiteral("mdv:toggle-property"));
+  QUrlQuery query;
+  query.addQueryItem(QStringLiteral("path"),
+                     QString::fromLatin1(QUrl::toPercentEncoding(path)));
+  url.setQuery(query);
+  return url;
+}
+
+// The chevron of an open or closed part of the Properties panel.
+QString chevronHtml(bool open) {
+  if(const QString family = Codicon::family(); !family.isEmpty()) {
+    return QStringLiteral("<span style=\"font-family:'%1'\">%2</span>")
+        .arg(family,
+             QChar(open ? Codicon::ChevronDown : Codicon::ChevronRight));
+  }
+  return open ? QStringLiteral("\u25BE") : QStringLiteral("\u25B8");
+}
 
 // The text view. It changes three things about QTextBrowser.
 //
@@ -462,7 +483,9 @@ bool DocumentView::loadFile(const QString &path) {
   }
 
   // The one spelling this file is known by, however it was asked for.
+  const QString was = m_filePath;
   m_filePath = mdv::canonicalPath(path);
+  if(m_filePath != was) m_openProperties.clear();
   const QFileInfo info(m_filePath);
   // Before reading, so that a save from here on is noticed.
   armWatch();
@@ -815,6 +838,14 @@ bool DocumentView::eventFilter(QObject *watched, QEvent *event) {
 void DocumentView::onAnchorClicked(const QUrl &url) {
   if(url == propertiesToggleUrl()) {
     setPropertiesExpanded(!m_propertiesExpanded);
+    return;
+  }
+  if(url.scheme() == QLatin1String("mdv") &&
+     url.path() == QLatin1String("toggle-property")) {
+    const QString path = QUrl::fromPercentEncoding(
+        QUrlQuery(url).queryItemValue(QStringLiteral("path")).toLatin1());
+    if(!m_openProperties.remove(path)) m_openProperties.insert(path);
+    refreshProperties();
     return;
   }
 
@@ -1180,30 +1211,98 @@ void DocumentView::updateOutline() {
   m_layoutUnseen = true;
 }
 
+namespace {
+
+// One part of a path of keys. "/" and "%" are spelled out so that a key with
+// them in it can't be mistaken for two.
+QString pathPart(const QString &key) {
+  return QString(key)
+      .replace(u'%', QLatin1String("%25"))
+      .replace(u'/', QLatin1String("%2F"));
+}
+
+// What a list item is called next to its expander: its first value.
+QString itemLabel(const mdv::Property &item) {
+  if(item.children.isEmpty()) return item.value;
+  const mdv::Property &first = item.children.first();
+  if(first.children.isEmpty() && !first.raw && !first.value.contains(u'\n'))
+    return first.key + QStringLiteral(": ") + first.value;
+  return first.key;
+}
+
+}  // namespace
+
+QString DocumentView::propertyTreeHtml(const QList<mdv::Property> &properties,
+                                       bool list, const QString &path,
+                                       int depth) const {
+  // One line each. An object, or an object in a list, is a line of its own
+  // with an expander; open, its lines follow, one step in. A step is about
+  // the width of the expander, so an object's lines start under its name, and
+  // a plain value lines up with the names of objects beside it.
+  constexpr double step = 1.45;
+  const auto line = [](double em) {
+    return QStringLiteral("<p style=\"margin-left:%1em\">").arg(em);
+  };
+  const QString indent = line(depth * step);
+  const QString leaf = line((depth + 1) * step);
+  QString html;
+  for(qsizetype i = 0; i < properties.size(); ++i) {
+    const mdv::Property &p = properties.at(i);
+    const QString key = p.key.toHtmlEscaped();
+    if(!p.children.isEmpty()) {
+      const QString here =
+          path + u'/' + (list ? QStringLiteral("#%1").arg(i) : pathPart(p.key));
+      const bool open = m_openProperties.contains(here);
+      const QString label =
+          list ? itemLabel(p).toHtmlEscaped()
+               : QStringLiteral("<span class=\"key\">%1</span>").arg(key);
+      // All at once: the link is percent-encoded, and a later arg() would
+      // take its "%2F" for a place to fill.
+      html += indent +
+              QStringLiteral("<a href=\"%1\">%2&nbsp;%3 (%4)</a></p>")
+                  .arg(propertyToggleUrl(here).toString(QUrl::FullyEncoded),
+                       chevronHtml(open), label,
+                       QString::number(p.children.size()));
+      if(open) html += propertyTreeHtml(p.children, p.list, here, depth + 1);
+    } else if(list) {
+      html += leaf + p.value.toHtmlEscaped() + QStringLiteral("</p>");
+    } else if(p.raw) {
+      html += leaf +
+              QStringLiteral("<span class=\"key\">%1:</span></p>").arg(key) +
+              QStringLiteral("<p class=\"raw\" style=\"margin-left:%1em\">")
+                  .arg((depth + 2) * step) +
+              p.value.toHtmlEscaped() + QStringLiteral("</p>");
+    } else {
+      html += leaf +
+              QStringLiteral("<span class=\"key\">%1:</span> ").arg(key) +
+              p.value.toHtmlEscaped() + QStringLiteral("</p>");
+    }
+  }
+  return html;
+}
+
 QString DocumentView::propertiesHtml() const {
   if(!propertiesShown()) return {};
 
   // Part of the page rather than a widget above it, so it scrolls away with
   // the text and follows the theme, the fonts and the zoom. Styled by
   // table.properties in content.qss.template.
-  QString chevron;
-  if(const QString family = Codicon::family(); !family.isEmpty()) {
-    chevron =
-        QStringLiteral("<span style=\"font-family:'%1'\">%2</span>")
-            .arg(family, QChar(m_propertiesExpanded ? Codicon::ChevronDown
-                                                    : Codicon::ChevronRight));
-  } else {
-    chevron = m_propertiesExpanded ? QStringLiteral("\u25BE")
-                                   : QStringLiteral("\u25B8");
-  }
   QString html =
       QStringLiteral(
           "<table class=\"properties\" width=\"100%\"><tr>"
           "<th colspan=\"2\"><a href=\"%1\">%2&nbsp;%3</a></th></tr>")
-          .arg(propertiesToggleUrl().toString(), chevron,
+          .arg(propertiesToggleUrl().toString(),
+               chevronHtml(m_propertiesExpanded),
                tr("Properties (%1)").arg(m_properties.size()).toHtmlEscaped());
   if(m_propertiesExpanded) {
     for(const mdv::Property &p : m_properties) {
+      if(!p.children.isEmpty()) {
+        // A nested object, or a list of them: a tree across both columns.
+        html += QStringLiteral("<tr><td class=\"tree\" colspan=\"2\">") +
+                propertyTreeHtml({p}, false, QString(), 0) +
+                QStringLiteral("</td></tr>");
+        continue;
+      }
       html +=
           QStringLiteral("<tr><td class=\"key\">") + p.key.toHtmlEscaped() +
           (p.raw ? QStringLiteral("</td><td class=\"value\"><p class=\"raw\">")

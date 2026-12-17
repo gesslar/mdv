@@ -46,7 +46,8 @@ yourself with **View → Reload**.
 - **Top and bottom:** press `Ctrl+Home` or `Ctrl+End`.
 - **Properties:** some documents begin with a block of details such as a title
   and a date. mdv shows it as a panel above the text. Click the panel's first
-  line to open or close it. Turn it on or off with **View → Show Properties**.
+  line to open or close it. A detail that holds others has an arrow of its own
+  and opens the same way. Turn it on or off with **View → Show Properties**.
 - **Copy code:** point at a code block and click the button in its corner.
 - **Find the file:** the bottom left of the window shows where the document is
   kept. Click it to copy that, or right-click it and choose **Open Containing

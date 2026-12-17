@@ -1857,6 +1857,51 @@ private slots:
   }
 
   // Hidden means gone: no bar, and no raw metadata on the page either.
+  // A nested object is a closed branch with its count; clicking opens it to
+  // its values and any objects inside it, which open the same way. Each item
+  // of a list of objects is a branch of its own, named by its first value.
+  // What is open stays open when the file is read again.
+  void nestedPropertiesOpenAndCloseLikeATree() {
+    const QByteArray yaml = "---\ntitle: T\nsidebar:\n  order: 3\n"
+                            "  badge:\n    text: New\nauthors:\n"
+                            "  - name: Ada\n    url: u\n  - name: Grace\n---\n";
+    DocumentView *view = open(yaml + "\n# Body\n");
+    const auto text = [&] {
+      return browserOf(view)->toPlainText();
+    };
+    view->setPropertiesExpanded(true);
+    QVERIFY(text().contains(QLatin1String("Properties (3)")));
+    QVERIFY(text().contains(QLatin1String("sidebar (2)")));
+    QVERIFY(!text().contains(QLatin1String("order: 3")));
+
+    QVERIFY(clickText(view, QStringLiteral("sidebar (2)")));
+    QVERIFY(text().contains(QLatin1String("order: 3")));
+    QVERIFY(text().contains(QLatin1String("badge (1)")));
+    QVERIFY(!text().contains(QLatin1String("text: New")));
+    QVERIFY(clickText(view, QStringLiteral("badge (1)")));
+    QVERIFY(text().contains(QLatin1String("text: New")));
+
+    QVERIFY(clickText(view, QStringLiteral("authors (2)")));
+    QVERIFY(text().contains(QLatin1String("name: Ada (2)")));
+    QVERIFY(text().contains(QLatin1String("name: Grace (1)")));
+    QVERIFY(!text().contains(QLatin1String("url: u")));
+    QVERIFY(clickText(view, QStringLiteral("name: Ada (2)")));
+    QVERIFY(text().contains(QLatin1String("url: u")));
+
+    // Changed on disk and read again: what was open still is.
+    writeFile(dir(), QStringLiteral("doc.md"), yaml + "\n# Body, again\n");
+    view->reload();
+    QTRY_VERIFY(text().contains(QLatin1String("Body, again")));
+    QVERIFY(text().contains(QLatin1String("text: New")));
+    QVERIFY(text().contains(QLatin1String("url: u")));
+
+    // Closing a branch hides what is inside it, open or not.
+    QVERIFY(clickText(view, QStringLiteral("sidebar (2)")));
+    QVERIFY(!text().contains(QLatin1String("order: 3")));
+    QVERIFY(!text().contains(QLatin1String("text: New")));
+    QVERIFY(text().contains(QLatin1String("url: u")));
+  }
+
   void hiddenPropertiesLeaveNoTrace() {
     DocumentView *view = open(withFrontMatter("# Title\n\nbody\n"));
     QSignalSpy changed(view, &DocumentView::propertiesChanged);

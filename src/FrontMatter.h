@@ -10,9 +10,14 @@
 namespace mdv {
 
 struct Property {
-  QString key;
+  QString key;       // empty for an item of a list
   QString value;     // as a reader sees it: unquoted, lists joined by commas
-  bool raw = false;  // value is YAML source we don't flatten (nested data)
+  bool raw = false;  // value is YAML source we couldn't read, as written
+  // A nested object's own properties, or a list's items when any of them is
+  // an object. Each item has no key, and is an object (its properties here in
+  // turn) or a plain value.
+  QList<Property> children;
+  bool list = false;  // children are a list's items rather than keys
 };
 
 struct FrontMatter {

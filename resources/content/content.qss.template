@@ -204,6 +204,16 @@ table.properties p {
   white-space: pre-wrap;
 }
 
+/* A nested object or a list of them: a tree across both columns, one line
+ * per value, each level indented by the line's own margin
+ * (DocumentView::propertyTreeHtml()). An object's line is the link that opens
+ * and closes it. */
+table.properties td.tree span.key,
+table.properties td.tree a {
+  color: @{heading.foreground};
+  text-decoration: none;
+}
+
 table.properties p.raw {
   font-family: "@{fonts.mono}";
   font-size: 0.92em;
