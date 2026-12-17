@@ -18,7 +18,9 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QScopeGuard>
+#include <QSet>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QStyle>
@@ -28,6 +30,7 @@
 #include <QTimer>
 #include <QtMath>
 
+#include "AboutDialog.h"
 #include "ChromeStyle.h"
 #include "DocumentHarness.h"
 #include "EditorArea.h"
@@ -895,6 +898,7 @@ private slots:
     QString title, text;
     bool hasGitHubButton = false;
     bool websiteLinkOpens = false;
+    QStringList defaultButtons;
     QTimer::singleShot(200, window(), [&] {
       if(auto *dialog =
              qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
@@ -909,6 +913,13 @@ private slots:
                   Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
         hasGitHubButton = dialog->findChild<QPushButton *>(
                               QStringLiteral("viewOnGitHub")) != nullptr;
+        // Tab to each button in turn: Enter must stay Close's.
+        const QList<QPushButton *> all = dialog->findChildren<QPushButton *>();
+        for(QPushButton *focused : all) {
+          focused->setFocus();
+          for(const QPushButton *b : all)
+            if(b->isDefault()) defaultButtons << b->text();
+        }
         dialog->reject();
       }
     });
@@ -920,6 +931,99 @@ private slots:
     QVERIFY(text.contains(QLatin1String("0BSD")));
     QVERIFY(text.contains(QLatin1String("Flatpak")));
     QVERIFY(hasGitHubButton);
+    // Three buttons, and with the focus on any of them the default is Close.
+    QCOMPARE(defaultButtons.size(), 3);
+    for(const QString &name : std::as_const(defaultButtons))
+      QVERIFY2(name.contains(QLatin1String("Close")), qPrintable(name));
+  }
+
+  // What is compiled into mdv asks for its copyright and license to go with
+  // every copy. A package is only the binary, so the page with them is inside
+  // it, and About opens it as a document.
+  void aboutOpensTheThirdPartyNotices() {
+    bool clicked = false;
+    QTimer::singleShot(200, window(), [&] {
+      auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+      if(!dialog) return;
+      if(auto *button = dialog->findChild<QPushButton *>(
+             QStringLiteral("thirdPartyNotices"))) {
+        clicked = true;
+        button->click();
+      } else {
+        dialog->reject();
+      }
+    });
+    menuAction(QStringLiteral("Help"), QStringLiteral("About mdv"))->trigger();
+    QTRY_VERIFY(clicked);
+    settle();
+    QVERIFY(!QApplication::activeModalWidget());
+    QCOMPARE(tabNames(), QStringList({"Third-party notices"}));
+    QCOMPARE(statusButton()->text(), QStringLiteral("Third-party notices"));
+    QVERIFY(recentEntries().isEmpty());
+    const QString page = browserOf(group()->documentAt(0))->toPlainText();
+    for(const char *notice : {
+            "Martin Mit",                                // md4c
+            "Copyright (c) 2018, Joao Paulo Magalhaes",  // rapidyaml, c4core
+            "Copyright (c) 2021 The fast_float authors",
+            "Copyright (c) 2011-2021, Scott Tsai",  // debugbreak
+            "Volker Krause",                        // KSyntaxHighlighting
+            "The above copyright notice and this permission notice",  // MIT
+            "Redistributions in binary form must reproduce",  // BSD-2-Clause
+        })
+      QVERIFY2(page.contains(QLatin1String(notice)), notice);
+
+    // Each license is there to its last line: one of them was cut short.
+    QCOMPARE(page.count(QLatin1String("DEALINGS IN THE SOFTWARE.")) +
+                 page.count(QLatin1String("DEALINGS\nIN THE SOFTWARE.")),
+             4);  // MIT: md4c, rapidyaml, fast_float, KSyntaxHighlighting
+    QCOMPARE(page.count(QLatin1String("POSSIBILITY OF SUCH DAMAGE.")), 1);
+
+    // Every link to a place on the page has that place.
+    const QString source = [] {
+      QFile file(QString::fromLatin1(AboutDialog::noticesPath()));
+      return file.open(QIODevice::ReadOnly | QIODevice::Text)
+                 ? QString::fromUtf8(file.readAll())
+                 : QString();
+    }();
+    static const QRegularExpression link(QStringLiteral("\\]\\(#([^)]+)\\)"));
+    QSet<QString> places;
+    for(const auto &heading : group()->documentAt(0)->headings())
+      places.insert(heading.id);
+    int links = 0;
+    for(auto it = link.globalMatch(source); it.hasNext(); ++links) {
+      const QString id = it.next().captured(1);
+      QVERIFY2(places.contains(id), qPrintable(id));
+    }
+    QVERIFY(links >= 6);
+
+    // Asked for again, it is the same tab; Help beside it keeps its name.
+    QTimer::singleShot(200, window(), [] {
+      if(auto *dialog =
+             qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+        if(auto *button = dialog->findChild<QPushButton *>(
+               QStringLiteral("thirdPartyNotices")))
+          button->click();
+    });
+    menuAction(QStringLiteral("Help"), QStringLiteral("About mdv"))->trigger();
+    settle();
+    QCOMPARE(tabNames(), QStringList({"Third-party notices"}));
+    menuAction(QStringLiteral("Help"), QStringLiteral("mdv Help"))->trigger();
+    settle();
+    QCOMPARE(tabNames(), QStringList({"Third-party notices", "Help"}));
+    group()->closeTab(1);
+    settle();
+
+    // Closing About the ordinary way opens nothing.
+    group()->closeTab(0);
+    settle();
+    QTimer::singleShot(200, window(), [] {
+      if(auto *dialog =
+             qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+        dialog->reject();
+    });
+    menuAction(QStringLiteral("Help"), QStringLiteral("About mdv"))->trigger();
+    settle();
+    QVERIFY(tabNames().isEmpty());
   }
 
   // Every shortcut is bound to exactly one action: a clash makes Qt report

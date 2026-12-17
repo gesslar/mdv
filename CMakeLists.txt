@@ -138,6 +138,27 @@ target_compile_options(mdv_md4c PRIVATE
     $<$<C_COMPILER_ID:MSVC>:/w>)
 set(MD4C mdv_md4c)
 
+# rapidyaml reads front matter. It is vendored in its single-header form under
+# third_party/rapidyaml, pinned to the commit named in the README there, so
+# every package (the offline Flatpak build too) gets the same parser with
+# nothing to download. ryml.cpp compiles its implementation once.
+add_library(mdv_ryml STATIC third_party/rapidyaml/ryml.cpp)
+target_include_directories(mdv_ryml SYSTEM PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/rapidyaml)
+# A tab after a key's colon or a list's dash is read as the space it stands
+# for ("title:<tab>Hello"), which rapidyaml only does when asked. On everything
+# that includes the header, since it changes the parser inside it.
+target_compile_definitions(mdv_ryml PUBLIC RYML_WITH_TAB_TOKENS)
+# Its code for writing a decimal number as text uses std::to_chars, which
+# macOS has from 13.3 and mdv runs from 13.0: there it doesn't compile. With
+# this it uses snprintf. Set everywhere, so every system runs the same code;
+# mdv never asks it to write a number.
+target_compile_definitions(mdv_ryml PUBLIC MDV_RYML_NO_STD_TOCHARS)
+# Third-party code: its warnings aren't ours to act on.
+target_compile_options(mdv_ryml PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-w>
+    $<$<CXX_COMPILER_ID:MSVC>:/w>)
+
 if(WIN32)
     # FetchContent'd subprojects (KSH, ECM) all call install() at
     # configure time. Those rules bake into cmake_install.cmake and CPack
@@ -454,7 +475,7 @@ if(NOT APPLE)
     )
 endif()
 
-target_link_libraries(mdv_core PUBLIC Qt6::Widgets ${MD4C} ${KSH})
+target_link_libraries(mdv_core PUBLIC Qt6::Widgets ${MD4C} mdv_ryml ${KSH})
 
 target_include_directories(mdv_core PUBLIC src)
 

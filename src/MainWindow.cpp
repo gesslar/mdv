@@ -329,6 +329,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   connect(aboutAction, &QAction::triggered, this, [this]() {
     AboutDialog dialog(this);
     dialog.exec();
+    if(dialog.noticesAsked())
+      openFile(QString::fromLatin1(AboutDialog::noticesPath()));
   });
 
   // The system draws the window's frame. On macOS the menu bar is the one at

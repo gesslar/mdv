@@ -1858,6 +1858,201 @@ private slots:
   }
 
   // Hidden means gone: no bar, and no raw metadata on the page either.
+  // A nested object is a closed branch with its count; clicking opens it to
+  // its values and any objects inside it, which open the same way. Each item
+  // of a list of objects is a branch of its own, named by its first value.
+  // What is open stays open when the file is read again.
+  void nestedPropertiesOpenAndCloseLikeATree() {
+    const QByteArray yaml = "---\ntitle: T\nsidebar:\n  order: 3\n"
+                            "  badge:\n    text: New\nauthors:\n"
+                            "  - name: Ada\n    url: u\n  - name: Grace\n---\n";
+    DocumentView *view = open(yaml + "\n# Body\n");
+    const auto text = [&] {
+      return browserOf(view)->toPlainText();
+    };
+    view->setPropertiesExpanded(true);
+    QVERIFY(text().contains(QLatin1String("Properties (3)")));
+    QVERIFY(text().contains(QLatin1String("sidebar (2)")));
+    QVERIFY(!text().contains(QLatin1String("order: 3")));
+
+    QVERIFY(clickText(view, QStringLiteral("sidebar (2)")));
+    QVERIFY(text().contains(QLatin1String("order: 3")));
+    QVERIFY(text().contains(QLatin1String("badge (1)")));
+    QVERIFY(!text().contains(QLatin1String("text: New")));
+    QVERIFY(clickText(view, QStringLiteral("badge (1)")));
+    QVERIFY(text().contains(QLatin1String("text: New")));
+
+    QVERIFY(clickText(view, QStringLiteral("authors (2)")));
+    QVERIFY(text().contains(QLatin1String("name: Ada (2)")));
+    QVERIFY(text().contains(QLatin1String("name: Grace (1)")));
+    QVERIFY(!text().contains(QLatin1String("url: u")));
+    QVERIFY(clickText(view, QStringLiteral("name: Ada (2)")));
+    QVERIFY(text().contains(QLatin1String("url: u")));
+
+    // Changed on disk and read again: what was open still is.
+    writeFile(dir(), QStringLiteral("doc.md"), yaml + "\n# Body, again\n");
+    view->reload();
+    QTRY_VERIFY(text().contains(QLatin1String("Body, again")));
+    QVERIFY(text().contains(QLatin1String("text: New")));
+    QVERIFY(text().contains(QLatin1String("url: u")));
+
+    // Closing a branch hides what is inside it, open or not.
+    QVERIFY(clickText(view, QStringLiteral("sidebar (2)")));
+    QVERIFY(!text().contains(QLatin1String("order: 3")));
+    QVERIFY(!text().contains(QLatin1String("text: New")));
+    QVERIFY(text().contains(QLatin1String("url: u")));
+  }
+
+  // A branch opens whatever its key is made of. The link behind it carries
+  // the path of keys, which has to come back as it went: before, a key not
+  // in ASCII came back as question marks and its branch never opened.
+  void aBranchOpensWhateverItsKeyIs_data() {
+    QTest::addColumn<QString>("key");
+    for(const char *key :
+        {"作者", "émoji", "🎉", "a/b", "a%2Fb", "50%", "a&b=c", "what?", "#tag",
+         "a+b", "two words", "<b>k</b>", "it's \"q\"", "%1 %2"})
+      QTest::newRow(key) << QString::fromUtf8(key);
+  }
+  void aBranchOpensWhateverItsKeyIs() {
+    QFETCH(QString, key);
+    // Two levels of it, so the key is in the path twice.
+    QString quoted = key;
+    quoted = u'"' +
+             quoted.replace(u'\\', QLatin1String("\\\\"))
+                 .replace(u'"', QLatin1String("\\\"")) +
+             u'"';
+    DocumentView *view =
+        open(QStringLiteral("---\n%1:\n  %1:\n    inner: found\n  other: 1\n"
+                            "---\n\n# Body\n")
+                 .arg(quoted)
+                 .toUtf8());
+    const auto text = [&] {
+      return browserOf(view)->toPlainText();
+    };
+    view->setPropertiesExpanded(true);
+    QVERIFY2(text().contains(key + QStringLiteral(" (2)")), qPrintable(text()));
+    QVERIFY(clickText(view, key + QStringLiteral(" (2)")));
+    QVERIFY2(text().contains(QLatin1String("other: 1")), qPrintable(text()));
+    QVERIFY(clickText(view, key + QStringLiteral(" (1)")));
+    QVERIFY2(text().contains(QLatin1String("inner: found")),
+             qPrintable(text()));
+    // And closes again.
+    QVERIFY(clickText(view, key + QStringLiteral(" (2)")));
+    QVERIFY(!text().contains(QLatin1String("other: 1")));
+  }
+
+  // Keys and values are shown as they are written, HTML and all.
+  void theTreeShowsKeysAndValuesAsWritten() {
+    DocumentView *view =
+        open("---\nx:\n  \"<b>k</b>\": \"a & <i>b</i> \\\"q\\\"\"\n"
+             "  list:\n    - name: \"<u>n</u>\"\n      v: 1\n---\n\n# Body\n");
+    const auto text = [&] {
+      return browserOf(view)->toPlainText();
+    };
+    view->setPropertiesExpanded(true);
+    QVERIFY(clickText(view, QStringLiteral("x (2)")));
+    QVERIFY2(text().contains(QLatin1String("<b>k</b>: a & <i>b</i> \"q\"")),
+             qPrintable(text()));
+    QVERIFY(clickText(view, QStringLiteral("list (1)")));
+    QVERIFY2(text().contains(QLatin1String("name: <u>n</u> (2)")),
+             qPrintable(text()));
+  }
+
+  // A list in a list is named by its first value, with no stray ": ".
+  void aListInAListIsNamedByItsFirstValue() {
+    DocumentView *view =
+        open("---\nx:\n  - - a\n    - k: v\n  - - b: 1\n---\n\n# Body\n");
+    const auto text = [&] {
+      return browserOf(view)->toPlainText();
+    };
+    view->setPropertiesExpanded(true);
+    QVERIFY(clickText(view, QStringLiteral("x (2)")));
+    QVERIFY2(text().contains(QLatin1String("a (2)")), qPrintable(text()));
+    QVERIFY2(!text().contains(QLatin1String(": a (2)")), qPrintable(text()));
+  }
+
+  // What is open is the file's: another file in the same view starts closed,
+  // even with the same keys, and a branch that is gone after a reload is
+  // forgotten without harm.
+  void openBranchesBelongToTheFile() {
+    const QByteArray yaml = "---\nsidebar:\n  order: 3\nmore:\n  k: v\n---\n";
+    DocumentView *view = open(yaml + "\n# Body\n");
+    const auto text = [&] {
+      return browserOf(view)->toPlainText();
+    };
+    view->setPropertiesExpanded(true);
+    QVERIFY(clickText(view, QStringLiteral("sidebar (1)")));
+    QVERIFY(clickText(view, QStringLiteral("more (1)")));
+    QVERIFY(text().contains(QLatin1String("order: 3")));
+
+    // The branch is renamed on disk; the other one stays open.
+    writeFile(dir(), QStringLiteral("doc.md"),
+              "---\nsidebars:\n  order: 4\nmore:\n  k: v\n---\n\n# Body\n");
+    view->reload();
+    QTRY_VERIFY(text().contains(QLatin1String("sidebars (1)")));
+    QVERIFY(!text().contains(QLatin1String("order: 4")));
+    QVERIFY(text().contains(QLatin1String("k: v")));
+    QVERIFY(clickText(view, QStringLiteral("sidebars (1)")));
+    QVERIFY(text().contains(QLatin1String("order: 4")));
+
+    // Another file with the same keys.
+    const QString other =
+        writeFile(dir(), QStringLiteral("other.md"), yaml + "\n# Other\n");
+    QVERIFY(view->loadFile(other));
+    view->setPropertiesExpanded(true);
+    QVERIFY(text().contains(QLatin1String("sidebar (1)")));
+    QVERIFY(!text().contains(QLatin1String("order: 3")));
+    QVERIFY(!text().contains(QLatin1String("k: v")));
+  }
+
+  // Right-clicking a branch gives the menu for text: its link only opens
+  // and closes it, and is nothing to copy. Qt lists "Copy Link Location" for
+  // any page with links, and greys it out where there is none.
+  void aBranchHasNoLinkToCopy() {
+    DocumentView *view =
+        open("---\nsidebar:\n  order: 3\n---\n\n[site](https://example.com)\n");
+    view->setPropertiesExpanded(true);
+    // Whether "Copy Link Location" can be chosen there; nothing if no menu.
+    const auto canCopyLinkAt = [&](const QString &words) {
+      QTextBrowser *b = browserOf(view);
+      QTextCursor mid(b->document());
+      mid.setPosition(b->document()->find(words).selectionStart() + 2);
+      std::optional<bool> enabled;
+      QTimer::singleShot(100, view, [&enabled] {
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        if(!menu) return;
+        for(const QAction *a : menu->actions())
+          if(QString(a->text()).remove(u'&') ==
+             QLatin1String("Copy Link Location"))
+            enabled = a->isEnabled();
+        menu->close();
+      });
+      emit b->customContextMenuRequested(b->cursorRect(mid).center());
+      return enabled;
+    };
+    QCOMPARE(canCopyLinkAt(QStringLiteral("site")), std::optional(true));
+    QCOMPARE(canCopyLinkAt(QStringLiteral("sidebar (1)")),
+             std::optional(false));
+    QCOMPARE(canCopyLinkAt(QStringLiteral("Properties (1)")),
+             std::optional(false));
+  }
+
+  // Front matter that isn't valid YAML is shown as written, as plain text,
+  // with no count in the title; the document below is untouched.
+  void unreadableFrontMatterShowsAsWritten() {
+    DocumentView *view =
+        open("---\ntitle: Lights: a guide\n---\n\n# Body\n\ntext\n");
+    const auto text = [&] {
+      return browserOf(view)->toPlainText();
+    };
+    QVERIFY(view->hasProperties());
+    view->setPropertiesExpanded(true);
+    QVERIFY(text().contains(QLatin1String("Properties")));
+    QVERIFY(!text().contains(QLatin1String("Properties (")));
+    QVERIFY(text().contains(QLatin1String("title: Lights: a guide")));
+    QVERIFY(text().contains(QLatin1String("Body")));
+  }
+
   void hiddenPropertiesLeaveNoTrace() {
     DocumentView *view = open(withFrontMatter("# Title\n\nbody\n"));
     QSignalSpy changed(view, &DocumentView::propertiesChanged);

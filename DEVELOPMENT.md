@@ -18,6 +18,28 @@
 > mdv, on every platform. It is pinned because the fix that keeps tabs in code
 > blocks isn't in a release yet (see the comment in `CMakeLists.txt`). The first
 > configure therefore needs `git` and network.
+>
+> **rapidyaml** (the YAML parser that reads front matter) is vendored in
+> `third_party/rapidyaml` in its single-header form, pinned to commit
+> `788786b` (2026-12-16) and compiled into mdv on every platform; nothing is
+> downloaded for it. `third_party/rapidyaml/README.md` says how to move the
+> pin. Front matter that rapidyaml can't read is shown as written, as plain
+> text, in the Properties panel.
+>
+> One known gap, to come back to: in an inline object over several lines,
+> rapidyaml takes a comment that comes before an indented comma on the next
+> line as part of the value. `x: {a: 1 # note` followed by ` , b: 2}` gives
+> `a` the value `1 # note`. It is reported upstream as
+> [biojppm/rapidyaml#739](https://github.com/biojppm/rapidyaml/issues/739),
+> where its author confirmed it and has a fix on the way. Once that is merged,
+> move the pin past it and add the input to the front matter tests in
+> `tests/tst_markdown.cpp`.
+>
+> The same with the comma at the margin (`, b: 2}` with no space before it)
+> is not a gap: a line of an inline object has to be indented further than
+> the key it belongs to, so that isn't YAML. Some parsers let it pass, and
+> rapidyaml did until recently. mdv doesn't take that block for front matter
+> at all, since a line starting with a comma isn't shaped like a key.
 
 ## Installing dependencies
 

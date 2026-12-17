@@ -9,6 +9,7 @@
 #include <QList>
 #include <QPair>
 #include <QPoint>
+#include <QSet>
 #include <QSizeF>
 #include <QString>
 #include <QWidget>
@@ -113,6 +114,10 @@ public:
   void setPropertiesVisible(bool on);
   bool propertiesExpanded() const { return m_propertiesExpanded; }
   void setPropertiesExpanded(bool on);
+  // The branches of the Properties tree that are open, each by its path of
+  // keys. For a second view of the same file to open the same ones.
+  QSet<QString> openProperties() const { return m_openProperties; }
+  void setOpenProperties(const QSet<QString> &paths);
 
   // Basename of the loaded file, or a placeholder if none.
   QString displayName() const;
@@ -237,9 +242,17 @@ private:
   bool m_propertiesVisible = true;
   bool m_propertiesExpanded = false;
   QList<mdv::Property> m_properties;
+  // Nested objects in the panel that are open, by their path of keys. Kept
+  // while the same file is shown, so a reload leaves them as they were.
+  QSet<QString> m_openProperties;
   // The page without its Properties panel, kept so the panel can change
   // without re-reading the file. Only held when there is front matter.
   QString m_bodyHtml;
+
+  // The lines of a nested part of the Properties panel: <properties> are an
+  // object's, or a list's items if <list>. <path> names where they are.
+  QString propertyTreeHtml(const QList<mdv::Property> &properties, bool list,
+                           const QString &path, int depth) const;
 
   // Put a rendered document, with its Properties panel, into the browser.
   // Change the page in the browser to show this, where only part of it is

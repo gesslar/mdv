@@ -29,7 +29,8 @@ The packages and repositories are signed with the key published at
   with offline-only viewing
 - **Front matter** — the `---` block of metadata some documents open with shows
   as a Properties panel above the text: a single line you can expand, or hide
-  from the View menu, with its own row in the outline
+  from the View menu, with its own row in the outline. Nested objects and lists
+  of them open as a tree
 - **Content themes** — swappable color/spacing themes for the rendered
   document; eight bundled as four light/dark pairs, following the system's
   light or dark setting by default, and you can author your own
@@ -106,5 +107,5 @@ theme for both. Authoring your own is a small JSON file — see
 
 `mdv` is released under the [0BSD](LICENSE.txt) license.
 
-It builds on Qt, md4c, KSyntaxHighlighting, Codicons and Twemoji.
+It builds on Qt, md4c, rapidyaml, KSyntaxHighlighting, Codicons and Twemoji.
 **[THIRDPARTY.md](THIRDPARTY.md)** lists every component and its license.

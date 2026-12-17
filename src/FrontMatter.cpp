@@ -1,20 +1,21 @@
 #include "FrontMatter.h"
 
+#include <algorithm>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include <QByteArray>
 #include <QRegularExpression>
 #include <QStringList>
 
-#include <algorithm>
-#include <optional>
+#include <ryml_all.hpp>
 
 namespace mdv {
 
 namespace {
-
-qsizetype indentOf(const QString &line) {
-  qsizetype n = 0;
-  while(n < line.size() && line[n] == u' ') ++n;
-  return n;
-}
 
 bool isBlank(const QString &line) { return line.trimmed().isEmpty(); }
 
@@ -22,180 +23,261 @@ bool isComment(const QString &line) {
   return line.trimmed().startsWith(QLatin1Char('#'));
 }
 
-bool isListItem(const QString &line) {
-  const QString t = line.trimmed();
-  return t == QLatin1String("-") || t.startsWith(QLatin1String("- "));
+// How deep nested objects and lists are shown as a tree. Deeper ones are shown
+// as the YAML they were written in.
+constexpr int kDeepest = 16;
+
+// How deep a block may nest and be read at all. Deeper, the whole block is
+// shown as written. It is rapidyaml's own limit for writing a node back out,
+// which is how a branch below kDeepest is shown.
+constexpr std::size_t kDeepestRead = ryml::EmitOptions::max_depth_default;
+
+// How many values a block may come to, once its aliases stand for what they
+// name. More, and the whole block is shown as written.
+constexpr std::size_t kMostValues = 100000;
+
+// And how much text those values may come to, keys included, in bytes. One
+// long value named by thousands of aliases is few values and a great deal of
+// text, each alias a copy of it.
+constexpr std::size_t kMostText = 8 * 1024 * 1024;
+
+// rapidyaml reports an error by calling a handler that must not return; by
+// default that aborts. These throw instead, so that a block it can't read is
+// only shown as written.
+struct YamlError : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+
+[[noreturn]] void throwBasic(ryml::csubstr msg,
+                             ryml::ErrorDataBasic const & /*where*/,
+                             void * /*user*/) {
+  throw YamlError(std::string(msg.str, msg.len));
+}
+[[noreturn]] void throwParse(ryml::csubstr msg,
+                             ryml::ErrorDataParse const & /*where*/,
+                             void * /*user*/) {
+  throw YamlError(std::string(msg.str, msg.len));
+}
+[[noreturn]] void throwVisit(ryml::csubstr msg,
+                             ryml::ErrorDataVisit const & /*where*/,
+                             void * /*user*/) {
+  throw YamlError(std::string(msg.str, msg.len));
 }
 
-// Length of the quoted string `s` opens with, quotes included; -1 if it is
-// never closed.
-qsizetype quotedLength(const QString &s) {
-  const QChar quote = s.at(0);
-  for(qsizetype i = 1; i < s.size(); ++i) {
-    if(quote == u'"' && s[i] == u'\\') {
-      ++i;
-    } else if(s[i] == quote) {
-      // A doubled single quote is an escaped one.
-      if(quote == u'\'' && i + 1 < s.size() && s[i + 1] == quote) ++i;
-      else return i + 1;
-    }
-  }
-  return -1;
+void useThrowingHandlers() {
+  static const bool done = [] {
+    ryml::Callbacks callbacks;
+    callbacks.set_error_basic(throwBasic)
+        .set_error_parse(throwParse)
+        .set_error_visit(throwVisit);
+    ryml::set_callbacks(callbacks);
+    return true;
+  }();
+  (void)done;
 }
 
-// The text inside a complete quoted string.
-QString unquote(const QString &s) {
-  QString inner = s.sliced(1, s.size() - 2);
-  if(s.at(0) == u'\'')
-    return inner.replace(QLatin1String("''"), QLatin1String("'"));
-  QString out;
-  for(qsizetype i = 0; i < inner.size(); ++i) {
-    if(inner[i] != u'\\' || i + 1 >= inner.size()) {
-      out.append(inner[i]);
-      continue;
+QString text(ryml::csubstr s) {
+  return QString::fromUtf8(s.str, static_cast<qsizetype>(s.len));
+}
+
+// A plain value as a reader sees it: no value is empty, and text over several
+// lines loses the line break YAML keeps at its end.
+QString valueOf(ryml::ConstNodeRef node) {
+  if(!node.has_val()) return {};
+  // `~` and `null` are no value, unless a tag says they are text (`!!str ~`),
+  // which rapidyaml's own test for null doesn't look at.
+  const bool taggedAsText =
+      node.has_val_tag() && ryml::to_tag(node.val_tag()) == ryml::TAG_STR;
+  if(node.val_is_null() && !taggedAsText) return {};
+  QString value = text(node.val());
+  while(value.endsWith(u'\n')) value.chop(1);
+  return value;
+}
+
+QString writtenAs(ryml::ConstNodeRef node) {
+  return QString::fromStdString(ryml::emitrs_yaml<std::string>(node)).trimmed();
+}
+
+QList<Property> propertiesOf(ryml::ConstNodeRef node, int depth);
+
+// One value: plain, a list of plain values (joined by commas), or an object
+// or a list with an object or a list in it, whose parts are its children.
+Property propertyOf(const QString &key, ryml::ConstNodeRef node, int depth) {
+  Property p{.key = key};
+  if(node.is_map()) {
+    if(node.num_children() == 0) return p;
+    if(depth >= kDeepest) {
+      p.value = writtenAs(node);
+      p.raw = true;
+      return p;
     }
-    const QChar c = inner[++i];
-    if(c == u'n') out.append(u'\n');
-    else if(c == u't') out.append(u'\t');
-    else if(c == u'"' || c == u'\\' || c == u'/') out.append(c);
-    else out.append(u'\\').append(c);  // an escape we don't decode: as written
+    p.children = propertiesOf(node, depth + 1);
+    return p;
   }
+  if(node.is_seq()) {
+    bool plain = true;
+    for(ryml::ConstNodeRef item : node.children())
+      plain = plain && !item.is_map() && !item.is_seq();
+    if(plain) {
+      QStringList items;
+      for(ryml::ConstNodeRef item : node.children())
+        if(const QString value = valueOf(item); !value.isEmpty())
+          items << value;
+      p.value = items.join(QStringLiteral(", "));
+      return p;
+    }
+    if(depth >= kDeepest) {
+      p.value = writtenAs(node);
+      p.raw = true;
+      return p;
+    }
+    for(ryml::ConstNodeRef item : node.children())
+      p.children << propertyOf(QString(), item, depth + 1);
+    p.list = true;
+    return p;
+  }
+  p.value = valueOf(node);
+  return p;
+}
+
+QList<Property> propertiesOf(ryml::ConstNodeRef node, int depth) {
+  QList<Property> out;
+  for(ryml::ConstNodeRef child : node.children())
+    out << propertyOf(text(child.key()), child, depth);
   return out;
 }
 
-// Drop a trailing `# comment` from an unquoted value.
-QString withoutComment(const QString &s) {
-  static const QRegularExpression comment(QStringLiteral("(^|\\s)#.*$"));
-  return QString(s).remove(comment).trimmed();
-}
+// How deep the tree nests, how many values it has and how much text they
+// are, once every alias
+// stands for what it names: an alias is counted as its anchor's whole branch,
+// and an alias in that branch as its own, and so on. Walks with the tree's
+// links and no recursion, so that it can be asked of any tree. The numbers
+// stop at <most>: aliases of aliases multiply.
+struct Extent {
+  std::size_t depth = 0;
+  std::size_t values = 0;
+  std::size_t text = 0;  // bytes
+};
 
-// A value that fits on one line and isn't a collection: plain or quoted text.
-// Nothing for anything else.
-std::optional<QString> scalar(const QString &source) {
-  const QString s = source.trimmed();
-  if(s.isEmpty()) return QString();
-  if(s[0] == u'"' || s[0] == u'\'') {
-    const qsizetype length = quotedLength(s);
-    if(length < 0 || !withoutComment(s.sliced(length)).isEmpty()) return {};
-    return unquote(s.first(length));
-  }
-  if(QStringLiteral("[{|>&*!").contains(s[0])) return {};
-  return withoutComment(s);
-}
-
-// `[a, "b, c"]` → its items. Nothing if it is nested or malformed.
-std::optional<QStringList> inlineList(const QString &source) {
-  const QString s = source.trimmed();
-  QStringList items;
-  QString item;
-  bool quoted = false;
-  qsizetype i = 1;
-  const auto finish = [&] {
-    if(quoted || !item.trimmed().isEmpty())
-      items << (quoted ? item : item.trimmed());
-    item.clear();
-    quoted = false;
+Extent extentWhenResolved(const ryml::Tree &tree, std::size_t most) {
+  if(tree.empty()) return {};
+  // Of each node's branch, by id; filled in as the walk leaves the node.
+  std::vector<Extent> of(tree.capacity());
+  std::unordered_map<std::string, Extent> anchors;
+  const auto name = [](ryml::csubstr s) {
+    if(s.begins_with('*')) s = s.sub(1);
+    return std::string(s.str, s.len);
   };
-  for(; i < s.size(); ++i) {
-    const QChar c = s[i];
-    if(c == u']') break;
-    if(c == u'[' || c == u'{' || c == u'}') return {};
-    if(c == u',') {
-      finish();
-    } else if((c == u'"' || c == u'\'') && item.trimmed().isEmpty() &&
-              !quoted) {
-      const QString rest = s.sliced(i);
-      const qsizetype length = quotedLength(rest);
-      if(length < 0) return {};
-      item = unquote(rest.first(length));
-      quoted = true;
-      i += length - 1;
-    } else if(quoted) {
-      if(!c.isSpace()) return {};
-    } else if(c == u'#' && (item.isEmpty() || item.back().isSpace())) {
-      return {};  // a comment inside the list
-    } else {
-      item.append(c);
+  // A key can be named too ("&k long key: 1", then "*k : 2"): how long each
+  // such key is.
+  std::unordered_map<std::string, std::size_t> keys;
+  // How long a node's key is, as it will be: its own, or the one it names.
+  const auto keyLength = [&](ryml::id_type node) -> std::size_t {
+    if(!tree.has_key(node)) return 0;
+    if(tree.is_key_ref(node)) {
+      const auto found = keys.find(name(tree.key_ref(node)));
+      if(found != keys.end()) return found->second;
     }
-  }
-  if(i >= s.size() || !withoutComment(s.sliced(i + 1)).isEmpty()) return {};
-  finish();
-  return items;
-}
-
-// The lines with their common indentation removed, as one string.
-QString dedented(QStringList lines) {
-  while(!lines.isEmpty() && isBlank(lines.last())) lines.removeLast();
-  qsizetype indent = -1;
-  for(const QString &line : std::as_const(lines)) {
-    if(isBlank(line)) continue;
-    indent = indent < 0 ? indentOf(line) : std::min(indent, indentOf(line));
-  }
-  for(QString &line : lines)
-    line = line.sliced(std::min(std::max<qsizetype>(indent, 0), line.size()));
-  return lines.join(QLatin1Char('\n'));
-}
-
-// Build the property from the text after the colon and the lines below it.
-Property makeProperty(const QString &key, const QString &inlineValue,
-                      const QStringList &below) {
-  const bool hasBelow = std::ranges::any_of(below, [](const QString &line) {
-    return !isBlank(line) && !isComment(line);
-  });
-  const auto asWritten = [&] {
-    QString source = inlineValue.trimmed();
-    const QString rest = dedented(below);
-    if(!source.isEmpty() && !rest.isEmpty()) source.append(u'\n');
-    return Property{.key = key, .value = source + rest, .raw = true};
+    return tree.key(node).len;
+  };
+  const auto capped = [most](std::size_t n) {
+    return std::min(n, most);
   };
 
-  // Multi-line text: `|` keeps its line breaks, `>` folds them into spaces.
-  static const QRegularExpression blockText(
-      QStringLiteral("^([|>])[+-]?\\s*(?:#.*)?$"));
-  if(const auto m = blockText.match(inlineValue.trimmed()); m.hasMatch()) {
-    QString text = dedented(below);
-    if(m.captured(1) == QLatin1String(">")) {
-      static const QRegularExpression fold(
-          QStringLiteral("(?<!\\n)\\n(?!\\n)"));
-      text.replace(fold, QStringLiteral(" "));
+  const ryml::id_type root = tree.root_id();
+  ryml::id_type node = root;
+  while(true) {
+    if(tree.has_children(node)) {
+      node = tree.first_child(node);
+      continue;
     }
-    return {.key = key, .value = text};
-  }
-
-  if(inlineValue.trimmed().startsWith(QLatin1Char('['))) {
-    const QString all =
-        (QStringList(inlineValue) + below).join(QLatin1Char(' '));
-    if(const auto items = inlineList(all))
-      return {.key = key, .value = items->join(QStringLiteral(", "))};
-    return asWritten();
-  }
-
-  if(!hasBelow) {
-    if(const auto value = scalar(inlineValue))
-      return {.key = key, .value = *value};
-    return asWritten();
-  }
-
-  // A plain list, one `- item` per line.
-  if(withoutComment(inlineValue).isEmpty()) {
-    static const QRegularExpression nestedKey(QStringLiteral(":(\\s|$)"));
-    QStringList items;
-    qsizetype indent = -1;
-    for(const QString &line : below) {
-      if(isBlank(line) || isComment(line)) continue;
-      if(indent < 0) indent = indentOf(line);
-      if(!isListItem(line) || indentOf(line) != indent) return asWritten();
-      const QString item = line.trimmed().sliced(1).trimmed();
-      const auto value = scalar(item);
-      const bool quoted = item.startsWith(QLatin1Char('"')) ||
-                          item.startsWith(QLatin1Char('\''));
-      if(!value || isListItem(item) || (!quoted && item.contains(nestedKey)))
-        return asWritten();
-      if(!value->isEmpty()) items << *value;
+    // A leaf: itself, or the branch it is an alias of. One defined later, or
+    // not at all, is left for resolve() to refuse.
+    of[node] = {.depth = 0, .values = 1, .text = 0};
+    if(tree.is_val_ref(node)) {
+      const auto found = anchors.find(name(tree.val_ref(node)));
+      if(found != anchors.end()) of[node] = found->second;
+    } else if(tree.has_val(node)) {
+      of[node].text = capped(tree.val(node).len);
     }
-    return {.key = key, .value = items.join(QStringLiteral(", "))};
+    // Leave it, and every parent it was the last child of.
+    while(true) {
+      if(tree.has_val_anchor(node))
+        anchors[name(tree.val_anchor(node))] = of[node];
+      if(node == root) return of[root];
+      const ryml::id_type parent = tree.parent(node);
+      of[parent].depth = capped(std::max(of[parent].depth, of[node].depth + 1));
+      of[parent].values = capped(of[parent].values + of[node].values);
+      if(tree.has_key_anchor(node))
+        keys[name(tree.key_anchor(node))] = tree.key(node).len;
+      of[parent].text =
+          capped(of[parent].text + of[node].text + keyLength(node));
+      if(tree.next_sibling(node) != ryml::NONE) {
+        node = tree.next_sibling(node);
+        break;
+      }
+      node = parent;
+      of[node].values = capped(of[node].values + 1);  // itself
+    }
   }
-  return asWritten();
+}
+
+// What front matter between the fences reads as: the root's keys, in order.
+// Nothing if the block reads as YAML that isn't keys (a document that only
+// opens with a rule); throws YamlError if it doesn't read at all.
+std::optional<QList<Property>> parseBlock(const QString &block) {
+  useThrowingHandlers();
+  const QByteArray utf8 = block.toUtf8();
+  ryml::Tree tree = ryml::parse_in_arena(
+      ryml::csubstr(utf8.constData(), static_cast<size_t>(utf8.size())));
+  // rapidyaml reads any depth without recursion, but what it does with the
+  // tree afterwards (resolve() here, writing a node back out) calls itself
+  // once per level: a few hundred thousand brackets would run it off the end
+  // of the stack and close mdv. So would far fewer through aliases, each
+  // nested and naming the one before, which only become depth in resolve();
+  // and aliases of aliases can ask for more values than there is memory.
+  // Nothing that deep or that large is metadata.
+  const Extent extent = extentWhenResolved(
+      tree, std::max({kDeepestRead, kMostValues, kMostText}) + 1);
+  if(extent.depth > kDeepestRead) throw YamlError("nested too deep to read");
+  if(extent.values > kMostValues || extent.text > kMostText)
+    throw YamlError("too large to read");
+  tree.resolve();  // anchors and aliases: an alias shows what it stands for
+  const ryml::ConstNodeRef root = tree.crootref();
+  if(!root.is_map()) return std::nullopt;
+  return propertiesOf(root, 0);
+}
+
+// Whether lines that don't read as YAML are still shaped like front matter:
+// every line at the margin a `key:`, a list item under a key with no value of
+// its own, or the closing bracket of an inline list or object begun above;
+// anything indented carries on what is above it. The test the parser before
+// rapidyaml made, so that a document which opens with a rule, a line of prose
+// and another rule isn't taken for front matter.
+bool looksLikeKeys(const QStringList &lines) {
+  static const QRegularExpression keyLine(QStringLiteral(
+      "^(\"[^\"]+\"|'[^']+'|[^\\s\"'#\\[\\]{}&*!|>%@`,?-].*?)\\s*:"
+      "(?:\\s+(.*))?$"));
+  bool anyKey = false;
+  bool keyHasValue = true;
+  QString value;
+  for(const QString &line : lines) {
+    if(isBlank(line) || isComment(line) || line.at(0).isSpace()) continue;
+    if(const auto m = keyLine.match(line); m.hasMatch()) {
+      anyKey = true;
+      value = m.captured(2).trimmed();
+      keyHasValue = !value.isEmpty() && !value.startsWith(u'#');
+      continue;
+    }
+    const bool listItem =
+        line == QLatin1String("-") || line.startsWith(QLatin1String("- "));
+    if(listItem && anyKey && !keyHasValue) continue;
+    if((line.startsWith(u']') && value.startsWith(u'[')) ||
+       (line.startsWith(u'}') && value.startsWith(u'{')))
+      continue;
+    return false;
+  }
+  return anyKey;
 }
 
 }  // namespace
@@ -217,53 +299,31 @@ FrontMatter parseFrontMatter(const QString &text) {
   const QLatin1String fence("---");
   if(nextLine() != fence) return {};
 
-  // `key:` then a space or the end of the line. The key may be quoted.
-  static const QRegularExpression keyLine(QStringLiteral(
-      "^(\"[^\"]+\"|'[^']+'|[^\\s\"'#\\[\\]{}&*!|>%@`,?-].*?)\\s*:"
-      "(?:\\s+(.*))?$"));
-
-  FrontMatter result;
-  QString key;
-  QString inlineValue;
-  QStringList below;
-  const auto finish = [&] {
-    if(!key.isEmpty())
-      result.properties << makeProperty(key, inlineValue, below);
-    below.clear();
-  };
-
+  QStringList lines;
   bool first = true;
   while(const auto line = nextLine()) {
     if(first && isBlank(*line)) return {};
     first = false;
-    if(*line == fence || *line == QLatin1String("...")) {
-      finish();
-      if(!result.properties.isEmpty()) result.bodyStart = pos;
-      return result;
-    }
-    // Below a key, an indented line carries on its value. At the margin only a
-    // list can, under a key with no value of its own (an &anchor or !tag only
-    // labels the list), and the closing bracket of an inline collection.
-    static const QRegularExpression noValue(
-        QStringLiteral("^(?:[&!]\\S*(?:\\s+|$))*$"));
-    const QString own = withoutComment(inlineValue);
-    const bool continues =
-        isBlank(*line) || line->at(0).isSpace() ||
-        (isListItem(*line) && noValue.match(own).hasMatch()) ||
-        (line->startsWith(u']') && own.startsWith(u'[')) ||
-        (line->startsWith(u'}') && own.startsWith(u'{'));
-    if(continues) {
-      if(key.isEmpty() && !isBlank(*line)) return {};
-      below << *line;
+    if(*line != fence && *line != QLatin1String("...")) {
+      lines << *line;
       continue;
     }
-    if(isComment(*line)) continue;
-    const auto m = keyLine.match(*line);
-    if(!m.hasMatch()) return {};
-    finish();
-    key = m.captured(1);
-    if(key[0] == u'"' || key[0] == u'\'') key = unquote(key);
-    inlineValue = m.captured(2);
+
+    const QString block = lines.join(u'\n');
+    FrontMatter result;
+    try {
+      const auto properties = parseBlock(block);
+      if(!properties) return {};
+      result.properties = *properties;
+    } catch(const YamlError &) {
+      // A block that doesn't read as YAML is front matter, shown as written,
+      // only if it is shaped like keys; otherwise it is a document that opens
+      // with a rule.
+      if(!looksLikeKeys(lines)) return {};
+      result.properties = {Property{.value = block, .raw = true}};
+    }
+    if(!result.properties.isEmpty()) result.bodyStart = pos;
+    return result;
   }
   return {};  // never closed
 }

@@ -704,6 +704,9 @@ void EditorGroup::populateTabContextMenu(QMenu *menu, DocumentView *doc) {
       delete clone;
       return;
     }
+    // And the same branches of it open, or the page above the anchor would
+    // be shorter here than there.
+    clone->setOpenProperties(doc->openProperties());
     clone->scrollToAnchor(anchor);
     area->splitWith(this, side, clone);
     // Source's layout changed too (it just got narrower) — re-anchor it
