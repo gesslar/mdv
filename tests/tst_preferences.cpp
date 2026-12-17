@@ -1135,6 +1135,9 @@ private slots:
     QTest::newRow("an injectTo of things that aren't names")
         << QByteArray(R"j("injectionSelector":"comment","injectTo":[1,null])j")
         << "injectTo";
+    QTest::newRow("an injectTo of empty names")
+        << QByteArray(R"j("injectionSelector":"comment","injectTo":["", " "])j")
+        << "injectTo";
   }
   void aGrammarThatCanAddToNothingIsListedAsUnusable() {
     QFETCH(QByteArray, keys);

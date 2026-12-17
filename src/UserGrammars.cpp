@@ -28,11 +28,14 @@ const QStringList &fileFilters() {
   return filters;
 }
 
+// The names in a list: its entries that are text, and not blank. An empty
+// name is no language's, and no alias anyone can write.
 QStringList strings(const QJsonValue &json) {
   QStringList out;
   const QJsonArray list = json.toArray();
   for(const QJsonValue value : list)
-    if(value.isString()) out << value.toString();
+    if(value.isString() && !value.toString().trimmed().isEmpty())
+      out << value.toString();
   return out;
 }
 
