@@ -174,6 +174,10 @@ using Selector = QList<SelectorPart>;
 
 Selector parseSelector(const QString &text) {
   Selector out;
+  // Groups and alternatives aren't read: better no injection than a wrong one.
+  // The whole selector goes, since a group can hold commas of its own.
+  if(text.contains(u'(') || text.contains(u')') || text.contains(u'|'))
+    return out;
   for(const QString &piece : text.split(u',', Qt::SkipEmptyParts)) {
     QString rest = piece.trimmed();
     SelectorPart part;
@@ -182,10 +186,6 @@ Selector parseSelector(const QString &text) {
       part.first = rest.at(0) == u'L';
       rest = rest.mid(2).trimmed();
     }
-    // Groups and alternatives aren't read: better no injection than a wrong
-    // one.
-    if(rest.contains(u'(') || rest.contains(u')') || rest.contains(u'|'))
-      continue;
     QStringList *into = &part.path;
     for(QString token : rest.split(u' ', Qt::SkipEmptyParts)) {
       if(token.startsWith(u'-')) {
@@ -216,9 +216,11 @@ bool pathMatches(const QStringList &path, const QStringList &scopes) {
   return next == path.size();
 }
 
-// Null if the selector doesn't match; otherwise whether it was marked "L:".
+// Null if the selector doesn't match; otherwise whether any part that matches
+// is marked "L:".
 std::optional<bool> selectorMatches(const Selector &selector,
                                     const QStringList &scopes) {
+  std::optional<bool> first;
   for(const SelectorPart &part : selector) {
     if(!pathMatches(part.path, scopes)) continue;
     const bool excluded =
@@ -226,9 +228,9 @@ std::optional<bool> selectorMatches(const Selector &selector,
                     [&](const QStringList &path) {
                       return !path.isEmpty() && pathMatches(path, scopes);
                     });
-    if(!excluded) return part.first;
+    if(!excluded) first = first.value_or(false) || part.first;
   }
-  return std::nullopt;
+  return first;
 }
 
 // One line being read. Remembers where each expression matches next, which
@@ -275,14 +277,17 @@ public:
     m_base = addGrammar(grammar);
     const QString scope = grammar.value(QLatin1String("scopeName")).toString();
 
-    // The grammar's own, keyed by selector.
+    // The grammar's own, keyed by selector. Each is one rule, which may be a
+    // match or begin rule itself or only hold patterns, so it is wrapped in a
+    // group whose one pattern it is.
     const QJsonObject own =
         grammar.value(QLatin1String("injections")).toObject();
     for(auto it = own.begin(); it != own.end(); ++it) {
       const Selector selector = parseSelector(it.key());
       if(selector.isEmpty() || !it->isObject()) continue;
-      m_injections.push_back(
-          {selector, addRule(it->toObject(), m_base->repository)});
+      const QJsonObject group{
+          {QLatin1String("patterns"), QJsonArray{it->toObject()}}};
+      m_injections.push_back({selector, addRule(group, m_base->repository)});
     }
     // Grammars of their own.
     for(const QJsonObject &injection : injections) {

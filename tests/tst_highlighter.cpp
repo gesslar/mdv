@@ -524,6 +524,15 @@ private slots:
         << "{co:// @param}";
     QTest::newRow("groups aren't read")
         << "(comment.line)" << "" << "// @param" << "{co:// @param}";
+    // The whole selector goes, or a part inside the group would be read as
+    // a selector of its own.
+    QTest::newRow("a group with commas isn't read at all")
+        << "source.host - (string, comment.line, meta)" << "" << "// @param"
+        << "{co:// @param}";
+    // Any part that matches and is marked "L:" puts it first.
+    QTest::newRow("L: on a later part that matches")
+        << "comment, L:comment.block.documentation" << "" << "/** @param */"
+        << "{co:/** }{kw:@param}{co: */}";
   }
 
   void anInjectionAddsWhereItsSelectorMatches() {
@@ -537,17 +546,37 @@ private slots:
     QCOMPARE(hostLine(code), expected);
   }
 
-  // "injections" inside a grammar work the same way.
+  // "injections" inside a grammar work the same way, whether an entry holds
+  // patterns or is a rule itself.
+  void aGrammarsOwnInjectionsWork_data() {
+    QTest::addColumn<QString>("injection");
+    QTest::addColumn<QString>("code");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("patterns")
+        << "{'patterns':[{'match':'TODO','name':'keyword.todo'}]}"
+        << "// a TODO TODO" << "{co:// a }{kw:TODO}{co: }{kw:TODO}";
+    QTest::newRow("a match rule")
+        << "{'match':'TODO','name':'keyword.todo'}" << "// a TODO TODO"
+        << "{co:// a }{kw:TODO}{co: }{kw:TODO}";
+    // A begin rule keeps its begin: what is inside it needs the "<" first.
+    QTest::newRow("a begin rule")
+        << "{'begin':'<','end':'>','patterns':[{'match':'TODO',"
+           "'name':'keyword.todo'}]}"
+        << "// TODO <TODO>" << "{co:// TODO <}{kw:TODO}{co:>}";
+  }
+
   void aGrammarsOwnInjectionsWork() {
+    QFETCH(QString, injection);
+    QFETCH(QString, code);
+    QFETCH(QString, expected);
     useShortNames();
     addGrammar(QStringLiteral("host.json"),
                QStringLiteral("'scopeName':'source.host','patterns':["
                               "{'begin':'//','end':'$',"
                               "'name':'comment.line.host'}],"
-                              "'injections':{'L:comment.line':{'patterns':["
-                              "{'match':'TODO','name':'keyword.todo'}]}}"));
-    QCOMPARE(hostLine(QStringLiteral("// a TODO TODO")),
-             QStringLiteral("{co:// a }{kw:TODO}{co: }{kw:TODO}"));
+                              "'injections':{'L:comment.line':%1}")
+                   .arg(injection));
+    QCOMPARE(hostLine(code), expected);
   }
 
   // A grammar that adds to others is no language of its own: its file name
