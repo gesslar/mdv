@@ -528,6 +528,27 @@ private slots:
     QCOMPARE(fm.properties[300].children[0].value, QStringLiteral("1"));
   }
 
+  // A long key can be named as well, and is counted the same. Its first line
+  // isn't shaped like a key, so the block isn't taken for front matter; what
+  // matters is that it isn't read into twenty copies of the key.
+  void frontMatterWithALongKeyNamedManyTimesIsNotRead() {
+    QString yaml =
+        QStringLiteral("&k ") + QString(1 << 20, u'k') + QStringLiteral(": 1");
+    for(int i = 0; i < 20; ++i)
+      yaml += QStringLiteral("\nc%1: {*k : 1}").arg(i);
+    const mdv::FrontMatter fm = mdv::parseFrontMatter(
+        QStringLiteral("---\n") + yaml + QStringLiteral("\n---\n# Body\n"));
+    QCOMPARE(fm.bodyStart, 0);
+    QVERIFY(fm.properties.isEmpty());
+    // Named twice, it is within the limit and read.
+    const mdv::FrontMatter few = mdv::parseFrontMatter(
+        QStringLiteral("---\n&k ") + QString(1 << 20, u'k') +
+        QStringLiteral(": 1\na: {*k : 1}\nb: {*k : 2}\n---\n# Body\n"));
+    QCOMPARE(few.properties.size(), 3);
+    QCOMPARE(few.properties[2].children.size(), 1);
+    QCOMPARE(few.properties[2].children[0].key.size(), 1 << 20);
+  }
+
   // A long value named a few times is still read: it is the total that counts.
   void frontMatterWithALongValueNamedAFewTimesStillReads() {
     const mdv::FrontMatter fm = mdv::parseFrontMatter(

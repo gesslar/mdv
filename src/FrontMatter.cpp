@@ -168,6 +168,18 @@ Extent extentWhenResolved(const ryml::Tree &tree, std::size_t most) {
     if(s.begins_with('*')) s = s.sub(1);
     return std::string(s.str, s.len);
   };
+  // A key can be named too ("&k long key: 1", then "*k : 2"): how long each
+  // such key is.
+  std::unordered_map<std::string, std::size_t> keys;
+  // How long a node's key is, as it will be: its own, or the one it names.
+  const auto keyLength = [&](ryml::id_type node) -> std::size_t {
+    if(!tree.has_key(node)) return 0;
+    if(tree.is_key_ref(node)) {
+      const auto found = keys.find(name(tree.key_ref(node)));
+      if(found != keys.end()) return found->second;
+    }
+    return tree.key(node).len;
+  };
   const auto capped = [most](std::size_t n) {
     return std::min(n, most);
   };
@@ -196,8 +208,10 @@ Extent extentWhenResolved(const ryml::Tree &tree, std::size_t most) {
       const ryml::id_type parent = tree.parent(node);
       of[parent].depth = capped(std::max(of[parent].depth, of[node].depth + 1));
       of[parent].values = capped(of[parent].values + of[node].values);
-      of[parent].text = capped(of[parent].text + of[node].text +
-                               (tree.has_key(node) ? tree.key(node).len : 0));
+      if(tree.has_key_anchor(node))
+        keys[name(tree.key_anchor(node))] = tree.key(node).len;
+      of[parent].text =
+          capped(of[parent].text + of[node].text + keyLength(node));
       if(tree.next_sibling(node) != ryml::NONE) {
         node = tree.next_sibling(node);
         break;
