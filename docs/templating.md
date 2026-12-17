@@ -40,21 +40,25 @@ runs `wrapBlockquotes` then `highlightCodeBlocks` (`src/Markdown.cpp`):
    constraint behind the template's whole shape: **Qt renders the CSS box model
    (border + padding) only on table cells, never on block elements.** A `border`
    or `padding` on `<pre>` or `<blockquote>` is silently dropped, so those frames
-   live on the wrapping cell instead (`table.codeblock td`, `table.blockquote
-   td`). Full width comes from the HTML `width="100%"` attribute — Qt ignores CSS
-   `width` on tables. A blockquote's own `<blockquote>` tags are dropped, so
+   live on the wrapping cell instead (`table.codeblock td`, `td.quote`). Full
+   width comes from the HTML `width="100%"` attribute — Qt ignores CSS `width`
+   on tables. A blockquote's own `<blockquote>` tags are dropped, so
    the table *is* the quote: inside the cell the element would only add an
    empty block, drawn as a blank line above a code block or nested quote that
    opens the quote. The cell's rule therefore carries the quote's text colour
-   too. Every level of quote becomes its own table, paired with its closing tag
-   by tracking depth (a regex can't match balanced nesting), so a quote inside
-   a quote draws a bar and inset of its own. The inner ones are
+   too. Every level of quote becomes its own table, so a quote inside a quote
+   draws a bar and inset of its own. Only the tags md4c itself wrote are
+   read: they are marked as they come out of it, and are always in pairs,
+   which HTML written in a document need not be. The inner ones are
    `<table class="blockquote nested">`, and `table.blockquote.nested` gives
    them a top margin only: they sit inside the outer quote's padding, and a
    paragraph after one brings its own margin, which Qt adds to any other
-   rather than collapsing the two. A code block inside a quote has both tables' `td` rules
-   matching its cell, so `table.blockquote table.codeblock td` restates the
-   code frame to keep it on top.
+   rather than collapsing the two. The quote's cell has a class of its own,
+   `<td class="quote">`, and the quote's rules name it: `table.blockquote td`
+   would also match every cell inside the quote, and paint its bar and fill on
+   a code block or a table there. A callout's cell and title carry its kind
+   as well (`<td class="quote note">`, `<p class="callout-title note">`), so
+   a callout inside another keeps its own colour.
 2. **Code-block tokens become inline `<span style>`** — emitted by the
    KSyntaxHighlighting pass and colored from the `syntax.*` palette
    (`src/Highlighter.cpp`). That's why there are no `syntax.*` rules in the
@@ -62,9 +66,10 @@ runs `wrapBlockquotes` then `highlightCodeBlocks` (`src/Markdown.cpp`):
 
 So the template's `pre` and `blockquote` rules are deliberately thin (font,
 whitespace, text color); the visible frames are carried by the `…td` rules.
-The `blockquote` rule only reaches a quote written as raw HTML with
-attributes (`<blockquote cite="…">`), which `wrapBlockquotes` leaves as it is:
-it keeps the quote's text colour, without the bar and fill.
+The `blockquote` rule only reaches a quote written as raw HTML
+(`<blockquote>`, with attributes or without), which `wrapBlockquotes` leaves
+as it is: it keeps the quote's text colour and Qt's own inset, without the
+bar and fill.
 
 ## The template
 
@@ -84,6 +89,10 @@ by prefix:
 | `spacing.*`  | theme JSON `spacing` section        | CSS length strings |
 | `weights.*`  | theme JSON `weights` section        | CSS `font-weight` strings; `heading` defaults to `200` |
 | *(anything else)* | theme JSON `colors` section    | run through `coerceColor` / `compositeOver` |
+
+`@{a|b}` stands for `a`, or `b` where the theme doesn't set `a`; any number of
+keys can be listed. The callout rules use it so that a theme without callout
+colours gets the blockquote's: `@{callout.note|blockquote.border}`.
 
 ### `fonts.*` → QSettings
 

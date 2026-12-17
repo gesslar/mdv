@@ -14,6 +14,7 @@
 #include <QTextFrame>
 #include <QTextTable>
 
+#include "CodiconFont.h"
 #include "ContentTheme.h"
 #include "Markdown.h"
 #include "TestSupport.h"
@@ -137,6 +138,11 @@ private slots:
         QStringLiteral("table.header.background"),
         QStringLiteral("table.header.foreground"),
         QStringLiteral("hr.foreground"),
+        QStringLiteral("callout.note"),
+        QStringLiteral("callout.tip"),
+        QStringLiteral("callout.important"),
+        QStringLiteral("callout.warning"),
+        QStringLiteral("callout.caution"),
     };
     for(const QString &id : ContentTheme::availableThemes()) {
       ContentTheme t;
@@ -804,6 +810,312 @@ private slots:
     QVERIFY(!found.isNull());
     QCOMPARE(found.charFormat().foreground().color(),
              QColor(t.renderedColor(QStringLiteral("blockquote.foreground"))));
+  }
+  // A callout's bar and title take its kind's colour, in every bundled theme;
+  // its text and fill are the quote's.
+  void calloutsTakeTheirKindsColour() {
+    for(const QString &id : ContentTheme::availableThemes()) {
+      if(!ContentTheme::isBundled(id)) continue;
+      ContentTheme t;
+      QVERIFY(t.loadBundled(id));
+      for(const char *kind :
+          {"note", "tip", "important", "warning", "caution"}) {
+        const QString key = QStringLiteral("callout.") + QLatin1String(kind);
+        QVERIFY2(!t.color(key).isEmpty(), qPrintable(id + u' ' + key));
+        QTextDocument doc;
+        doc.setDefaultStyleSheet(t.qss());
+        doc.setHtml(
+            mdv::renderMarkdown(
+                QStringLiteral("> [!%1]\n> text\n").arg(QLatin1String(kind)))
+                .html);
+        QList<QTextTable *> tables;
+        collectTables(doc.rootFrame(), tables);
+        QCOMPARE(tables.size(), 1);
+        const QTextTableCellFormat cell =
+            tables.at(0)->cellAt(0, 0).format().toTableCellFormat();
+        const QColor colour(t.renderedColor(key));
+        QCOMPARE(cell.leftBorderBrush().color(), colour);
+        QCOMPARE(
+            cell.background().color(),
+            QColor(t.renderedColor(QStringLiteral("blockquote.background"))));
+        // The title is the kind's name with a capital.
+        QString name = QLatin1String(kind);
+        name[0] = name[0].toUpper();
+        const QTextCursor title = doc.find(name);
+        const QTextCursor text = doc.find(QStringLiteral("text"));
+        QVERIFY(!title.isNull() && !text.isNull());
+        QCOMPARE(title.charFormat().foreground().color(), colour);
+        QCOMPARE(
+            text.charFormat().foreground().color(),
+            QColor(t.renderedColor(QStringLiteral("blockquote.foreground"))));
+      }
+    }
+  }
+
+  // What is inside a callout keeps its own look: the callout's bar and colour
+  // stop at its own cell and title. Raised in review on #206, where a rule
+  // naming the table reached every cell in it. In every bundled theme.
+  void whatIsInsideACalloutKeepsItsOwnLook() {
+    const QString html =
+        mdv::renderMarkdown(QStringLiteral("> [!WARNING]\n> outer text\n>\n"
+                                           "> ```c\n> x;\n> ```\n>\n"
+                                           "> | a | b |\n> |---|---|\n"
+                                           "> | one | two |\n>\n"
+                                           "> > plain quote\n>\n"
+                                           "> > [!NOTE]\n> > inner text\n"))
+            .html;
+    for(const QString &id : ContentTheme::availableThemes()) {
+      if(!ContentTheme::isBundled(id)) continue;
+      ContentTheme t;
+      QVERIFY(t.loadBundled(id));
+      const auto colour = [&](const char *key) {
+        return QColor(t.renderedColor(QLatin1String(key)));
+      };
+      QTextDocument doc;
+      doc.setDefaultStyleSheet(t.qss());
+      doc.setHtml(html);
+      QList<QTextTable *> tables;
+      collectTables(doc.rootFrame(), tables);
+      // The warning, then inside it: code, a table, a quote, a note.
+      QCOMPARE(tables.size(), 5);
+      const auto cell = [&](int table, int row = 0) {
+        return tables.at(table)->cellAt(row, 0).format().toTableCellFormat();
+      };
+      const QByteArray theme = id.toUtf8();
+
+      QCOMPARE(cell(0).leftBorderBrush().color(), colour("callout.warning"));
+
+      // The code block: its own box and fill.
+      QVERIFY2(cell(1).topBorder() > 0, theme);
+      QCOMPARE(cell(1).leftBorder(), cell(1).topBorder());
+      QCOMPARE(cell(1).leftBorderBrush().color(), colour("code.border"));
+      QCOMPARE(cell(1).background().color(), colour("code.background"));
+
+      // The table: a row's cell has no bar at its left and no fill of the
+      // quote's, and keeps the line under it.
+      QCOMPARE(tables.at(2)->rows(), 2);
+      QCOMPARE(cell(2, 1).leftBorder(), 0.0);
+      QVERIFY2(cell(2, 1).bottomBorder() > 0, theme);
+      QVERIFY2(cell(2, 1).background().style() == Qt::NoBrush, theme);
+
+      // The quote and the note: each its own bar.
+      QCOMPARE(cell(3).leftBorderBrush().color(), colour("blockquote.border"));
+      QCOMPARE(cell(4).leftBorderBrush().color(), colour("callout.note"));
+      QCOMPARE(cell(3).leftBorder(), cell(0).leftBorder());
+      QCOMPARE(cell(4).leftBorder(), cell(0).leftBorder());
+
+      // Titles take their own kind's colour; all the text is the quote's.
+      const auto shown = [&](const char *text) {
+        const QTextCursor found = doc.find(QLatin1String(text));
+        return found.isNull() ? QColor()
+                              : found.charFormat().foreground().color();
+      };
+      QCOMPARE(shown("Warning"), colour("callout.warning"));
+      QCOMPARE(shown("Note"), colour("callout.note"));
+      for(const char *text : {"outer text", "one", "plain quote", "inner text"})
+        QCOMPARE(shown(text), colour("blockquote.foreground"));
+    }
+  }
+
+  // The same for a plain quote: a table in it is a table, and the quote's
+  // text, at every depth, is the quote's colour.
+  void whatIsInsideAQuoteKeepsItsOwnLook() {
+    const QString html =
+        mdv::renderMarkdown(QStringLiteral("> quoted\n>\n"
+                                           "> | a | b |\n> |---|---|\n"
+                                           "> | one | two |\n>\n"
+                                           "> > deeper\n>\n> back out\n"))
+            .html;
+    for(const QString &id : ContentTheme::availableThemes()) {
+      if(!ContentTheme::isBundled(id)) continue;
+      ContentTheme t;
+      QVERIFY(t.loadBundled(id));
+      QTextDocument doc;
+      doc.setDefaultStyleSheet(t.qss());
+      doc.setHtml(html);
+      QList<QTextTable *> tables;
+      collectTables(doc.rootFrame(), tables);
+      QCOMPARE(tables.size(), 3);  // the quote, the table, the nested quote
+      const QByteArray theme = id.toUtf8();
+      const QColor bar(t.renderedColor(QStringLiteral("blockquote.border")));
+      const QColor fill(
+          t.renderedColor(QStringLiteral("blockquote.background")));
+      for(int quote : {0, 2}) {
+        const QTextTableCellFormat cell =
+            tables.at(quote)->cellAt(0, 0).format().toTableCellFormat();
+        QVERIFY2(cell.leftBorder() > 0, theme);
+        QCOMPARE(cell.leftBorderBrush().color(), bar);
+        QCOMPARE(cell.background().color(), fill);
+        QCOMPARE(cell.topBorder(), 0.0);
+        QCOMPARE(cell.bottomBorder(), 0.0);
+      }
+      const QTextTableCellFormat row =
+          tables.at(1)->cellAt(1, 0).format().toTableCellFormat();
+      QCOMPARE(row.leftBorder(), 0.0);
+      QVERIFY2(row.bottomBorder() > 0, theme);
+      QVERIFY2(row.background().style() == Qt::NoBrush, theme);
+
+      const QColor text(
+          t.renderedColor(QStringLiteral("blockquote.foreground")));
+      for(const char *word : {"quoted", "one", "deeper", "back out"}) {
+        const QTextCursor found = doc.find(QLatin1String(word));
+        QVERIFY2(!found.isNull(), word);
+        QCOMPARE(found.charFormat().foreground().color(), text);
+      }
+    }
+  }
+
+  // Every kind inside every other: each keeps its own bar and title colour,
+  // whichever comes later in the stylesheet.
+  void aCalloutInsideAnotherKeepsItsOwnColour() {
+    ContentTheme t;
+    QVERIFY(t.loadBundled(QStringLiteral("tuxedo")));
+    const QStringList kinds = {"note", "tip", "important", "warning",
+                               "caution"};
+    for(const QString &outer : kinds) {
+      for(const QString &inner : kinds) {
+        if(outer == inner) continue;
+        QTextDocument doc;
+        doc.setDefaultStyleSheet(t.qss());
+        doc.setHtml(mdv::renderMarkdown(
+                        QStringLiteral("> [!%1]\n> a\n>\n> > [!%2]\n> > b\n")
+                            .arg(outer.toUpper(), inner.toUpper()))
+                        .html);
+        QList<QTextTable *> tables;
+        collectTables(doc.rootFrame(), tables);
+        QCOMPARE(tables.size(), 2);
+        const QByteArray pair = (outer + u' ' + inner).toUtf8();
+        for(int i = 0; i < 2; ++i) {
+          const QString kind = i == 0 ? outer : inner;
+          const QColor colour(
+              t.renderedColor(QStringLiteral("callout.") + kind));
+          QVERIFY2(tables.at(i)
+                           ->cellAt(0, 0)
+                           .format()
+                           .toTableCellFormat()
+                           .leftBorderBrush()
+                           .color() == colour,
+                   pair.constData());
+          QString title = kind;
+          title[0] = title[0].toUpper();
+          QVERIFY2(doc.find(title).charFormat().foreground().color() == colour,
+                   pair.constData());
+        }
+      }
+    }
+  }
+
+  // The icon is in the icon font, bold like its title, and its kind's colour.
+  void aCalloutsIconIsInTheIconFontAndItsKindsColour() {
+    if(Codicon::family().isEmpty()) QSKIP("the icon font isn't available");
+    ContentTheme t;
+    QVERIFY(t.loadBundled(QStringLiteral("suit-and-tie")));
+    const std::pair<const char *, char16_t> kinds[] = {{"note", 0xEA74},
+                                                       {"tip", 0xEA61},
+                                                       {"important", 0xEB42},
+                                                       {"warning", 0xEA6C},
+                                                       {"caution", 0xEBA5}};
+    for(const auto &[kind, glyph] : kinds) {
+      QTextDocument doc;
+      doc.setDefaultStyleSheet(t.qss());
+      doc.setHtml(
+          mdv::renderMarkdown(
+              QStringLiteral("> [!%1]\n> text\n").arg(QLatin1String(kind)))
+              .html);
+      const QTextCursor icon = doc.find(QString(QChar(glyph)));
+      QVERIFY2(!icon.isNull(), kind);
+      const QTextCharFormat format = icon.charFormat();
+      QVERIFY2(format.fontFamilies().toStringList().contains(Codicon::family()),
+               kind);
+      QCOMPARE(format.fontWeight(), int(QFont::Bold));
+      QCOMPARE(format.foreground().color(),
+               QColor(t.renderedColor(QStringLiteral("callout.") +
+                                      QLatin1String(kind))));
+    }
+  }
+
+  // A callout colour a theme sets to nothing is as good as left out.
+  void aCalloutColourSetToNothingUsesTheQuotes() {
+    const ContentTheme t = loaded(themeJson(
+        "Blank", "light",
+        "{\"text.foreground\":\"#111111\",\"text.background\":\"#ffffff\","
+        "\"blockquote.foreground\":\"#222222\","
+        "\"blockquote.border\":\"#aa0000\","
+        "\"blockquote.background\":\"#eeeeee\","
+        "\"callout.note\":\"\",\"callout.tip\":\"#00aa00\"}"));
+    QTextDocument doc;
+    doc.setDefaultStyleSheet(t.qss());
+    doc.setHtml(
+        mdv::renderMarkdown(QStringLiteral("> [!NOTE]\n> a\n\n> [!TIP]\n> b\n"))
+            .html);
+    QList<QTextTable *> tables;
+    collectTables(doc.rootFrame(), tables);
+    QCOMPARE(tables.size(), 2);
+    const auto bar = [&](int i) {
+      return tables.at(i)
+          ->cellAt(0, 0)
+          .format()
+          .toTableCellFormat()
+          .leftBorderBrush()
+          .color();
+    };
+    QCOMPARE(bar(0), QColor(QStringLiteral("#aa0000")));
+    QCOMPARE(bar(1), QColor(QStringLiteral("#00aa00")));
+    QCOMPARE(doc.find(QStringLiteral("Note")).charFormat().foreground().color(),
+             QColor(QStringLiteral("#222222")));
+    QCOMPARE(doc.find(QStringLiteral("Tip")).charFormat().foreground().color(),
+             QColor(QStringLiteral("#00aa00")));
+  }
+
+  // A quote written as HTML is left to Qt, in the quote's text colour.
+  void aQuoteWrittenAsHtmlKeepsTheQuoteColour() {
+    ContentTheme t;
+    QVERIFY(t.loadBundled(QStringLiteral("suit-and-tie")));
+    QTextDocument doc;
+    doc.setDefaultStyleSheet(t.qss());
+    doc.setHtml(
+        mdv::renderMarkdown(
+            QStringLiteral("<blockquote>\n\nquoted\n\n</blockquote>\n\n"
+                           "<BLOCKQUOTE>\n\nshouted\n\n</BLOCKQUOTE>\n"))
+            .html);
+    QList<QTextTable *> tables;
+    collectTables(doc.rootFrame(), tables);
+    QCOMPARE(tables.size(), 0);
+    // Set in from the left, as a quote is.
+    QVERIFY(doc.find(QStringLiteral("quoted")).blockFormat().leftMargin() > 0 ||
+            doc.find(QStringLiteral("quoted")).blockFormat().indent() > 0);
+    for(const char *word : {"quoted", "shouted"})
+      QCOMPARE(
+          doc.find(QLatin1String(word)).charFormat().foreground().color(),
+          QColor(t.renderedColor(QStringLiteral("blockquote.foreground"))));
+  }
+
+  // A theme without callout colours gets the quote's bar and text colour.
+  void aThemeWithoutCalloutColoursUsesTheQuotes() {
+    const ContentTheme t = loaded(themeJson(
+        "Plain", "light",
+        "{\"text.foreground\":\"#111111\",\"text.background\":\"#ffffff\","
+        "\"blockquote.foreground\":\"#222222\","
+        "\"blockquote.border\":\"#aa0000\","
+        "\"blockquote.background\":\"#eeeeee\"}"));
+    QTextDocument doc;
+    doc.setDefaultStyleSheet(t.qss());
+    doc.setHtml(
+        mdv::renderMarkdown(QStringLiteral("> [!WARNING]\n> text\n")).html);
+    QList<QTextTable *> tables;
+    collectTables(doc.rootFrame(), tables);
+    QCOMPARE(tables.size(), 1);
+    QCOMPARE(tables.at(0)
+                 ->cellAt(0, 0)
+                 .format()
+                 .toTableCellFormat()
+                 .leftBorderBrush()
+                 .color(),
+             QColor(QStringLiteral("#aa0000")));
+    const QTextCursor title = doc.find(QStringLiteral("Warning"));
+    QVERIFY(!title.isNull());
+    QCOMPARE(title.charFormat().foreground().color(),
+             QColor(QStringLiteral("#222222")));
   }
 };
 

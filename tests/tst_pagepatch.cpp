@@ -139,6 +139,57 @@ private slots:
     QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
   }
 
+  // Quotes and callouts are tables in tables; a change to one, or to what is
+  // inside it, is made in place and leaves the page as a fresh one would be.
+  // A callout's kind shows only in its colours, so the page is compared with
+  // those.
+  void quotesAndCalloutsAreEditedInPlace_data() {
+    QTest::addColumn<QString>("was");
+    QTest::addColumn<QString>("is");
+    const auto row = [](const char *name, const char *was, const char *is) {
+      QTest::newRow(name) << QString::fromUtf8(was) << QString::fromUtf8(is);
+    };
+    const char *note = "> [!NOTE]\n> Mind the gap.";
+    row("a callout's text changed", note, "> [!NOTE]\n> Mind the step.");
+    row("a callout's kind changed", note, "> [!WARNING]\n> Mind the gap.");
+    row("a quote became a callout", "> Mind the gap.", note);
+    row("a callout became a quote", note, "> Mind the gap.");
+    row("a callout added", "", note);
+    row("a callout removed", note, "");
+    row("a callout emptied", note, "> [!NOTE]");
+    row("code in a callout changed", "> [!TIP]\n> ```c\n> x;\n> ```",
+        "> [!TIP]\n> ```c\n> y;\n> ```");
+    row("a callout in a callout changed",
+        "> [!WARNING]\n> outer\n>\n> > [!NOTE]\n> > inner",
+        "> [!WARNING]\n> outer\n>\n> > [!TIP]\n> > inner");
+    row("a nested quote changed", "> outer\n>\n> > inner\n>\n> back",
+        "> outer\n>\n> > other\n>\n> back");
+    row("a nested quote added", "> outer\n>\n> back",
+        "> outer\n>\n> > inner\n>\n> back");
+    row("code in a nested quote changed",
+        "> outer\n>\n> > ```c\n> > x;\n> > ```",
+        "> outer\n>\n> > ```c\n> > y;\n> > ```");
+    row("a table in a quote changed", "> | a | b |\n> |---|---|\n> | 1 | 2 |",
+        "> | a | b |\n> |---|---|\n> | 1 | 3 |");
+  }
+
+  void quotesAndCalloutsAreEditedInPlace() {
+    QFETCH(QString, was);
+    QFETCH(QString, is);
+    const auto text = [](const QString &block) {
+      QStringList blocks = everything(3);
+      if(!block.isEmpty()) blocks << block;
+      blocks << everything(6).mid(30);
+      return htmlOf(::text(blocks));
+    };
+    const QString from = text(was);
+    const QString to = text(is);
+    const auto page = import(from);
+    QVERIFY(mdv::patchPage(page.get(), from, to, import));
+    const QString wrong = difference(page.get(), import(to).get());
+    QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
+  }
+
   // The surroundings of a change are imported with it, to find the place on
   // the page by. Here they draw nothing, so there is nothing to find it by,
   // and the change must not be taken for part of them.

@@ -23,6 +23,7 @@
 #include <QKeySequence>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QMouseEvent>
 #include <QPalette>
 #include <QPointer>
@@ -106,6 +107,56 @@ public:
   std::function<void()> barClicked;
 
 protected:
+  // What is copied, without mdv's own icons: a callout's and the Properties
+  // panel's are characters in the icon font, which are an empty box anywhere
+  // else. The same characters in the document's own text are kept.
+  QMimeData *createMimeDataFromSelection() const override {
+    QMimeData *data = QTextBrowser::createMimeDataFromSelection();
+    const QString family = Codicon::family();
+    if(!data || family.isEmpty() || !data->hasText()) return data;
+    const auto isPrivate = [](QChar c) {
+      return c.unicode() >= 0xE000 && c.unicode() <= 0xF8FF;
+    };
+    QString text = data->text();
+    if(std::none_of(text.cbegin(), text.cend(), isPrivate)) return data;
+
+    // Whether each private-use character selected is an icon, in the order
+    // they come, which is the order they have in the text.
+    QList<bool> icons;
+    const QTextCursor selection = textCursor();
+    for(QTextBlock block = document()->findBlock(selection.selectionStart());
+        block.isValid() && block.position() < selection.selectionEnd();
+        block = block.next()) {
+      for(auto it = block.begin(); !it.atEnd(); ++it) {
+        const QTextFragment piece = it.fragment();
+        const bool icon =
+            piece.charFormat().fontFamilies().toStringList().contains(family);
+        const QString part = piece.text();
+        for(qsizetype i = 0; i < part.size(); ++i) {
+          const int at = piece.position() + static_cast<int>(i);
+          if(at >= selection.selectionStart() &&
+             at < selection.selectionEnd() && isPrivate(part.at(i)))
+            icons << icon;
+        }
+      }
+    }
+    QString kept;
+    kept.reserve(text.size());
+    qsizetype seen = 0;
+    for(qsizetype i = 0; i < text.size(); ++i) {
+      if(isPrivate(text.at(i)) && icons.value(seen++, false)) {
+        // And the space that set it off from its label.
+        if(i + 1 < text.size() &&
+           (text.at(i + 1) == QChar::Nbsp || text.at(i + 1) == u' '))
+          ++i;
+        continue;
+      }
+      kept.append(text.at(i));
+    }
+    data->setText(kept);
+    return data;
+  }
+
   void mousePressEvent(QMouseEvent *e) override {
     if(pressBar(e)) return;
     m_word = QTextCursor();
