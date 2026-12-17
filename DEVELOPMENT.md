@@ -30,9 +30,10 @@
 > before the comma on the next line of an inline object, as in
 > `x: {a: 1 # note, units: cm` followed by `, b: 2}`. That front matter shows
 > as written; in a variant, the comment ends up in the value. Other YAML
-> parsers read it. It is reported upstream (link to come). Once a fix is
-> merged there, move the pin past it and add both inputs to the front matter
-> tests in `tests/tst_markdown.cpp`.
+> parsers read it. It is reported upstream as
+> [biojppm/rapidyaml#739](https://github.com/biojppm/rapidyaml/issues/739).
+> Once a fix is merged there, move the pin past it and add both inputs to the
+> front matter tests in `tests/tst_markdown.cpp`.
 
 ## Installing dependencies
 
