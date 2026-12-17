@@ -11,6 +11,13 @@ the header and in `THIRDPARTY.md`.
 - `ryml.cpp`: compiles the implementation, once, into the `mdv_ryml` library.
 - `LICENSE.txt`: rapidyaml's license (MIT).
 
+One line of `ryml_all.hpp` is changed from upstream, and marked `mdv:` there:
+where it decides to write decimal numbers with `std::to_chars`, it also checks
+that `MDV_RYML_NO_STD_TOCHARS` isn't set, and falls back to `snprintf` when it
+is. mdv sets it (in `CMakeLists.txt`), because the floating-point
+`std::to_chars` is only in macOS from 13.3 and mdv runs from 13.0, where the
+header would not compile. Carry the change over when updating the header.
+
 It is built with `RYML_WITH_TAB_TOKENS` (set in `CMakeLists.txt`, on everything
 that includes the header), so that a tab after a key's colon or a list's dash
 is read as the space it stands for.

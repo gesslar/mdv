@@ -149,6 +149,11 @@ target_include_directories(mdv_ryml SYSTEM PUBLIC
 # for ("title:<tab>Hello"), which rapidyaml only does when asked. On everything
 # that includes the header, since it changes the parser inside it.
 target_compile_definitions(mdv_ryml PUBLIC RYML_WITH_TAB_TOKENS)
+# Its code for writing a decimal number as text uses std::to_chars, which
+# macOS has from 13.3 and mdv runs from 13.0: there it doesn't compile. With
+# this it uses snprintf. Set everywhere, so every system runs the same code;
+# mdv never asks it to write a number.
+target_compile_definitions(mdv_ryml PUBLIC MDV_RYML_NO_STD_TOCHARS)
 # Third-party code: its warnings aren't ours to act on.
 target_compile_options(mdv_ryml PRIVATE
     $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-w>

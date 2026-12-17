@@ -11724,7 +11724,8 @@ size_t to_chars(c4::substr buf, std::string_view s);
 #               define C4CORE_HAVE_FAST_FLOAT 1
 #           endif
 #       else
-#           if __has_include(<charconv>)
+// mdv: MDV_RYML_NO_STD_TOCHARS is the one change to this file; see README.md.
+#           if __has_include(<charconv>) && !defined(MDV_RYML_NO_STD_TOCHARS)
 //#               include <charconv>  // amalgamate: included above
 #               define C4CORE_HAVE_STD_TOCHARS 1
 #               define C4CORE_HAVE_STD_FROMCHARS 0 // prefer fast_float
