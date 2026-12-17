@@ -16,6 +16,8 @@ const char *AboutDialog::repositoryUrl() {
 
 const char *AboutDialog::homePageUrl() { return "https://m-d-v.app"; }
 
+const char *AboutDialog::noticesPath() { return ":/help/third-party.md"; }
+
 AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent) {
   setWindowTitle(tr("About mdv"));
 
@@ -49,9 +51,10 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent) {
                  "macOS (disk image) and Linux (Flatpak, AppImage, .deb and "
                  ".rpm)."),
 #ifdef Q_OS_MACOS
-              tr("Built with Qt %1, md4c, KSyntaxHighlighting and Codicons.")
+              tr("Built with Qt %1, md4c, rapidyaml, KSyntaxHighlighting and "
+                 "Codicons.")
 #else
-              tr("Built with Qt %1, md4c, KSyntaxHighlighting and "
+              tr("Built with Qt %1, md4c, rapidyaml, KSyntaxHighlighting and "
                  "Codicons. Emoji by Twemoji, licensed under CC BY 4.0 and "
                  "converted to a font.")
 #endif
@@ -68,6 +71,14 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent) {
   github->setObjectName(QStringLiteral("viewOnGitHub"));
   connect(github, &QPushButton::clicked, this, [repo] {
     QDesktopServices::openUrl(QUrl(repo));
+  });
+  // The page opens in the window behind, so the dialog gets out of its way.
+  auto *notices = buttons->addButton(tr("Third-party &notices"),
+                                     QDialogButtonBox::ActionRole);
+  notices->setObjectName(QStringLiteral("thirdPartyNotices"));
+  connect(notices, &QPushButton::clicked, this, [this] {
+    m_noticesAsked = true;
+    accept();
   });
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 

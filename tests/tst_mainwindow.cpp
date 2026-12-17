@@ -922,6 +922,54 @@ private slots:
     QVERIFY(hasGitHubButton);
   }
 
+  // What is compiled into mdv asks for its copyright and license to go with
+  // every copy. A package is only the binary, so the page with them is inside
+  // it, and About opens it as a document.
+  void aboutOpensTheThirdPartyNotices() {
+    bool clicked = false;
+    QTimer::singleShot(200, window(), [&] {
+      auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+      if(!dialog) return;
+      if(auto *button = dialog->findChild<QPushButton *>(
+             QStringLiteral("thirdPartyNotices"))) {
+        clicked = true;
+        button->click();
+      } else {
+        dialog->reject();
+      }
+    });
+    menuAction(QStringLiteral("Help"), QStringLiteral("About mdv"))->trigger();
+    QTRY_VERIFY(clicked);
+    settle();
+    QVERIFY(!QApplication::activeModalWidget());
+    QCOMPARE(tabNames(), QStringList({"Third-party notices"}));
+    QCOMPARE(statusButton()->text(), QStringLiteral("Third-party notices"));
+    QVERIFY(recentEntries().isEmpty());
+    const QString page = browserOf(group()->documentAt(0))->toPlainText();
+    for(const char *notice : {
+            "Martin Mit",                                // md4c
+            "Copyright (c) 2018, Joao Paulo Magalhaes",  // rapidyaml, c4core
+            "Copyright (c) 2021 The fast_float authors",
+            "Copyright (c) 2011-2021, Scott Tsai",  // debugbreak
+            "Volker Krause",                        // KSyntaxHighlighting
+            "The above copyright notice and this permission notice",  // MIT
+            "Redistributions in binary form must reproduce",  // BSD-2-Clause
+        })
+      QVERIFY2(page.contains(QLatin1String(notice)), notice);
+
+    // Closing About the ordinary way opens nothing.
+    group()->closeTab(0);
+    settle();
+    QTimer::singleShot(200, window(), [] {
+      if(auto *dialog =
+             qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+        dialog->reject();
+    });
+    menuAction(QStringLiteral("Help"), QStringLiteral("About mdv"))->trigger();
+    settle();
+    QVERIFY(tabNames().isEmpty());
+  }
+
   // Every shortcut is bound to exactly one action: a clash makes Qt report
   // the key as ambiguous and fire neither.
   void noTwoActionsShareAShortcut() {

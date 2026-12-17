@@ -25,6 +25,11 @@ bool isComment(const QString &line) {
 // as the YAML they were written in.
 constexpr int kDeepest = 16;
 
+// How deep a block may nest and be read at all. Deeper, the whole block is
+// shown as written. It is rapidyaml's own limit for writing a node back out,
+// which is how a branch below kDeepest is shown.
+constexpr ryml::id_type kDeepestRead = ryml::EmitOptions::max_depth_default;
+
 // rapidyaml reports an error by calling a handler that must not return; by
 // default that aborts. These throw instead, so that a block it can't read is
 // only shown as written.
@@ -67,7 +72,12 @@ QString text(ryml::csubstr s) {
 // A plain value as a reader sees it: no value is empty, and text over several
 // lines loses the line break YAML keeps at its end.
 QString valueOf(ryml::ConstNodeRef node) {
-  if(!node.has_val() || node.val_is_null()) return {};
+  if(!node.has_val()) return {};
+  // `~` and `null` are no value, unless a tag says they are text (`!!str ~`),
+  // which rapidyaml's own test for null doesn't look at.
+  const bool taggedAsText =
+      node.has_val_tag() && ryml::to_tag(node.val_tag()) == ryml::TAG_STR;
+  if(node.val_is_null() && !taggedAsText) return {};
   QString value = text(node.val());
   while(value.endsWith(u'\n')) value.chop(1);
   return value;
@@ -126,6 +136,27 @@ QList<Property> propertiesOf(ryml::ConstNodeRef node, int depth) {
   return out;
 }
 
+// Whether anything in the tree is nested deeper than `limit`. Walks with the
+// tree's own links and no recursion, so that it can be asked of any tree.
+bool nestedDeeperThan(const ryml::Tree &tree, ryml::id_type limit) {
+  if(tree.empty()) return false;
+  ryml::id_type node = tree.root_id();
+  ryml::id_type depth = 0;
+  while(true) {
+    if(tree.has_children(node)) {
+      if(++depth > limit) return true;
+      node = tree.first_child(node);
+      continue;
+    }
+    while(node != tree.root_id() && tree.next_sibling(node) == ryml::NONE) {
+      node = tree.parent(node);
+      --depth;
+    }
+    if(node == tree.root_id()) return false;
+    node = tree.next_sibling(node);
+  }
+}
+
 // What front matter between the fences reads as: the root's keys, in order.
 // Nothing if the block reads as YAML that isn't keys (a document that only
 // opens with a rule); throws YamlError if it doesn't read at all.
@@ -134,6 +165,12 @@ std::optional<QList<Property>> parseBlock(const QString &block) {
   const QByteArray utf8 = block.toUtf8();
   ryml::Tree tree = ryml::parse_in_arena(
       ryml::csubstr(utf8.constData(), static_cast<size_t>(utf8.size())));
+  // rapidyaml reads any depth without recursion, but what it does with the
+  // tree afterwards (resolve() here, writing a node back out) calls itself
+  // once per level: a few hundred thousand brackets would run it off the end
+  // of the stack and close mdv. Nothing that deep is metadata.
+  if(nestedDeeperThan(tree, kDeepestRead))
+    throw YamlError("nested too deep to read");
   tree.resolve();  // anchors and aliases: an alias shows what it stands for
   const ryml::ConstNodeRef root = tree.crootref();
   if(!root.is_map()) return std::nullopt;

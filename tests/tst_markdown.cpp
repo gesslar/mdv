@@ -220,6 +220,11 @@ private slots:
     row("folded text", "d: >-\n  one\n  two\n", "d", "one two");
     row("labelled list", "tags: &t\n- a\n- b", "tags", "a, b");
     row("a tag", "n: !!str 12", "n", "12");
+    // Tagged as text, so it is the word and not "no value".
+    row("null tagged as text", "n: !!str null", "n", "null");
+    row("a tilde tagged as text", "n: !!str ~", "n", "~");
+    row("null tagged as text in a list", "n: [!!str null, a, ~]", "n",
+        "null, a");
     // YAML that doesn't read: the whole block, as written, with no key. These
     // read in the parser before rapidyaml, which was more lenient.
     row("a colon in a plain value", "title: Lights: a guide", "",
@@ -302,6 +307,83 @@ private slots:
     QString shown = show(fm.properties);
     // An item has no key, which the list shows as a bare "=" or "{".
     QCOMPARE(shown, tree);
+  }
+
+  // Nesting far deeper than any tree shown, as brackets on one line or as
+  // indented keys, must neither close mdv nor take long: it is shown as
+  // written. Raised in review on #205.
+  void frontMatterNestedTooDeepIsShownAsWritten_data() {
+    QTest::addColumn<QString>("yaml");
+    const int deep = 200000;
+    QTest::newRow("inline lists")
+        << QStringLiteral("x: ") + QString(deep, u'[') + QString(deep, u']');
+    QTest::newRow("inline objects")
+        << QStringLiteral("x: ") + QStringLiteral("{a: ").repeated(deep) +
+               QStringLiteral("1") + QString(deep, u'}');
+    QTest::newRow("inline lists, never closed")
+        << QStringLiteral("x: ") + QString(deep, u'[');
+    QString keys;
+    for(int i = 0; i < 2000; ++i)
+      keys += QString(i, u' ') + QStringLiteral("k:\n");
+    keys += QString(2000, u' ') + QStringLiteral("k: 1");
+    QTest::newRow("indented keys") << keys;
+    QString items = QStringLiteral("x:\n");
+    for(int i = 1; i <= 2000; ++i)
+      items += QString(i, u' ') + QStringLiteral("-\n");
+    items += QString(2001, u' ') + QStringLiteral("- 1");
+    QTest::newRow("indented lists") << items;
+  }
+  void frontMatterNestedTooDeepIsShownAsWritten() {
+    QFETCH(QString, yaml);
+    const mdv::FrontMatter fm = mdv::parseFrontMatter(
+        QStringLiteral("---\n") + yaml + QStringLiteral("\n---\n# Body\n"));
+    QVERIFY(fm.bodyStart > 0);
+    QCOMPARE(fm.properties.size(), 1);
+    QVERIFY(fm.properties[0].raw);
+    QVERIFY(fm.properties[0].key.isEmpty());
+    QCOMPARE(fm.properties[0].value, yaml);
+  }
+
+  // Past what is read at all, but nowhere near enough to run out of stack:
+  // the limit is a depth, not a crash avoided by luck.
+  void frontMatterJustTooDeepIsShownAsWritten() {
+    const QString yaml = QStringLiteral("x: ") + QString(80, u'[') +
+                         QStringLiteral("a") + QString(80, u']');
+    const mdv::FrontMatter fm = mdv::parseFrontMatter(
+        QStringLiteral("---\n") + yaml + QStringLiteral("\n---\n# Body\n"));
+    QCOMPARE(fm.properties.size(), 1);
+    QVERIFY(fm.properties[0].raw);
+    QCOMPARE(fm.properties[0].value, yaml);
+  }
+
+  // Between the depth the tree shows and the depth that is read: the top of
+  // it is a tree, and the branch below is shown as written.
+  void frontMatterDeeperThanTheTreeShowsItsLowerPartAsWritten() {
+    const mdv::FrontMatter fm = mdv::parseFrontMatter(
+        QStringLiteral("---\ntitle: T\nx: ") +
+        QStringLiteral("{a: ").repeated(30) + QStringLiteral("1") +
+        QString(30, u'}') + QStringLiteral("\n---\n# Body\n"));
+    QCOMPARE(fm.properties.size(), 2);
+    QCOMPARE(fm.properties[0].value, QStringLiteral("T"));
+    const mdv::Property *p = &fm.properties[1];
+    int levels = 0;
+    while(!p->children.isEmpty()) {
+      p = &p->children[0];
+      ++levels;
+    }
+    QVERIFY(levels > 0);
+    QVERIFY(p->raw);
+    QVERIFY2(p->value.contains(QLatin1String("a:")), qPrintable(p->value));
+  }
+
+  // Up to the depth the tree shows, nesting still reads.
+  void frontMatterNestedAsDeepAsTheTreeGoesStillReads() {
+    const mdv::FrontMatter fm = mdv::parseFrontMatter(
+        QStringLiteral("---\nx: ") + QString(12, u'[') + QStringLiteral("a") +
+        QString(12, u']') + QStringLiteral("\n---\n# Body\n"));
+    QCOMPARE(fm.properties.size(), 1);
+    QVERIFY(!fm.properties[0].raw);
+    QCOMPARE(fm.properties[0].key, QStringLiteral("x"));
   }
 
   void frontMatterKeepsItsOrder() {

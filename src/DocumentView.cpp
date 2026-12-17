@@ -51,6 +51,7 @@
 #include <QWheelEvent>
 #include <QtMath>
 
+#include "AboutDialog.h"
 #include "CodiconFont.h"
 #include "ContentTheme.h"
 #include "EditorGroup.h"
@@ -1509,6 +1510,8 @@ void DocumentView::onContextMenuRequested(const QPoint &pos) {
 
 QString DocumentView::displayName() const {
   if(m_filePath.isEmpty()) return tr("(untitled)");
+  if(m_filePath == QLatin1String(AboutDialog::noticesPath()))
+    return tr("Third-party notices");
   if(isBundled()) return tr("Help");
   return QFileInfo(m_filePath).fileName();
 }
