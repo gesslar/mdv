@@ -20,7 +20,8 @@
 #
 #     make PREFIX_PATH="$HOME/Qt/6.11.3/gcc_64;$HOME/kf6" build
 #
-# See DEVELOPMENT.md for the per-platform install steps.
+# See DEVELOPMENT.md for the per-platform install steps, and its section
+# "A distro without Qt 6.10 or KF6" for building those prefixes.
 
 DEV_DIR     := build
 RELEASE_DIR := build-release
