@@ -805,6 +805,74 @@ private slots:
     QCOMPARE(found.charFormat().foreground().color(),
              QColor(t.renderedColor(QStringLiteral("blockquote.foreground"))));
   }
+  // A callout's bar and title take its kind's colour, in every bundled theme;
+  // its text and fill are the quote's.
+  void calloutsTakeTheirKindsColour() {
+    for(const QString &id : ContentTheme::availableThemes()) {
+      if(!ContentTheme::isBundled(id)) continue;
+      ContentTheme t;
+      QVERIFY(t.loadBundled(id));
+      for(const char *kind :
+          {"note", "tip", "important", "warning", "caution"}) {
+        const QString key = QStringLiteral("callout.") + QLatin1String(kind);
+        QVERIFY2(!t.color(key).isEmpty(), qPrintable(id + u' ' + key));
+        QTextDocument doc;
+        doc.setDefaultStyleSheet(t.qss());
+        doc.setHtml(
+            mdv::renderMarkdown(
+                QStringLiteral("> [!%1]\n> text\n").arg(QLatin1String(kind)))
+                .html);
+        QList<QTextTable *> tables;
+        collectTables(doc.rootFrame(), tables);
+        QCOMPARE(tables.size(), 1);
+        const QTextTableCellFormat cell =
+            tables.at(0)->cellAt(0, 0).format().toTableCellFormat();
+        const QColor colour(t.renderedColor(key));
+        QCOMPARE(cell.leftBorderBrush().color(), colour);
+        QCOMPARE(
+            cell.background().color(),
+            QColor(t.renderedColor(QStringLiteral("blockquote.background"))));
+        // The title is the kind's name with a capital.
+        QString name = QLatin1String(kind);
+        name[0] = name[0].toUpper();
+        const QTextCursor title = doc.find(name);
+        const QTextCursor text = doc.find(QStringLiteral("text"));
+        QVERIFY(!title.isNull() && !text.isNull());
+        QCOMPARE(title.charFormat().foreground().color(), colour);
+        QCOMPARE(
+            text.charFormat().foreground().color(),
+            QColor(t.renderedColor(QStringLiteral("blockquote.foreground"))));
+      }
+    }
+  }
+
+  // A theme without callout colours gets the quote's bar and text colour.
+  void aThemeWithoutCalloutColoursUsesTheQuotes() {
+    const ContentTheme t = loaded(themeJson(
+        "Plain", "light",
+        "{\"text.foreground\":\"#111111\",\"text.background\":\"#ffffff\","
+        "\"blockquote.foreground\":\"#222222\","
+        "\"blockquote.border\":\"#aa0000\","
+        "\"blockquote.background\":\"#eeeeee\"}"));
+    QTextDocument doc;
+    doc.setDefaultStyleSheet(t.qss());
+    doc.setHtml(
+        mdv::renderMarkdown(QStringLiteral("> [!WARNING]\n> text\n")).html);
+    QList<QTextTable *> tables;
+    collectTables(doc.rootFrame(), tables);
+    QCOMPARE(tables.size(), 1);
+    QCOMPARE(tables.at(0)
+                 ->cellAt(0, 0)
+                 .format()
+                 .toTableCellFormat()
+                 .leftBorderBrush()
+                 .color(),
+             QColor(QStringLiteral("#aa0000")));
+    const QTextCursor title = doc.find(QStringLiteral("Warning"));
+    QVERIFY(!title.isNull());
+    QCOMPARE(title.charFormat().foreground().color(),
+             QColor(QStringLiteral("#222222")));
+  }
 };
 
 MDV_TEST_MAIN(TestContentTheme)

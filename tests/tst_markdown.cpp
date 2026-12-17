@@ -544,6 +544,90 @@ private slots:
             r.html.indexOf(QStringLiteral("<table class=\"blockquote\"")));
   }
 
+  // --- Admonitions (GitHub alerts) ---------------------------------------
+  //
+  // md4c reads "> [!NOTE]" and makes a div; it becomes a quote's table,
+  // marked callout and with its kind, and a title in place of the marker.
+
+  void alertsBecomeCallouts_data() {
+    QTest::addColumn<QString>("marker");
+    QTest::addColumn<QString>("kind");
+    QTest::addColumn<QString>("title");
+    QTest::newRow("note") << "[!NOTE]" << "note" << "Note";
+    QTest::newRow("tip") << "[!TIP]" << "tip" << "Tip";
+    QTest::newRow("important") << "[!IMPORTANT]" << "important"
+                               << "Important";
+    QTest::newRow("warning") << "[!WARNING]" << "warning" << "Warning";
+    QTest::newRow("caution") << "[!CAUTION]" << "caution" << "Caution";
+    QTest::newRow("any case") << "[!Note]" << "note" << "Note";
+  }
+
+  void alertsBecomeCallouts() {
+    QFETCH(QString, marker);
+    QFETCH(QString, kind);
+    QFETCH(QString, title);
+    const RenderResult r =
+        renderMarkdown(QStringLiteral("> ") + marker +
+                       QStringLiteral("\n> Mind the gap.\n\nafter\n"));
+    QCOMPARE(countOf(r.html, QStringLiteral("<table class=\"blockquote "
+                                            "callout %1\"")
+                                 .arg(kind)),
+             1);
+    QVERIFY(!r.html.contains(QLatin1String("[!")));
+    QVERIFY(!r.html.contains(QLatin1String("admonition")));
+    // The title, then the text, inside the table; what follows is outside.
+    const qsizetype head = r.html.indexOf(QStringLiteral("callout-title"));
+    const qsizetype named = r.html.indexOf(title + QStringLiteral("</p>"));
+    const qsizetype text = r.html.indexOf(QStringLiteral("Mind the gap."));
+    const qsizetype end = r.html.indexOf(QStringLiteral("</td></tr></table>"));
+    const qsizetype after = r.html.indexOf(QStringLiteral("after"));
+    QVERIFY(head >= 0 && head < named && named < text && text < end &&
+            end < after);
+  }
+
+  // As on GitHub, anything but a known marker alone on the first line is a
+  // plain quote, its text untouched.
+  void otherMarkersStayPlainQuotes_data() {
+    QTest::addColumn<QString>("markdown");
+    QTest::addColumn<QString>("kept");
+    QTest::newRow("unknown") << "> [!FOO]\n> x\n" << "[!FOO]";
+    QTest::newRow("text after it") << "> [!NOTE] x\n" << "[!NOTE] x";
+    QTest::newRow("not the first line") << "> x\n> [!NOTE]\n" << "[!NOTE]";
+  }
+
+  void otherMarkersStayPlainQuotes() {
+    QFETCH(QString, markdown);
+    QFETCH(QString, kept);
+    const RenderResult r = renderMarkdown(markdown);
+    QCOMPARE(countOf(r.html, QStringLiteral("<table class=\"blockquote\"")), 1);
+    QVERIFY(!r.html.contains(QLatin1String("callout")));
+    QVERIFY(r.html.contains(kept));
+  }
+
+  // One in a quote is nested, like any quote in a quote.
+  void aCalloutInAQuoteIsNested() {
+    const RenderResult r =
+        renderMarkdown(QStringLiteral("> outer\n>\n> > [!TIP]\n> > inner\n"));
+    QCOMPARE(countOf(r.html, QStringLiteral("<table class=\"blockquote\"")), 1);
+    QCOMPARE(
+        countOf(r.html, QStringLiteral("<table class=\"blockquote callout tip "
+                                       "nested\"")),
+        1);
+    QCOMPARE(countOf(r.html, QStringLiteral("</td></tr></table>")), 2);
+  }
+
+  // A raw <div> around one keeps its own closing tag.
+  void aDivAroundACalloutKeepsItsClosingTag() {
+    const RenderResult r = renderMarkdown(QStringLiteral(
+        "<div class=\"box\">\n\n> [!NOTE]\n> a\n\n</div>\n\nafter\n"));
+    QCOMPARE(countOf(r.html, QStringLiteral("<div class=\"box\">")), 1);
+    QCOMPARE(countOf(r.html, QStringLiteral("</div>")), 1);
+    QVERIFY(r.html.indexOf(QStringLiteral("</td></tr></table>")) <
+            r.html.indexOf(QStringLiteral("</div>")));
+    QVERIFY(r.html.indexOf(QStringLiteral("</div>")) <
+            r.html.indexOf(QStringLiteral("after")));
+  }
+
   // The word "<blockquote>" as *text* (in code) is not a blockquote.
   void blockquoteTagAsCodeTextIsLeftAlone() {
     const RenderResult r = renderMarkdown(

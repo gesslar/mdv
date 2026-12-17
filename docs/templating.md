@@ -85,6 +85,10 @@ by prefix:
 | `weights.*`  | theme JSON `weights` section        | CSS `font-weight` strings; `heading` defaults to `200` |
 | *(anything else)* | theme JSON `colors` section    | run through `coerceColor` / `compositeOver` |
 
+`@{a|b}` stands for `a`, or `b` where the theme doesn't set `a`; any number of
+keys can be listed. The callout rules use it so that a theme without callout
+colours gets the blockquote's: `@{callout.note|blockquote.border}`.
+
 ### `fonts.*` → QSettings
 
 `fontValue()` converts only the **first** dot to a QSettings group separator, so

@@ -32,6 +32,11 @@
     "blockquote.foreground":    "#18181b",
     "blockquote.border":        "#196666",
     "blockquote.background":    "#cadcdc",
+    "callout.note":             "#085aba",
+    "callout.tip":              "#166a2e",
+    "callout.important":        "#6e34da",
+    "callout.warning":          "#7e5400",
+    "callout.caution":          "#b51e28",
 
     "table.border":             "#2a8a8abf",
     "table.header.background":  "#cadcdc",

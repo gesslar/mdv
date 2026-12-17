@@ -2,12 +2,16 @@
 
 #include <md4c-html.h>
 
+#include <algorithm>
+#include <array>
+
 #include <QByteArray>
 #include <QChar>
 #include <QLoggingCategory>
 #include <QRegularExpression>
 #include <QSet>
 
+#include "CodiconFont.h"
 #include "Highlighter.h"
 #include "UserGrammars.h"
 
@@ -88,6 +92,36 @@ QString highlightCodeBlocks(const QString &html) {
   return out;
 }
 
+// The title of a callout of <kind>, with its icon when the icon font is there.
+// Empty for a kind md4c doesn't make.
+QString calloutTitle(QStringView kind) {
+  struct Kind {
+    QLatin1String name;
+    QLatin1String title;
+    char16_t icon;  // the Codicon GitHub's octicon is closest to
+  };
+  static const std::array<Kind, 5> kinds = {{
+      {QLatin1String("note"), QLatin1String("Note"), 0xEA74},  // info
+      {QLatin1String("tip"), QLatin1String("Tip"), 0xEA61},    // lightbulb
+      {QLatin1String("important"), QLatin1String("Important"),
+       0xEB42},                                                      // report
+      {QLatin1String("warning"), QLatin1String("Warning"), 0xEA6C},  // warning
+      {QLatin1String("caution"), QLatin1String("Caution"),
+       0xEBA5},  // stop-circle
+  }};
+  const auto it = std::ranges::find_if(kinds, [&](const Kind &k) {
+    return kind == k.name;
+  });
+  if(it == kinds.cend()) return {};
+  QString icon;
+  if(const QString family = Codicon::family(); !family.isEmpty()) {
+    icon = QStringLiteral("<span style=\"font-family:'%1'\">%2</span>&nbsp;")
+               .arg(family, QChar(it->icon));
+  }
+  return QStringLiteral("<p class=\"callout-title\">") + icon + it->title +
+         QStringLiteral("</p>");
+}
+
 // Turn each <blockquote> into a single-cell table, mirroring the code block
 // treatment: Qt only renders the CSS box model (border, padding) on table
 // cells, never on block elements, so the cell is what carries the quote's
@@ -97,41 +131,69 @@ QString highlightCodeBlocks(const QString &html) {
 // cell's style gives the text its colour instead. Every level gets its own
 // table, so a quote inside a quote has a bar and inset of its own; the inner
 // ones are also marked "nested", which the stylesheet uses to drop their
-// margins. Opening and closing tags are paired by tracking depth, which a
-// regex can't do for arbitrary nesting.
+// margins.
+//
+// A GitHub alert ("> [!NOTE]") comes from md4c as
+// <div class="admonition-note"> with a title paragraph. It becomes the same
+// table, marked "callout" and with its kind, which the stylesheet colours, and
+// a title with an icon in place of md4c's.
+//
+// Opening and closing tags are paired on a stack, which a regex can't do for
+// arbitrary nesting. Other <div>s, from raw HTML, are on it too, so that their
+// closing tags aren't taken for an alert's.
 QString wrapBlockquotes(const QString &html) {
-  static const QString open = QStringLiteral("<blockquote>");
-  static const QString close = QStringLiteral("</blockquote>");
+  static const QRegularExpression tag(
+      QStringLiteral("<blockquote>|</blockquote>|</div>|<div\\b[^>]*>"
+                     "(?:<p class=\"admonition-title\">[^<]*</p>)?"));
+  static const QRegularExpression admonition(
+      QStringLiteral("^<div class=\"admonition-([a-z]+)\">"));
+  enum Open { Quote, Callout, OtherDiv };
 
   QString out;
   out.reserve(html.size() + 64);
-
-  int depth = 0;
+  QList<Open> open;
+  int quotes = 0;        // quotes and callouts open
   qsizetype copied = 0;  // everything before this index is already in `out`
-  qsizetype pos = 0;
-  while(pos < html.size()) {
-    const qsizetype nextOpen = html.indexOf(open, pos);
-    const qsizetype nextClose = html.indexOf(close, pos);
-    if(nextClose < 0) break;  // no more well-formed blockquotes
+  const auto table = [&](qsizetype at, const QString &tableClass) {
+    out.append(QStringView(html).sliced(copied, at - copied));
+    out.append(QStringLiteral("<table class=\"%1%2\" width=\"100%\"><tr><td>")
+                   .arg(tableClass,
+                        quotes > 0 ? QStringLiteral(" nested") : QString()));
+  };
+  const auto close = [&](qsizetype at, qsizetype end) {
+    out.append(QStringView(html).sliced(copied, at - copied));
+    out.append(QStringLiteral("</td></tr></table>"));
+    copied = end;
+    open.removeLast();
+    --quotes;
+  };
 
-    if(nextOpen >= 0 && nextOpen < nextClose) {
-      out.append(QStringView(html).sliced(copied, nextOpen - copied));
-      out.append(depth == 0
-                     ? QStringLiteral("<table class=\"blockquote\" "
-                                      "width=\"100%\"><tr><td>")
-                     : QStringLiteral("<table class=\"blockquote nested\" "
-                                      "width=\"100%\"><tr><td>"));
-      ++depth;
-      pos = copied = nextOpen + open.size();
-    } else {
+  for(auto it = tag.globalMatch(html); it.hasNext();) {
+    const QRegularExpressionMatch m = it.next();
+    const QStringView found = m.capturedView();
+    const qsizetype at = m.capturedStart();
+    if(found == u"<blockquote>") {
+      table(at, QStringLiteral("blockquote"));
+      open << Quote;
+      ++quotes;
+      copied = m.capturedEnd();
+    } else if(found == u"</blockquote>") {
       // A stray closing tag, with no quote open, is left as it is.
-      if(depth > 0) {
-        --depth;
-        out.append(QStringView(html).sliced(copied, nextClose - copied));
-        out.append(QStringLiteral("</td></tr></table>"));
-        copied = nextClose + close.size();
-      }
-      pos = nextClose + close.size();
+      if(!open.isEmpty() && open.last() == Quote) close(at, m.capturedEnd());
+    } else if(found == u"</div>") {
+      if(open.isEmpty()) continue;
+      if(open.last() == Callout) close(at, m.capturedEnd());
+      else if(open.last() == OtherDiv) open.removeLast();
+    } else if(const auto a = admonition.matchView(found);
+              a.hasMatch() && found.endsWith(u"</p>") &&
+              !calloutTitle(a.capturedView(1)).isEmpty()) {
+      table(at, QStringLiteral("blockquote callout ") + a.captured(1));
+      out.append(calloutTitle(a.capturedView(1)));
+      open << Callout;
+      ++quotes;
+      copied = m.capturedEnd();
+    } else {
+      open << OtherDiv;
     }
   }
   out.append(QStringView(html).sliced(copied));

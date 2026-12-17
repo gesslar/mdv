@@ -159,6 +159,53 @@ table.blockquote.nested {
   margin: @{spacing.paragraph} 0 0 0;
 }
 
+/* A GitHub alert ("> [!NOTE]") is a quote marked "callout" and with its kind
+ * (see alertAt() in Markdown.cpp): its bar and its title take the kind's
+ * colour. A theme that leaves a kind out gets the quote's own colours. */
+p.callout-title {
+  font-weight: bold;
+}
+
+table.blockquote.callout.note td {
+  border-left: 3px solid @{callout.note|blockquote.border};
+}
+
+table.blockquote.callout.note p.callout-title {
+  color: @{callout.note|blockquote.foreground};
+}
+
+table.blockquote.callout.tip td {
+  border-left: 3px solid @{callout.tip|blockquote.border};
+}
+
+table.blockquote.callout.tip p.callout-title {
+  color: @{callout.tip|blockquote.foreground};
+}
+
+table.blockquote.callout.important td {
+  border-left: 3px solid @{callout.important|blockquote.border};
+}
+
+table.blockquote.callout.important p.callout-title {
+  color: @{callout.important|blockquote.foreground};
+}
+
+table.blockquote.callout.warning td {
+  border-left: 3px solid @{callout.warning|blockquote.border};
+}
+
+table.blockquote.callout.warning p.callout-title {
+  color: @{callout.warning|blockquote.foreground};
+}
+
+table.blockquote.callout.caution td {
+  border-left: 3px solid @{callout.caution|blockquote.border};
+}
+
+table.blockquote.callout.caution p.callout-title {
+  color: @{callout.caution|blockquote.foreground};
+}
+
 /* A code block inside a quote keeps its own frame. Its cell is inside the
  * quote's table as well, so `table.blockquote td` above (as specific as
  * `table.codeblock td`, and later) would paint the quote's bar and fill over

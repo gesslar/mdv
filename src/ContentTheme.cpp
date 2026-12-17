@@ -219,7 +219,13 @@ QString ContentTheme::qss() const {
   while(it.hasNext()) {
     const auto m = it.next();
     out.append(tpl.mid(pos, m.capturedStart() - pos));
-    out.append(resolveKey(m.captured(1)));
+    // "@{a|b}" is a, or b where the theme doesn't set a.
+    QString value;
+    for(const QString &key : m.captured(1).split(u'|')) {
+      value = resolveKey(key.trimmed());
+      if(!value.isEmpty()) break;
+    }
+    out.append(value);
     pos = m.capturedEnd();
   }
   out.append(tpl.mid(pos));

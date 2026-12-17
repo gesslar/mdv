@@ -127,10 +127,21 @@ it just resolves to the exact color it would show over the page.
 | `blockquote.foreground`   | blockquote text                         |
 | `blockquote.background`   | blockquote background                   |
 | `blockquote.border`       | blockquote left bar                     |
+| `callout.note`            | Note callout: bar and title             |
+| `callout.tip`             | Tip callout: bar and title              |
+| `callout.important`       | Important callout: bar and title        |
+| `callout.warning`         | Warning callout: bar and title          |
+| `callout.caution`         | Caution callout: bar and title          |
 | `table.border`            | cell separators                         |
 | `table.header.background` | header-row background                   |
 | `table.header.foreground` | header-row text and underline           |
 | `hr.foreground`           | horizontal rule                         |
+
+Callouts are GitHub alerts, quotes that open with a marker such as `> [!NOTE]`.
+Each kind's colour draws its bar and its title; the rest of a callout is a
+blockquote, with the blockquote's background and text. A theme that leaves a
+kind out gets the blockquote's bar and text colour for it. The title sits on
+`blockquote.background`, so it is held to the same 4.5:1 as other text.
 
 The Properties panel (a document's front matter) has no keys of its own: its bar
 uses `code.background` and `text.foreground`, its keys `heading.foreground`, and
