@@ -46,9 +46,10 @@ runs `wrapBlockquotes` then `highlightCodeBlocks` (`src/Markdown.cpp`):
    the table *is* the quote: inside the cell the element would only add an
    empty block, drawn as a blank line above a code block or nested quote that
    opens the quote. The cell's rule therefore carries the quote's text colour
-   too. Every level of quote becomes its own table, paired with its closing tag
-   by tracking depth (a regex can't match balanced nesting), so a quote inside
-   a quote draws a bar and inset of its own. The inner ones are
+   too. Every level of quote becomes its own table, so a quote inside a quote
+   draws a bar and inset of its own. Only the tags md4c itself wrote are
+   read: they are marked as they come out of it, and are always in pairs,
+   which HTML written in a document need not be. The inner ones are
    `<table class="blockquote nested">`, and `table.blockquote.nested` gives
    them a top margin only: they sit inside the outer quote's padding, and a
    paragraph after one brings its own margin, which Qt adds to any other
@@ -65,9 +66,10 @@ runs `wrapBlockquotes` then `highlightCodeBlocks` (`src/Markdown.cpp`):
 
 So the template's `pre` and `blockquote` rules are deliberately thin (font,
 whitespace, text color); the visible frames are carried by the `…td` rules.
-The `blockquote` rule only reaches a quote written as raw HTML with
-attributes (`<blockquote cite="…">`), which `wrapBlockquotes` leaves as it is:
-it keeps the quote's text colour, without the bar and fill.
+The `blockquote` rule only reaches a quote written as raw HTML
+(`<blockquote>`, with attributes or without), which `wrapBlockquotes` leaves
+as it is: it keeps the quote's text colour and Qt's own inset, without the
+bar and fill.
 
 ## The template
 

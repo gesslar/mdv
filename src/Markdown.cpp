@@ -21,9 +21,34 @@ namespace {
 
 Q_LOGGING_CATEGORY(lcMarkdown, "mdv.markdown")
 
+// Put in front of the tags md4c itself writes for a quote and an alert, so
+// that wrapBlockquotes() can tell them from the same tags written as raw HTML
+// in the document: text never holds it, since it is taken out of everything
+// else on its way through here.
+constexpr char kOwnTag = '\x01';
+
+// md4c hands over its own tags whole, each in a call of its own, and raw HTML
+// from the document a line's text at a time, without the line's end. So a
+// piece that is exactly one of these, line end and all, is md4c's own.
 void appendChunk(const MD_CHAR *text, MD_SIZE size, void *userData) {
   auto *out = static_cast<QByteArray *>(userData);
-  out->append(text, static_cast<int>(size));
+  const QByteArrayView piece(text, static_cast<qsizetype>(size));
+  static constexpr std::array<QByteArrayView, 4> own = {
+      QByteArrayView("<blockquote>\n"), QByteArrayView("</blockquote>\n"),
+      QByteArrayView("<div class=\"admonition-"), QByteArrayView("</div>\n")};
+  if(std::ranges::find(own, piece) != own.cend()) {
+    out->append(kOwnTag);
+    out->append(piece);
+    return;
+  }
+  const qsizetype from = out->size();
+  out->append(piece);
+  if(piece.contains(kOwnTag)) {
+    QByteArray rest = out->sliced(from);
+    rest.replace(kOwnTag, "");
+    out->truncate(from);
+    out->append(rest);
+  }
 }
 
 // Reverse md4c's HTML escaping of code-block content so we can re-tokenize it.
@@ -122,7 +147,7 @@ QString calloutTitle(QStringView kind) {
          it->title + QStringLiteral("</p>");
 }
 
-// Turn each <blockquote> into a single-cell table, mirroring the code block
+// Turn each quote into a single-cell table, mirroring the code block
 // treatment: Qt only renders the CSS box model (border, padding) on table
 // cells, never on block elements, so the cell is what carries the quote's
 // bar, fill and inset. The <blockquote> tags themselves are dropped: inside
@@ -142,81 +167,66 @@ QString calloutTitle(QStringView kind) {
 // stylesheet's rules name the cell. A rule naming the table would reach every
 // cell inside it: a code block's, a table's, or another quote's or callout's.
 //
-// Opening and closing tags are paired on a stack, which a regex can't do for
-// arbitrary nesting. Other <div>s, from raw HTML, are on it too, so that their
-// closing tags aren't taken for an alert's.
-//
-// Text that only looks like a tag is passed over: a comment, the inside of a
-// <script> or <style>, and any other tag whole, so that neither holds a
-// "<div>" or "</blockquote>" in an attribute's value that would be counted.
+// Only the tags md4c wrote are read, which appendChunk() marked. They are
+// always in pairs and properly inside each other, which a document's own HTML
+// need not be: a <blockquote> or <div> written there, closed or not, in a
+// comment or in an attribute, is left exactly as it is, and can't open or
+// close a quote. A raw <blockquote> is therefore drawn by Qt as it stands,
+// in the quote's text colour (the stylesheet's `blockquote` rule), without
+// the bar and fill.
 QString wrapBlockquotes(const QString &html) {
   static const QRegularExpression tag(
-      QStringLiteral("<!--.*?(?:-->|\\z)"
-                     "|<(script|style)\\b.*?(?:</\\1\\s*>|\\z)"
-                     "|<blockquote>|</blockquote>|</div>"
-                     "|<div\\b(?>[^>\"']+|\"[^\"]*\"|'[^']*')*+>"
-                     "(?:<p class=\"admonition-title\">[^<]*</p>)?"
-                     "|<[a-zA-Z](?>[^>\"']+|\"[^\"]*\"|'[^']*')*+>"),
-      QRegularExpression::DotMatchesEverythingOption |
-          QRegularExpression::CaseInsensitiveOption);
-  static const QRegularExpression admonition(
-      QStringLiteral("^<div class=\"admonition-([a-z]+)\">"));
-  enum Open { Quote, Callout, OtherDiv };
+      QStringLiteral("\\x01(?:<blockquote>|</blockquote>|</div>"
+                     "|<div class=\"admonition-([a-z]+)\">"
+                     "(?:<p class=\"admonition-title\">[^<]*</p>)?)"));
+  // An alert of a kind there is no title for stays the div md4c made.
+  enum Open { Table, Div };
 
   QString out;
   out.reserve(html.size() + 64);
   QList<Open> open;
-  int quotes = 0;        // quotes and callouts open
+  int tables = 0;        // quotes and callouts open
   qsizetype copied = 0;  // everything before this index is already in `out`
+  const auto upTo = [&](const QRegularExpressionMatch &m) {
+    out.append(QStringView(html).sliced(copied, m.capturedStart() - copied));
+    copied = m.capturedEnd();
+  };
   // `kind` is a callout's, empty for a plain quote.
-  const auto table = [&](qsizetype at, const QString &kind) {
-    out.append(QStringView(html).sliced(copied, at - copied));
+  const auto table = [&](const QString &kind) {
     out.append(
         QStringLiteral("<table class=\"blockquote%1%2\" width=\"100%\"><tr>"
                        "<td class=\"quote%3\">")
             .arg(kind.isEmpty() ? QString()
                                 : QStringLiteral(" callout ") + kind,
-                 quotes > 0 ? QStringLiteral(" nested") : QString(),
+                 tables > 0 ? QStringLiteral(" nested") : QString(),
                  kind.isEmpty() ? QString() : u' ' + kind));
-  };
-  const auto close = [&](qsizetype at, qsizetype end) {
-    out.append(QStringView(html).sliced(copied, at - copied));
-    out.append(QStringLiteral("</td></tr></table>"));
-    copied = end;
-    open.removeLast();
-    --quotes;
+    open << Table;
+    ++tables;
   };
 
   for(auto it = tag.globalMatch(html); it.hasNext();) {
     const QRegularExpressionMatch m = it.next();
-    const QStringView found = m.capturedView();
-    const qsizetype at = m.capturedStart();
-    if(found == u"<blockquote>") {
-      table(at, QString());
-      open << Quote;
-      ++quotes;
-      copied = m.capturedEnd();
-    } else if(found == u"</blockquote>") {
-      // A stray closing tag, with no quote open, is left as it is.
-      if(!open.isEmpty() && open.last() == Quote) close(at, m.capturedEnd());
-    } else if(found.compare(u"</div>", Qt::CaseInsensitive) == 0) {
-      if(open.isEmpty()) continue;
-      if(open.last() == Callout) close(at, m.capturedEnd());
-      else if(open.last() == OtherDiv) open.removeLast();
-    } else if(const auto a = admonition.matchView(found);
-              a.hasMatch() && found.endsWith(u"</p>") &&
-              !calloutTitle(a.capturedView(1)).isEmpty()) {
-      table(at, a.captured(1));
-      out.append(calloutTitle(a.capturedView(1)));
-      open << Callout;
-      ++quotes;
-      copied = m.capturedEnd();
-    } else if(found.startsWith(u"<div", Qt::CaseInsensitive) &&
-              !found.at(4).isLetterOrNumber() && found.at(4) != u'-' &&
-              !found.endsWith(u"/>")) {
-      open << OtherDiv;
+    const QStringView found = m.capturedView().sliced(1);  // past the mark
+    upTo(m);
+    if(found.startsWith(u"<blockquote>")) {
+      table(QString());
+    } else if(found.startsWith(u"<div")) {
+      const QString title = calloutTitle(m.capturedView(1));
+      if(title.isEmpty() || !found.endsWith(u"</p>")) {
+        out.append(found);
+        open << Div;
+      } else {
+        table(m.captured(1));
+        out.append(title);
+      }
+    } else if(open.isEmpty()) {
+      out.append(found);  // can't happen: md4c closes only what it opened
+    } else if(open.takeLast() == Table) {
+      out.append(QStringLiteral("</td></tr></table>"));
+      --tables;
+    } else {
+      out.append(found);
     }
-    // Anything else was matched only to be passed over.
   }
   out.append(QStringView(html).sliced(copied));
   return out;
@@ -362,9 +372,9 @@ RenderResult renderMarkdown(const QString &markdown) {
 
   // Heading ids are injected first, on the clean md4c output, so the same
   // <hN> text the outline reads is what carries the slug. Blockquotes are
-  // wrapped next (where <blockquote> only ever appears as a real tag); code-
-  // block highlighting runs last and still finds any <pre><code> nested
-  // inside a wrapped quote.
+  // wrapped next, going by the tags md4c marked as its own; code-block
+  // highlighting runs last and still finds any <pre><code> nested inside a
+  // wrapped quote.
   RenderResult result;
   result.properties = front.properties;
   const QString withIds =

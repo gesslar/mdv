@@ -55,12 +55,11 @@ ul, ol {
 }
 
 /* Markdown quotes become tables (see table.blockquote below), so this only
- * reaches a quote written as raw HTML with attributes, such as
- * <blockquote cite="...">, which wrapBlockquotes() leaves as it is. It keeps
- * the quote's text colour, though not the bar and fill. */
+ * reaches a quote written as raw HTML, <blockquote>, which wrapBlockquotes()
+ * leaves as it is. It keeps the quote's text colour and is set in from both
+ * sides, as Qt draws the element, though it has no bar or fill. */
 blockquote {
   color: @{blockquote.foreground};
-  margin: 0;
 }
 
 hr {
