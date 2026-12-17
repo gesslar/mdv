@@ -60,9 +60,11 @@ runs `wrapBlockquotes` then `highlightCodeBlocks` (`src/Markdown.cpp`):
    (`src/Highlighter.cpp`). That's why there are no `syntax.*` rules in the
    template: those colors arrive inline, per token.
 
-So the template's `pre` rule is deliberately thin (font, whitespace, text
-color), and there is no `blockquote` rule at all; the visible frames are
-carried by the `…td` rules.
+So the template's `pre` and `blockquote` rules are deliberately thin (font,
+whitespace, text color); the visible frames are carried by the `…td` rules.
+The `blockquote` rule only reaches a quote written as raw HTML with
+attributes (`<blockquote cite="…">`), which `wrapBlockquotes` leaves as it is:
+it keeps the quote's text colour, without the bar and fill.
 
 ## The template
 

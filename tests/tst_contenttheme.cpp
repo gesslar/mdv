@@ -9,6 +9,7 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QStyleHints>
+#include <QTextCursor>
 #include <QTextDocument>
 #include <QTextFrame>
 #include <QTextTable>
@@ -787,6 +788,22 @@ private slots:
              qPrintable(QStringLiteral("gap %1, expected about %2")
                             .arg(gap)
                             .arg(expected)));
+  }
+  // A quote written as raw HTML with attributes isn't turned into a table,
+  // but it still gets the quote's text colour.
+  void rawHtmlQuoteWithAttributesKeepsTheQuoteColour() {
+    ContentTheme t;
+    QVERIFY(t.loadBundled(QStringLiteral("suit-and-tie")));
+    QTextDocument doc;
+    doc.setDefaultStyleSheet(t.qss());
+    doc.setHtml(mdv::renderMarkdown(
+                    QStringLiteral("<blockquote cite=\"https://example.com\">"
+                                   "\n\nquoted\n\n</blockquote>\n"))
+                    .html);
+    const QTextCursor found = doc.find(QStringLiteral("quoted"));
+    QVERIFY(!found.isNull());
+    QCOMPARE(found.charFormat().foreground().color(),
+             QColor(t.renderedColor(QStringLiteral("blockquote.foreground"))));
   }
 };
 
