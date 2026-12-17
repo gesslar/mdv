@@ -795,6 +795,67 @@ private slots:
                             .arg(gap)
                             .arg(expected)));
   }
+  // True-up after #201: the same for a nested quote that opens a quote, which
+  // #201 said of both and tested for code alone.
+  void aQuoteOpeningAQuoteHasNoEmptyLineAboveIt() {
+    ContentTheme t;
+    QVERIFY(t.loadBundled(QStringLiteral("suit-and-tie")));
+    QTextDocument doc;
+    doc.setDefaultStyleSheet(t.qss());
+    doc.setHtml(
+        mdv::renderMarkdown(QStringLiteral("> > inner\n>\n> outer\n")).html);
+    doc.setTextWidth(800);
+
+    QList<QTextTable *> tables;
+    collectTables(doc.rootFrame(), tables);
+    QCOMPARE(tables.size(), 2);
+    const QAbstractTextDocumentLayout *layout = doc.documentLayout();
+    const qreal gap = layout->frameBoundingRect(tables.at(1)).top() -
+                      layout->frameBoundingRect(tables.at(0)).top();
+    const qreal expected =
+        tables.at(0)->cellAt(0, 0).format().toTableCellFormat().topPadding() +
+        tables.at(1)->frameFormat().topMargin();
+    const qreal line = QFontMetricsF(doc.defaultFont()).lineSpacing();
+    QVERIFY2(gap < expected + line / 2,
+             qPrintable(QStringLiteral("gap %1, expected about %2")
+                            .arg(gap)
+                            .arg(expected)));
+  }
+
+  // True-up after #201: a quote in a list item is set in with the item, and
+  // six levels of quote are each inside the one before.
+  void quotesAreSetInWhereTheyAre() {
+    ContentTheme t;
+    QVERIFY(t.loadBundled(QStringLiteral("suit-and-tie")));
+    const auto laidOut = [&](const QString &markdown, QTextDocument &doc) {
+      doc.setDefaultStyleSheet(t.qss());
+      doc.setHtml(mdv::renderMarkdown(markdown).html);
+      doc.setTextWidth(800);
+      QList<QTextTable *> tables;
+      collectTables(doc.rootFrame(), tables);
+      return tables;
+    };
+    QTextDocument listed;
+    const QList<QTextTable *> inList =
+        laidOut(QStringLiteral("> plain\n\n- item\n\n  > quoted\n"), listed);
+    QCOMPARE(inList.size(), 2);
+    const QAbstractTextDocumentLayout *layout = listed.documentLayout();
+    QVERIFY(layout->frameBoundingRect(inList.at(1)).left() >
+            layout->frameBoundingRect(inList.at(0)).left());
+
+    QTextDocument deep;
+    const QList<QTextTable *> six =
+        laidOut(QStringLiteral("> > > > > > six\n"), deep);
+    QCOMPARE(six.size(), 6);
+    for(int i = 1; i < six.size(); ++i) {
+      const QRectF outer =
+          deep.documentLayout()->frameBoundingRect(six.at(i - 1));
+      const QRectF inner = deep.documentLayout()->frameBoundingRect(six.at(i));
+      QVERIFY2(outer.contains(inner), qPrintable(QString::number(i)));
+      QVERIFY(inner.left() > outer.left());
+    }
+  }
+
   // A quote written as raw HTML with attributes isn't turned into a table,
   // but it still gets the quote's text colour.
   void rawHtmlQuoteWithAttributesKeepsTheQuoteColour() {

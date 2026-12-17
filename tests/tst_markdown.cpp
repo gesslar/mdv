@@ -924,6 +924,85 @@ private slots:
     QCOMPARE(countOf(html, QStringLiteral("</td></tr></table>")), 1);
   }
 
+  // --- True-up after #201 ----------------------------------------------
+  //
+  // #201 was written without a machine to run on; these go through what its
+  // own tests left out. Each row is how many quotes are at the top level and
+  // how many are inside another; every one is closed.
+  void quotesAreCountedRightHoweverTheyAreArranged_data() {
+    QTest::addColumn<QString>("markdown");
+    QTest::addColumn<int>("top");
+    QTest::addColumn<int>("nested");
+    const auto row = [](const char *name, const char *markdown, int top,
+                        int nested) {
+      QTest::newRow(name) << QString::fromUtf8(markdown) << top << nested;
+    };
+    // After a nested quote, the next one starts from the top again.
+    row("two nested quotes, one after the other", "> > one\n\n> > two\n", 2, 2);
+    row("two nested quotes in one quote", "> > one\n>\n> text\n>\n> > two\n", 1,
+        2);
+    row("six deep", "> > > > > > six\n", 1, 5);
+    row("six deep, then a plain one", "> > > > > > six\n\n> plain\n", 2, 5);
+    row("three deep and back out one at a time",
+        "> a\n>\n> > b\n> >\n> > > c\n> >\n> > b2\n>\n> a2\n\n> next\n", 2, 2);
+    // Quotes with nothing in them.
+    row("an empty quote", ">\n\nafter\n", 1, 0);
+    row("an empty quote in an empty quote", "> >\n", 1, 1);
+    // The tag as text, inside a quote: in code it is escaped, not a tag.
+    row("the tag in a code block in a quote",
+        "> ```html\n> <blockquote>x</blockquote>\n> ```\n", 1, 0);
+    row("the tag in inline code in a quote", "> use `<blockquote>` here\n", 1,
+        0);
+    row("the tag escaped, before a quote", "\\<blockquote>\n\n> real\n", 1, 0);
+    row("the tag in indented code, before a quote",
+        "    <blockquote>\n\n> real\n", 1, 0);
+    // Lists.
+    row("a quote in a list in a quote", "> - a\n> - b\n>\n>   > deep\n", 1, 1);
+    row("quotes in two list items", "- a\n\n  > one\n\n- b\n\n  > two\n", 2, 0);
+    row("a quote as a list item", "- > one\n- > two\n", 2, 0);
+    // Lines carried on without their ">", and Windows line ends.
+    row("lines carried on", "> a\nb\n> > c\nd\n", 1, 1);
+    row("Windows line ends", "> a\r\n>\r\n> > b\r\n\r\nafter\r\n", 1, 1);
+  }
+  void quotesAreCountedRightHoweverTheyAreArranged() {
+    QFETCH(QString, markdown);
+    QFETCH(int, top);
+    QFETCH(int, nested);
+    const QString html = renderMarkdown(markdown).html;
+    QCOMPARE(countOf(html, QStringLiteral("<table class=\"blockquote\"")), top);
+    QCOMPARE(
+        countOf(html, QStringLiteral("<table class=\"blockquote nested\"")),
+        nested);
+    QCOMPARE(countOf(html, QStringLiteral("</td></tr></table>")) -
+                 countOf(html, QStringLiteral("<table class=\"codeblock\"")),
+             top + nested);
+    QVERIFY2(!html.contains(QLatin1String("blockquote>")), qPrintable(html));
+  }
+
+  // What else is done to the page still happens inside a quote: headings get
+  // their ids and are in the outline, task items are marked, struck text is
+  // struck.
+  void theRestOfThePageIsWorkedOnInsideAQuote() {
+    const RenderResult r = renderMarkdown(QStringLiteral(
+        "> # Title\n>\n> > ## Title\n> >\n> > - [x] done\n> > - [ ] todo\n"
+        "> >\n> > ~~gone~~\n"));
+    QCOMPARE(r.headings.size(), 2);
+    QCOMPARE(r.headings[0].id, QStringLiteral("title"));
+    QCOMPARE(r.headings[1].id, QStringLiteral("title-1"));
+    QVERIFY(r.html.contains(QLatin1String("<h1 id=\"title\">")));
+    QVERIFY(r.html.contains(QLatin1String("<h2 id=\"title-1\">")));
+    QVERIFY(r.html.contains(QLatin1String("<li class=\"checked\">")));
+    QVERIFY(r.html.contains(QLatin1String("<li class=\"unchecked\">")));
+    QVERIFY(r.html.contains(QLatin1String("<s>gone</s>")));
+    // All of it in the nested quote, which is in the outer one.
+    const qsizetype inner =
+        r.html.indexOf(QStringLiteral("<table class=\"blockquote nested\""));
+    QVERIFY(inner > r.html.indexOf(QStringLiteral("<h1 ")));
+    QVERIFY(inner < r.html.indexOf(QStringLiteral("<h2 ")));
+    QVERIFY(r.html.indexOf(QStringLiteral("<s>gone</s>")) <
+            r.html.indexOf(QStringLiteral("</td></tr></table>")));
+  }
+
   // The word "<blockquote>" as *text* (in code) is not a blockquote.
   void blockquoteTagAsCodeTextIsLeftAlone() {
     const RenderResult r = renderMarkdown(
