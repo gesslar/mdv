@@ -18,6 +18,7 @@
 #include <QRegularExpression>
 #include <QRegularExpressionMatch>
 #include <QSet>
+#include <QStringList>
 #include <QXmlStreamReader>
 
 #include "TextMateRegex.h"
@@ -127,6 +128,10 @@ struct Rule {
   Kind kind = Group;
   MaybeStyle style;         // "name": everything the rule covers
   MaybeStyle contentStyle;  // "contentName": only what is between the ends
+  // The scopes themselves, for injection selectors to match against. A
+  // grammar's top rule has its "scopeName" here.
+  QStringList scopes;
+  QStringList contentScopes;
   std::unique_ptr<TextMateRegex> begin;  // "match" or "begin"
   std::unique_ptr<TextMateRegex> end;    // "end" or "while"
   // The source of `end` when it quotes what `begin` matched (\1), in which
@@ -148,6 +153,82 @@ struct Rule {
 const QRegularExpression &backReference() {
   static const QRegularExpression re(QStringLiteral(R"(\\(\d+))"));
   return re;
+}
+
+// === Scope selectors ======================================================
+//
+// Which scopes an injection adds to: "L:comment.block.documentation",
+// "string, comment - comment.line". Each scope in a selector matches a scope
+// that is the same or starts with it and a dot. A space-separated list of them
+// has to be found in that order from the outside in; a part after " - " must
+// not be. "L:" makes the injection win over the grammar's own patterns where
+// both match at the same spot; anything else lets them win.
+
+struct SelectorPart {
+  bool first = false;  // "L:"
+  QStringList path;
+  QList<QStringList> excluded;
+};
+
+using Selector = QList<SelectorPart>;
+
+Selector parseSelector(const QString &text) {
+  Selector out;
+  for(const QString &piece : text.split(u',', Qt::SkipEmptyParts)) {
+    QString rest = piece.trimmed();
+    SelectorPart part;
+    if(rest.size() > 1 && rest.at(1) == u':' &&
+       QStringLiteral("LRB").contains(rest.at(0))) {
+      part.first = rest.at(0) == u'L';
+      rest = rest.mid(2).trimmed();
+    }
+    // Groups and alternatives aren't read: better no injection than a wrong
+    // one.
+    if(rest.contains(u'(') || rest.contains(u')') || rest.contains(u'|'))
+      continue;
+    QStringList *into = &part.path;
+    for(QString token : rest.split(u' ', Qt::SkipEmptyParts)) {
+      if(token.startsWith(u'-')) {
+        part.excluded.append(QStringList());
+        into = &part.excluded.last();
+        token = token.mid(1);
+        if(token.isEmpty()) continue;
+      }
+      into->append(token);
+    }
+    if(!part.path.isEmpty()) out.append(part);
+  }
+  return out;
+}
+
+bool scopeMatches(const QString &selector, const QString &scope) {
+  return scope.startsWith(selector) &&
+         (scope.size() == selector.size() || scope.at(selector.size()) == u'.');
+}
+
+// <path> is found in <scopes> (outermost first), in order, not necessarily
+// next to each other.
+bool pathMatches(const QStringList &path, const QStringList &scopes) {
+  qsizetype next = 0;
+  for(const QString &scope : scopes) {
+    if(next < path.size() && scopeMatches(path.at(next), scope)) ++next;
+  }
+  return next == path.size();
+}
+
+// Null if the selector doesn't match; otherwise whether it was marked "L:".
+std::optional<bool> selectorMatches(const Selector &selector,
+                                    const QStringList &scopes) {
+  for(const SelectorPart &part : selector) {
+    if(!pathMatches(part.path, scopes)) continue;
+    const bool excluded =
+        std::any_of(part.excluded.cbegin(), part.excluded.cend(),
+                    [&](const QStringList &path) {
+                      return !path.isEmpty() && pathMatches(path, scopes);
+                    });
+    if(!excluded) return part.first;
+  }
+  return std::nullopt;
 }
 
 // One line being read. Remembers where each expression matches next, which
@@ -179,15 +260,39 @@ struct Frame {
   qsizetype enteredAt = -1;     // position in this line; -1 on later lines
   qsizetype outerAnchor = -1;   // the anchor to go back to when it ends
   bool beganAtLineEnd = false;  // its begin took the whole rest of the line
+  // What injections add inside it, before and after its own patterns. They
+  // depend only on the open rules, so they are worked out once per frame.
+  std::optional<std::pair<QList<Rule *>, QList<Rule *>>> injected;
 };
 
 }  // namespace
 
 class TextMateGrammar::Private {
 public:
-  Private(const QJsonObject &grammar, Lookup lookup)
+  Private(const QJsonObject &grammar, Lookup lookup,
+          const QList<QJsonObject> &injections)
       : m_lookup(std::move(lookup)) {
     m_base = addGrammar(grammar);
+    const QString scope = grammar.value(QLatin1String("scopeName")).toString();
+
+    // The grammar's own, keyed by selector.
+    const QJsonObject own =
+        grammar.value(QLatin1String("injections")).toObject();
+    for(auto it = own.begin(); it != own.end(); ++it) {
+      const Selector selector = parseSelector(it.key());
+      if(selector.isEmpty() || !it->isObject()) continue;
+      m_injections.push_back(
+          {selector, addRule(it->toObject(), m_base->repository)});
+    }
+    // Grammars of their own.
+    for(const QJsonObject &injection : injections) {
+      const QJsonValue to = injection.value(QLatin1String("injectTo"));
+      if(to.isArray() && !to.toArray().contains(QJsonValue(scope))) continue;
+      const Selector selector = parseSelector(
+          injection.value(QLatin1String("injectionSelector")).toString());
+      if(selector.isEmpty()) continue;
+      m_injections.push_back({selector, addGrammar(injection)});
+    }
   }
 
   void highlight(const QString &code, const Sink &sink);
@@ -230,12 +335,20 @@ private:
                      int depth);
   static const TextMateRegex *endFor(Run &run, const Rule *rule,
                                      const QRegularExpressionMatch &begin);
+  void injectionsAt(const QList<Frame> &stack, QList<Rule *> &first,
+                    QList<Rule *> &last);
+
+  struct Injection {
+    Selector selector;
+    Rule *rule = nullptr;  // its patterns are what it adds
+  };
 
   Lookup m_lookup;
   Rule *m_base = nullptr;
   std::vector<std::unique_ptr<Rule>> m_rules;
   std::vector<std::unique_ptr<Repository>> m_repositories;
   QHash<QString, Rule *> m_grammars;  // by scope name
+  std::vector<Injection> m_injections;
 };
 
 // === Reading the grammar ===================================================
@@ -248,6 +361,9 @@ Rule *TextMateGrammar::Private::addGrammar(const QJsonObject &grammar) {
   Rule *top = m_rules.emplace_back(std::make_unique<Rule>()).get();
   top->patterns = grammar.value(QLatin1String("patterns")).toArray();
   top->repository = repository.get();
+  top->scopes = grammar.value(QLatin1String("scopeName"))
+                    .toString()
+                    .split(u' ', Qt::SkipEmptyParts);
   repository->self = top;
   m_grammars.insert(grammar.value(QLatin1String("scopeName")).toString(), top);
   return top;
@@ -268,9 +384,13 @@ Rule *TextMateGrammar::Private::addRule(const QJsonObject &json,
   rule->patterns = json.value(QLatin1String("patterns")).toArray();
   // A named rule can be nothing but a reference to another one.
   if(json.contains(QLatin1String("include"))) rule->patterns = {json};
-  rule->style = styleForScope(json.value(QLatin1String("name")).toString());
-  rule->contentStyle =
-      styleForScope(json.value(QLatin1String("contentName")).toString());
+  const QString name = json.value(QLatin1String("name")).toString();
+  const QString contentName =
+      json.value(QLatin1String("contentName")).toString();
+  rule->style = styleForScope(name);
+  rule->contentStyle = styleForScope(contentName);
+  rule->scopes = name.split(u' ', Qt::SkipEmptyParts);
+  rule->contentScopes = contentName.split(u' ', Qt::SkipEmptyParts);
 
   const auto regex = [&json](QLatin1String key) {
     return std::make_unique<TextMateRegex>(json.value(key).toString());
@@ -476,6 +596,11 @@ void TextMateGrammar::Private::readFrom(Run &run, Line &line, qsizetype pos,
   const qsizetype length = line.text.size();
 
   while(true) {
+    if(!m_injections.empty() && !stack.last().injected) {
+      std::pair<QList<Rule *>, QList<Rule *>> injected;
+      injectionsAt(stack, injected.first, injected.second);
+      stack.last().injected = std::move(injected);
+    }
     const Frame top = stack.last();
 
     // The rule that matches soonest wins; between equals, the one listed
@@ -490,10 +615,17 @@ void TextMateGrammar::Private::readFrom(Run &run, Line &line, qsizetype pos,
       best = m;
       winner = rule;
     };
+    // Injections marked "L:" come before all of those, even the end; the
+    // rest come after.
+    static const std::pair<QList<Rule *>, QList<Rule *>> none;
+    const auto &[injectedFirst, injectedLast] =
+        top.injected ? *top.injected : none;
+    for(Rule *rule : injectedFirst) consider(*rule->begin, rule);
     const bool closes = top.rule->kind == Rule::BeginEnd && top.end;
     if(closes && !top.rule->endLast) consider(*top.end, nullptr);
     for(Rule *rule : candidatesOf(top.rule)) consider(*rule->begin, rule);
     if(closes && top.rule->endLast) consider(*top.end, nullptr);
+    for(Rule *rule : injectedLast) consider(*rule->begin, rule);
     if(!best.hasMatch()) break;
 
     const qsizetype end = best.capturedEnd();
@@ -588,6 +720,24 @@ void TextMateGrammar::Private::styleCaptures(
   closeUpTo(match.capturedEnd());
 }
 
+// The patterns injections add at the top of <stack>, split by whether they
+// come before the open rule's own or after.
+void TextMateGrammar::Private::injectionsAt(const QList<Frame> &stack,
+                                            QList<Rule *> &first,
+                                            QList<Rule *> &last) {
+  QStringList scopes;
+  for(const Frame &frame : stack) {
+    scopes += frame.rule->scopes;
+    scopes += frame.rule->contentScopes;
+  }
+  for(const Injection &injection : m_injections) {
+    const std::optional<bool> isFirst =
+        selectorMatches(injection.selector, scopes);
+    if(!isFirst) continue;
+    (*isFirst ? first : last) += candidatesOf(injection.rule);
+  }
+}
+
 // The expression that ends `rule`, now that `begin` has matched. "\1" in it
 // stands for the text of begin's first group, as in a heredoc.
 const TextMateRegex *
@@ -614,8 +764,9 @@ TextMateGrammar::Private::endFor(Run &run, const Rule *rule,
 
 // === The public face =======================================================
 
-TextMateGrammar::TextMateGrammar(const QJsonObject &grammar, Lookup lookup)
-    : d(std::make_unique<Private>(grammar, std::move(lookup))) {}
+TextMateGrammar::TextMateGrammar(const QJsonObject &grammar, Lookup lookup,
+                                 const QList<QJsonObject> &injections)
+    : d(std::make_unique<Private>(grammar, std::move(lookup), injections)) {}
 
 TextMateGrammar::~TextMateGrammar() = default;
 
@@ -676,9 +827,6 @@ QJsonObject TextMateGrammar::readFile(const QString &path, QString *error) {
     if(parse.error != QJsonParseError::NoError)
       return fail(parse.errorString());
   }
-  if(grammar.contains(QLatin1String("injectionSelector")))
-    return fail(QStringLiteral("it adds to another grammar (an injection), "
-                               "which mdv doesn't support"));
   if(!grammar.value(QLatin1String("patterns")).isArray() ||
      grammar.value(QLatin1String("scopeName")).toString().isEmpty())
     return fail(QStringLiteral("not a TextMate grammar: it needs "
