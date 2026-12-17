@@ -409,6 +409,18 @@ private slots:
     for(int i = 0; i < 5000; ++i) large += QStringLiteral("  k%1: v\n").arg(i);
     for(int i = 0; i < 30; ++i) large += QStringLiteral("c%1: *big\n").arg(i);
     QTest::newRow("a large branch named many times") << large.trimmed();
+    // One long value, named many times: few values, and each a copy of the
+    // text. A megabyte and 50,000 aliases would be 100 GB of it.
+    QString longText = QStringLiteral("big: &big ") + QString(1 << 20, u'x');
+    for(int i = 0; i < 50000; ++i)
+      longText += QStringLiteral("\nc%1: *big").arg(i);
+    QTest::newRow("a long value named many times") << longText;
+    // The same through a list, and through an alias of an alias.
+    QString longInList = QStringLiteral("big: &big ") + QString(1 << 20, u'x') +
+                         QStringLiteral("\nall: &all [");
+    for(int i = 0; i < 20; ++i) longInList += QStringLiteral("*big, ");
+    longInList += QStringLiteral("*big]\nmore: [*all, *all, *all]");
+    QTest::newRow("a long value under aliases of aliases") << longInList;
   }
   void frontMatterNestedTooDeepIsShownAsWritten() {
     QFETCH(QString, yaml);
@@ -516,6 +528,15 @@ private slots:
     QCOMPARE(fm.properties[300].children[0].value, QStringLiteral("1"));
   }
 
+  // A long value named a few times is still read: it is the total that counts.
+  void frontMatterWithALongValueNamedAFewTimesStillReads() {
+    const mdv::FrontMatter fm = mdv::parseFrontMatter(
+        QStringLiteral("---\nbig: &big ") + QString(1 << 20, u'x') +
+        QStringLiteral("\na: *big\nb: *big\n---\n# Body\n"));
+    QCOMPARE(fm.properties.size(), 3);
+    QCOMPARE(fm.properties[2].value.size(), 1 << 20);
+  }
+
   // Thousands of plain keys are only a long list.
   void frontMatterWithThousandsOfKeysStillReads() {
     QString yaml;
@@ -582,6 +603,13 @@ private slots:
     QTest::newRow("not on the first line") << "\n---\na: 1\n---\n";
     QTest::newRow("a longer rule") << "----\na: 1\n----\n";
     QTest::newRow("prose after a key") << "---\na: 1\nwords\n---\n";
+    // A line of an inline object at the margin isn't YAML, comment or not
+    // (rapidyaml's author on its issue 739; some parsers let it pass), and a
+    // line that starts with a comma isn't shaped like a key.
+    QTest::newRow("an inline object's comma at the margin")
+        << "---\nx: {a: 1\n, b: 2}\n---\n";
+    QTest::newRow("the same after a comment")
+        << "---\nx: {a: 1 # note, units: cm\n, b: 2}\n---\n";
     // YAML that reads, but not as keys at the top.
     QTest::newRow("a list at the top") << "---\n[a, b]\n---\n";
     QTest::newRow("a key that is a list") << "---\n[k]: 1\n---\n";

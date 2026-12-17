@@ -26,14 +26,20 @@
 > pin. Front matter that rapidyaml can't read is shown as written, as plain
 > text, in the Properties panel.
 >
-> One known gap, to come back to: rapidyaml doesn't read a comment that comes
-> before the comma on the next line of an inline object, as in
-> `x: {a: 1 # note, units: cm` followed by `, b: 2}`. That front matter shows
-> as written; in a variant, the comment ends up in the value. Other YAML
-> parsers read it. It is reported upstream as
-> [biojppm/rapidyaml#739](https://github.com/biojppm/rapidyaml/issues/739).
-> Once a fix is merged there, move the pin past it and add both inputs to the
-> front matter tests in `tests/tst_markdown.cpp`.
+> One known gap, to come back to: in an inline object over several lines,
+> rapidyaml takes a comment that comes before an indented comma on the next
+> line as part of the value. `x: {a: 1 # note` followed by ` , b: 2}` gives
+> `a` the value `1 # note`. It is reported upstream as
+> [biojppm/rapidyaml#739](https://github.com/biojppm/rapidyaml/issues/739),
+> where its author confirmed it and has a fix on the way. Once that is merged,
+> move the pin past it and add the input to the front matter tests in
+> `tests/tst_markdown.cpp`.
+>
+> The same with the comma at the margin (`, b: 2}` with no space before it)
+> is not a gap: a line of an inline object has to be indented further than
+> the key it belongs to, so that isn't YAML. Some parsers let it pass, and
+> rapidyaml did until recently. mdv doesn't take that block for front matter
+> at all, since a line starting with a comma isn't shaped like a key.
 
 ## Installing dependencies
 
