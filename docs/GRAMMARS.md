@@ -61,12 +61,22 @@ block.
 - **Where:** wherever its selector matches the scopes around that spot, such
   as `comment.block.documentation`. A selector can list several, separated by
   commas, name scopes inside each other (`source.lpc comment`), and leave some
-  out after ` - `. Selectors with `(`, `)` or `|` in them aren't read.
+  out after ` - `. With nothing before the ` - `, it is everywhere but there
+  (`- comment`). Selectors with `(`, `)` or `|` in them aren't read.
 - **Before or after the grammar's own patterns:** an `L:` in front of the
   selector puts the injection first, so it wins where both match at the same
   spot. Otherwise the grammar's own patterns win.
+- **In what order:** several files that add at the same spot are tried in the
+  order of their file names. A grammar's own `injections` come before any
+  file's, and among themselves go by their selectors in alphabetical order,
+  not by where they are in the file.
 - A grammar's own `injections` work the same way.
 - Injections don't apply inside a match's captures.
+- Only grammars you have added are added to. A built-in language takes no
+  injection: add a grammar for that language first.
+- One that can never add anything shows under **Languages** as "can't be
+  used", with the reason when you point at it: a selector mdv doesn't read,
+  or an `injectTo` list with no names in it.
 
 ## Colors
 

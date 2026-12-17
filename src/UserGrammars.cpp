@@ -31,7 +31,8 @@ const QStringList &fileFilters() {
 QStringList strings(const QJsonValue &json) {
   QStringList out;
   const QJsonArray list = json.toArray();
-  for(const QJsonValue value : list) out << value.toString();
+  for(const QJsonValue value : list)
+    if(value.isString()) out << value.toString();
   return out;
 }
 
@@ -112,6 +113,21 @@ QList<File> files(const QString &contentDir) {
       file.injection = true;
       file.addsTo = strings(json.value(QLatin1String("injectTo")));
       file.selector = json.value(QLatin1String("injectionSelector")).toString();
+      // One that would never add anything is said to be unusable, not listed
+      // as if it worked.
+      const QJsonValue to = json.value(QLatin1String("injectTo"));
+      if(!file.problem.isEmpty()) {
+        // Already unreadable as a file.
+      } else if(!TextMateGrammar::readsSelector(file.selector)) {
+        file.problem =
+            QCoreApplication::translate(
+                "UserGrammars",
+                "Its injectionSelector, \"%1\", is not one mdv can read.")
+                .arg(file.selector);
+      } else if(to.isArray() && file.addsTo.isEmpty()) {
+        file.problem = QCoreApplication::translate(
+            "UserGrammars", "Its injectTo list names no language.");
+      }
     }
     out << file;
   }

@@ -43,6 +43,10 @@ public:
 
   void highlight(const QString &code, const Sink &sink);
 
+  // Whether an "injectionSelector" is one mdv reads: it names a scope, and
+  // has no ( ) or | in it.
+  static bool readsSelector(const QString &selector);
+
   // The grammar in a file, JSON or the older XML property list. On failure the
   // object is empty and *error says why.
   static QJsonObject readFile(const QString &path, QString *error);
