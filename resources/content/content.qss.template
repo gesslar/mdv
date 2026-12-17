@@ -54,15 +54,6 @@ ul, ol {
   padding-left: @{spacing.list.indent};
 }
 
-/* Blockquotes are wrapped in a one-cell table (see wrapBlockquotes() in
- * Markdown.cpp) for the same reason code blocks are: the cell carries the
- * border and padding, which Qt won't render on the <blockquote> block itself.
- * The element keeps only its text color and sits flush inside the cell. */
-blockquote {
-  color: @{blockquote.foreground};
-  margin: 0;
-}
-
 hr {
   background-color: @{hr.foreground};
   height: 0.1rem;
@@ -132,26 +123,31 @@ table.codeblock td {
   padding: @{spacing.block.pad};
 }
 
-/* Blockquotes get the same single-cell-table frame as code blocks, so their
- * border and padding actually paint. border-left alone gives the classic quote
- * bar; `border: none` first clears the dotted bottom the generic td rule adds. */
+/* A blockquote becomes a one-cell table (see wrapBlockquotes() in
+ * Markdown.cpp), as a code block does, so its border and padding actually
+ * paint; the <blockquote> element itself is gone, so the cell carries the text
+ * colour too. border-left alone gives the classic quote bar; `border: none`
+ * first clears the dotted bottom the generic td rule adds. */
 table.blockquote {
   margin: @{spacing.paragraph} @{spacing.block.indent};
 }
 
 table.blockquote td {
+  color: @{blockquote.foreground};
   background-color: @{blockquote.background};
   border: none;
   border-left: 3px solid @{blockquote.border};
   padding: @{spacing.block.pad};
 }
 
-/* A quote inside a quote gets its own wrapper too, so it has a bar and inset
- * of its own. It already sits inside the outer quote's padding, so it drops
- * the side margins and keeps only the spacing above and below. The fill is
- * the same colour at every depth. */
+/* A quote inside a quote gets its own table too, so it has a bar and inset
+ * of its own. It sits inside the outer quote's padding, so it has no side
+ * margins. Above it, it keeps the paragraph spacing, which also keeps two
+ * separate nested quotes in a row apart; below it, a following paragraph's own
+ * margin is enough, since Qt adds margins rather than collapsing them as a
+ * browser would. The fill is the same colour at every depth. */
 table.blockquote.nested {
-  margin: @{spacing.paragraph} 0;
+  margin: @{spacing.paragraph} 0 0 0;
 }
 
 /* A code block inside a quote keeps its own frame. Its cell is inside the

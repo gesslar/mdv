@@ -2,7 +2,9 @@
 // the way to the stylesheet, choosing the active theme, and the user's
 // imported themes on disk.
 
+#include <QAbstractTextDocumentLayout>
 #include <QColor>
+#include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QRegularExpression>
 #include <QSet>
@@ -716,8 +718,8 @@ private slots:
   }
   // --- Quotes and code blocks, as laid out -----------------------------
 
-  // The stylesheet, applied: a nested quote's wrapper has no side margins of
-  // its own, and a code block inside a quote keeps its own frame rather than
+  // The stylesheet, applied: a nested quote's table has a margin above it
+  // only, and a code block inside a quote keeps its own frame rather than
   // the quote's bar and fill. In every bundled theme, since each one resolves
   // the template with its own values.
   void nestedQuotesAndQuotedCodeKeepTheirFrames() {
@@ -742,6 +744,7 @@ private slots:
       QCOMPARE(nested.leftMargin(), 0.0);
       QCOMPARE(nested.rightMargin(), 0.0);
       QVERIFY2(nested.topMargin() > 0, qPrintable(id));
+      QCOMPARE(nested.bottomMargin(), 0.0);
 
       const QTextTableCellFormat quoteCell =
           tables.at(0)->cellAt(0, 0).format().toTableCellFormat();
@@ -754,6 +757,36 @@ private slots:
       QVERIFY2(codeCell.topBorder() > 0, qPrintable(id));
       QCOMPARE(codeCell.leftBorder(), codeCell.topBorder());
     }
+  }
+  // A code block that opens a quote starts right under the quote's padding
+  // and its own margin. With the <blockquote> element inside the cell, Qt put
+  // an empty line of the element's own above it.
+  void codeOpeningAQuoteHasNoEmptyLineAboveIt() {
+    ContentTheme t;
+    QVERIFY(t.loadBundled(QStringLiteral("suit-and-tie")));
+    QTextDocument doc;
+    doc.setDefaultStyleSheet(t.qss());
+    doc.setHtml(
+        mdv::renderMarkdown(QStringLiteral("> ```c\n> x;\n> ```\n")).html);
+    doc.setTextWidth(800);
+
+    QList<QTextTable *> tables;
+    collectTables(doc.rootFrame(), tables);
+    QCOMPARE(tables.size(), 2);  // the quote, then the code inside it
+    QTextTable *quote = tables.at(0);
+    QTextTable *code = tables.at(1);
+    const QAbstractTextDocumentLayout *layout = doc.documentLayout();
+    const qreal gap = layout->frameBoundingRect(code).top() -
+                      layout->frameBoundingRect(quote).top();
+    const qreal expected =
+        quote->cellAt(0, 0).format().toTableCellFormat().topPadding() +
+        code->frameFormat().topMargin();
+    // A border's width either side of it, but nowhere near a line of text.
+    const qreal line = QFontMetricsF(doc.defaultFont()).lineSpacing();
+    QVERIFY2(gap < expected + line / 2,
+             qPrintable(QStringLiteral("gap %1, expected about %2")
+                            .arg(gap)
+                            .arg(expected)));
   }
 };
 
