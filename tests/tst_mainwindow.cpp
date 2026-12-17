@@ -895,6 +895,7 @@ private slots:
     QString title, text;
     bool hasGitHubButton = false;
     bool websiteLinkOpens = false;
+    QStringList defaultButtons;
     QTimer::singleShot(200, window(), [&] {
       if(auto *dialog =
              qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
@@ -909,6 +910,13 @@ private slots:
                   Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
         hasGitHubButton = dialog->findChild<QPushButton *>(
                               QStringLiteral("viewOnGitHub")) != nullptr;
+        // Tab to each button in turn: Enter must stay Close's.
+        const QList<QPushButton *> all = dialog->findChildren<QPushButton *>();
+        for(QPushButton *focused : all) {
+          focused->setFocus();
+          for(const QPushButton *b : all)
+            if(b->isDefault()) defaultButtons << b->text();
+        }
         dialog->reject();
       }
     });
@@ -920,6 +928,10 @@ private slots:
     QVERIFY(text.contains(QLatin1String("0BSD")));
     QVERIFY(text.contains(QLatin1String("Flatpak")));
     QVERIFY(hasGitHubButton);
+    // Three buttons, and with the focus on any of them the default is Close.
+    QCOMPARE(defaultButtons.size(), 3);
+    for(const QString &name : std::as_const(defaultButtons))
+      QVERIFY2(name.contains(QLatin1String("Close")), qPrintable(name));
   }
 
   // What is compiled into mdv asks for its copyright and license to go with

@@ -81,6 +81,13 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent) {
     accept();
   });
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+  // Enter closes. Qt would make the first button added after it the default,
+  // and whichever of the others has the focus after that.
+  github->setAutoDefault(false);
+  notices->setAutoDefault(false);
+  QPushButton *closeButton = buttons->button(QDialogButtonBox::Close);
+  closeButton->setDefault(true);
+  closeButton->setFocus();
 
   auto *top = new QHBoxLayout;
   top->addWidget(icon);
