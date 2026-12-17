@@ -1,6 +1,6 @@
 # Quality checks for mdv. Runs on every pull request and on pushes to main.
 #
-# Four kinds of job, all running at the same time:
+# Five kinds of job, all running at the same time:
 #   format — `make format-check`: reports any file under the Makefile's
 #            LINT_SRCS that has drifted from .clang-format. It never rewrites
 #            anything; fix drift locally with `make format`.
@@ -14,10 +14,14 @@
 #            caught bugs that show on only one of them.
 #   memory — `make memcheck` on Fedora 45: the same tests in a build that
 #            watches every use of memory.
+#   lint   — `make tidy` and `make clazy` on Fedora 45: clang-tidy and clazy
+#            over src/, failing on any message. .clang-tidy says which checks
+#            run and why the others are off.
 #
 # clang-format's output changes between major versions, so the format job runs
 # in a Fedora container whose clang-format matches the one used for
-# development (23.x on Fedora 45). When the dev machine moves to a newer
+# development (23.x on Fedora 45). The same goes for the lint job: a newer
+# clang-tidy or clazy has new checks, and new messages with them. When the dev machine moves to a newer
 # Fedora, bump the container tag here and re-run `make format` in the same
 # change.
 #
@@ -118,6 +122,64 @@ jobs:
         with:
           path: .ccache
           key: ccache-memcheck-${{ github.run_id }}
+
+  # clang-tidy and clazy read how each file is compiled from the build folder,
+  # and need the headers the build generates, so this builds first.
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    container: fedora:45
+    steps:
+      - name: Install build dependencies, clang-tidy and clazy
+        run: >
+          dnf install -y --setopt=install_weak_deps=False
+          qt6-qtbase-devel
+          kf6-syntax-highlighting-devel cmake ninja-build gcc-c++ make git
+          ccache clang-tools-extra clazy
+
+      - uses: actions/checkout@v6
+
+      # After checkout, which would otherwise clean the restored folder away.
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v5
+        with:
+          path: .ccache
+          key: ccache-lint-${{ github.run_id }}
+          restore-keys: |
+            ccache-lint-
+            ccache-fedora:45-
+
+      - name: Configure the compiler cache
+        run: |
+          echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
+          echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
+          echo "CCACHE_MAXSIZE=400M" >> "$GITHUB_ENV"
+
+      - name: Tool versions
+        run: |
+          clang-tidy --version
+          clazy-standalone --version
+
+      - name: Build
+        run: make build
+
+      - name: clang-tidy
+        run: make tidy
+
+      # `make clazy` passes with a hint where clazy isn't installed, which is
+      # right for a developer and wrong here: the install step above put it in.
+      - name: clazy
+        if: always()
+        run: make clazy
+
+      # Saved even when a check fails: the compiles still succeeded.
+      - name: Save the compiler cache
+        if: always()
+        uses: actions/cache/save@v5
+        with:
+          path: .ccache
+          key: ccache-lint-${{ github.run_id }}
 
   # The suite is headless (Qt's offscreen platform) and sandboxes its own
   # settings, so it needs no display. It does need real fonts: a bare container

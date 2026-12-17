@@ -50,9 +50,10 @@ CheckOptions:
 # each other: a trailing comma makes clang-format put every element on a line
 # of its own, and where a comment follows an element the two never agree.
 
-# Don't fail the run on findings yet — report only. Set to a check pattern
-# (or '*') once the tree is clean and you want CI to enforce it.
-WarningsAsErrors: ''
+# Any message fails the run: the tree is clean, and the "Lint" job in
+# .github/workflows/Quality.yml keeps it so. To let a check through, turn it
+# off above with its reason, or mark the one line with NOLINT and why.
+WarningsAsErrors: '*'
 
 # Only diagnose our own headers (src/), never Qt/KSyntaxHighlighting/system ones.
 HeaderFilterRegex: '.*/src/[^/]+\.(h|hpp)$'
