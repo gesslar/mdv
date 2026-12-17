@@ -145,6 +145,10 @@ set(MD4C mdv_md4c)
 add_library(mdv_ryml STATIC third_party/rapidyaml/ryml.cpp)
 target_include_directories(mdv_ryml SYSTEM PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/rapidyaml)
+# A tab after a key's colon or a list's dash is read as the space it stands
+# for ("title:<tab>Hello"), which rapidyaml only does when asked. On everything
+# that includes the header, since it changes the parser inside it.
+target_compile_definitions(mdv_ryml PUBLIC RYML_WITH_TAB_TOKENS)
 # Third-party code: its warnings aren't ours to act on.
 target_compile_options(mdv_ryml PRIVATE
     $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-w>

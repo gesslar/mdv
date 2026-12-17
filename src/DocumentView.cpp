@@ -843,8 +843,13 @@ void DocumentView::onAnchorClicked(const QUrl &url) {
   }
   if(url.scheme() == QLatin1String("mdv") &&
      url.path() == QLatin1String("toggle-property")) {
+    // Fully encoded, so that it is all ASCII on the way to being decoded: as
+    // Qt hands it over otherwise, a key that isn't comes back as Unicode,
+    // which toLatin1() turns into question marks.
     const QString path = QUrl::fromPercentEncoding(
-        QUrlQuery(url).queryItemValue(QStringLiteral("path")).toLatin1());
+        QUrlQuery(url)
+            .queryItemValue(QStringLiteral("path"), QUrl::FullyEncoded)
+            .toLatin1());
     if(!m_openProperties.remove(path)) m_openProperties.insert(path);
     refreshProperties();
     return;
@@ -1226,9 +1231,12 @@ QString pathPart(const QString &key) {
 QString itemLabel(const mdv::Property &item) {
   if(item.children.isEmpty()) return item.value;
   const mdv::Property &first = item.children.first();
-  if(first.children.isEmpty() && !first.raw && !first.value.contains(u'\n'))
-    return first.key + QStringLiteral(": ") + first.value;
-  return first.key;
+  const bool plain =
+      first.children.isEmpty() && !first.raw && !first.value.contains(u'\n');
+  // An item that is itself a list has items with no keys: its first value
+  // alone, with no ": " before it.
+  if(first.key.isEmpty()) return plain ? first.value : QString();
+  return plain ? first.key + QStringLiteral(": ") + first.value : first.key;
 }
 
 }  // namespace
@@ -1382,6 +1390,12 @@ void DocumentView::setPropertiesVisible(bool on) {
   emit propertiesChanged();
 }
 
+void DocumentView::setOpenProperties(const QSet<QString> &paths) {
+  if(m_openProperties == paths) return;
+  m_openProperties = paths;
+  if(propertiesShown() && m_propertiesExpanded) refreshProperties();
+}
+
 void DocumentView::setPropertiesExpanded(bool on) {
   if(m_propertiesExpanded == on) return;
   m_propertiesExpanded = on;
@@ -1480,9 +1494,13 @@ void DocumentView::onContextMenuRequested(const QPoint &pos) {
   // the page, which is further down by as much as the page is scrolled.
   const QPoint onPage = pos + QPoint(m_browser->horizontalScrollBar()->value(),
                                      m_browser->verticalScrollBar()->value());
-  QMenu *menu = isOnPropertiesBar(pos)
-                    ? m_browser->createStandardContextMenu()
-                    : m_browser->createStandardContextMenu(onPage);
+  // A branch of the Properties tree is the same: its link opens and closes
+  // it, and is nothing to copy.
+  const bool ownLink =
+      isOnPropertiesBar(pos) ||
+      QUrl(m_browser->anchorAt(pos)).scheme() == QLatin1String("mdv");
+  QMenu *menu = ownLink ? m_browser->createStandardContextMenu()
+                        : m_browser->createStandardContextMenu(onPage);
 
   // Walk up to find our containing group and let it append the same
   // Pin/Watch/Split/Close items the tab context menu shows.

@@ -4,6 +4,8 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 #include <QByteArray>
 #include <QRegularExpression>
@@ -28,7 +30,11 @@ constexpr int kDeepest = 16;
 // How deep a block may nest and be read at all. Deeper, the whole block is
 // shown as written. It is rapidyaml's own limit for writing a node back out,
 // which is how a branch below kDeepest is shown.
-constexpr ryml::id_type kDeepestRead = ryml::EmitOptions::max_depth_default;
+constexpr std::size_t kDeepestRead = ryml::EmitOptions::max_depth_default;
+
+// How many values a block may come to, once its aliases stand for what they
+// name. More, and the whole block is shown as written.
+constexpr std::size_t kMostValues = 100000;
 
 // rapidyaml reports an error by calling a handler that must not return; by
 // default that aborts. These throw instead, so that a block it can't read is
@@ -136,24 +142,58 @@ QList<Property> propertiesOf(ryml::ConstNodeRef node, int depth) {
   return out;
 }
 
-// Whether anything in the tree is nested deeper than `limit`. Walks with the
-// tree's own links and no recursion, so that it can be asked of any tree.
-bool nestedDeeperThan(const ryml::Tree &tree, ryml::id_type limit) {
-  if(tree.empty()) return false;
-  ryml::id_type node = tree.root_id();
-  ryml::id_type depth = 0;
+// How deep the tree nests and how many values it has, once every alias
+// stands for what it names: an alias is counted as its anchor's whole branch,
+// and an alias in that branch as its own, and so on. Walks with the tree's
+// links and no recursion, so that it can be asked of any tree. Both numbers
+// stop at <most>: aliases of aliases multiply.
+struct Extent {
+  std::size_t depth = 0;
+  std::size_t values = 0;
+};
+
+Extent extentWhenResolved(const ryml::Tree &tree, std::size_t most) {
+  if(tree.empty()) return {};
+  // Of each node's branch, by id; filled in as the walk leaves the node.
+  std::vector<Extent> of(tree.capacity());
+  std::unordered_map<std::string, Extent> anchors;
+  const auto name = [](ryml::csubstr s) {
+    if(s.begins_with('*')) s = s.sub(1);
+    return std::string(s.str, s.len);
+  };
+  const auto capped = [most](std::size_t n) {
+    return std::min(n, most);
+  };
+
+  const ryml::id_type root = tree.root_id();
+  ryml::id_type node = root;
   while(true) {
     if(tree.has_children(node)) {
-      if(++depth > limit) return true;
       node = tree.first_child(node);
       continue;
     }
-    while(node != tree.root_id() && tree.next_sibling(node) == ryml::NONE) {
-      node = tree.parent(node);
-      --depth;
+    // A leaf: itself, or the branch it is an alias of. One defined later, or
+    // not at all, is left for resolve() to refuse.
+    of[node] = {.depth = 0, .values = 1};
+    if(tree.is_val_ref(node)) {
+      const auto found = anchors.find(name(tree.val_ref(node)));
+      if(found != anchors.end()) of[node] = found->second;
     }
-    if(node == tree.root_id()) return false;
-    node = tree.next_sibling(node);
+    // Leave it, and every parent it was the last child of.
+    while(true) {
+      if(tree.has_val_anchor(node))
+        anchors[name(tree.val_anchor(node))] = of[node];
+      if(node == root) return of[root];
+      const ryml::id_type parent = tree.parent(node);
+      of[parent].depth = capped(std::max(of[parent].depth, of[node].depth + 1));
+      of[parent].values = capped(of[parent].values + of[node].values);
+      if(tree.next_sibling(node) != ryml::NONE) {
+        node = tree.next_sibling(node);
+        break;
+      }
+      node = parent;
+      of[node].values = capped(of[node].values + 1);  // itself
+    }
   }
 }
 
@@ -168,9 +208,14 @@ std::optional<QList<Property>> parseBlock(const QString &block) {
   // rapidyaml reads any depth without recursion, but what it does with the
   // tree afterwards (resolve() here, writing a node back out) calls itself
   // once per level: a few hundred thousand brackets would run it off the end
-  // of the stack and close mdv. Nothing that deep is metadata.
-  if(nestedDeeperThan(tree, kDeepestRead))
-    throw YamlError("nested too deep to read");
+  // of the stack and close mdv. So would far fewer through aliases, each
+  // nested and naming the one before, which only become depth in resolve();
+  // and aliases of aliases can ask for more values than there is memory.
+  // Nothing that deep or that large is metadata.
+  const Extent extent =
+      extentWhenResolved(tree, std::max(kDeepestRead, kMostValues) + 1);
+  if(extent.depth > kDeepestRead) throw YamlError("nested too deep to read");
+  if(extent.values > kMostValues) throw YamlError("too large to read");
   tree.resolve();  // anchors and aliases: an alias shows what it stands for
   const ryml::ConstNodeRef root = tree.crootref();
   if(!root.is_map()) return std::nullopt;

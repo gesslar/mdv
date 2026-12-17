@@ -114,6 +114,10 @@ public:
   void setPropertiesVisible(bool on);
   bool propertiesExpanded() const { return m_propertiesExpanded; }
   void setPropertiesExpanded(bool on);
+  // The branches of the Properties tree that are open, each by its path of
+  // keys. For a second view of the same file to open the same ones.
+  QSet<QString> openProperties() const { return m_openProperties; }
+  void setOpenProperties(const QSet<QString> &paths);
 
   // Basename of the loaded file, or a placeholder if none.
   QString displayName() const;

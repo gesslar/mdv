@@ -220,6 +220,44 @@ private slots:
     row("folded text", "d: >-\n  one\n  two\n", "d", "one two");
     row("labelled list", "tags: &t\n- a\n- b", "tags", "a, b");
     row("a tag", "n: !!str 12", "n", "12");
+    // A tab where a space would do, as some editors put after the colon.
+    row("a tab after the colon", "title:\tHello", "title", "Hello");
+    row("tabs before items", "tags:\n  -\ta\n  -\tb", "tags", "a, b");
+    // Values people write that YAML reads differently, kept an eye on: each
+    // is what the parser makes of it, and a change here on a new rapidyaml
+    // should be seen.
+    row("a percent sign", "a: 100%", "a", "100%");
+    row("a comma", "title: Hello, world", "title", "Hello, world");
+    row("a bar", "a: x | y", "a", "x | y");
+    row("an HTML entity is an anchor's name", "a: &copy; 2024", "a", "2024");
+    row("a bang is a tag", "a: !important", "a", "");
+    row("a hash starts a comment", "a: #tag", "a", "");
+    row("keys that are numbers", "1: one", "1", "one");
+    row("a key that is a tilde", "~: v", "~", "v");
+    row("an empty key", "'': v", "", "v");
+    row("Windows line ends in block text", "d: |\r\n  one\r\n  two\r", "d",
+        "one\ntwo");
+    // Not readable as YAML, and shown as written.
+    row("a star", "a: *bold*", "", "a: *bold*", true);
+    row("an at sign", "c: @handle", "", "c: @handle", true);
+    row("brackets, then more", "a: [draft] title", "", "a: [draft] title",
+        true);
+    row("a Windows path in quotes", "q: \"C:\\Users\\x\"", "",
+        "q: \"C:\\Users\\x\"", true);
+    // What rapidyaml refuses through each of its three ways of saying so.
+    row("an alias of nothing", "a: *nope", "", "a: *nope", true);
+    row("an alias of itself", "a: &a [*a]", "", "a: &a [*a]", true);
+    row("two anchors of one name", "a: &x 1\nb: &x 2\nc: *x", "",
+        "a: &x 1\nb: &x 2\nc: *x", true);
+    row("a merge of something that isn't an object", "a: &a 1\nb:\n  <<: *a",
+        "", "a: &a 1\nb:\n  <<: *a", true);
+    // What isn't YAML but is shaped like keys, by each of the shapes.
+    row("an inline object closed at the margin", "x: {\n  a: 1\n}", "",
+        "x: {\n  a: 1\n}", true);
+    row("a list under a key, then a bad line", "tags:\n- a\ntitle: x: y", "",
+        "tags:\n- a\ntitle: x: y", true);
+    row("comments and empty lines in it", "# c\n\ntitle: x: y", "",
+        "# c\n\ntitle: x: y", true);
     // Tagged as text, so it is the word and not "no value".
     row("null tagged as text", "n: !!str null", "n", "null");
     row("a tilde tagged as text", "n: !!str ~", "n", "~");
@@ -278,6 +316,15 @@ private slots:
     row("a list in a list", "x:\n  - - a\n  - b: 1", "x[=a, {b=1}]");
     row("an alias", "a: &v one\nb: *v", "a=one, b=one");
     row("an alias of an object", "a: &o {k: v}\nb: *o", "a{k=v}, b{k=v}");
+    // Merge keys and anchors.
+    row("a merge", "base: &b {x: 1, y: 2}\nd:\n  <<: *b\n  z: 3",
+        "base{x=1, y=2}, d{x=1, y=2, z=3}");
+    row("a merge of two", "a: &a {x: 1}\nb: &b {y: 2}\nc:\n  <<: [*a, *b]",
+        "a{x=1}, b{y=2}, c{x=1, y=2}");
+    row("an anchor never used", "a: &unused {x: 1}", "a{x=1}");
+    row("the same key twice", "a: 1\na: 2", "a=1, a=2");
+    row("the whole block as an inline object", "{a: 1, b: [x, {c: 2}]}",
+        "a=1, b[=x, {c=2}]");
     // Raised in review on #205: these lost text or made up a key.
     row("a # line in an item's text",
         "x:\n  - bio: |\n      # Heading\n      Keep me",
@@ -332,6 +379,35 @@ private slots:
       items += QString(i, u' ') + QStringLiteral("-\n");
     items += QString(2001, u' ') + QStringLiteral("- 1");
     QTest::newRow("indented lists") << items;
+
+    // Aliases, each nested and naming the one before: no line is deep, and
+    // the depth is only there once they stand for what they name. 400 of
+    // them overran a small stack in resolve(), with the depth check passed.
+    const auto chain = [](int links, int deep) {
+      QString yaml = QStringLiteral("a0: &a0 ") + QString(deep, u'[') +
+                     QStringLiteral("x") + QString(deep, u']');
+      for(int i = 1; i <= links; ++i)
+        yaml += QStringLiteral("\na%1: &a%1 ").arg(i) + QString(deep, u'[') +
+                QStringLiteral("*a%1").arg(i - 1) + QString(deep, u']');
+      return yaml;
+    };
+    QTest::newRow("aliases of aliases, each nested") << chain(400, 60);
+    QTest::newRow("a few aliases, together too deep") << chain(3, 40);
+    QTest::newRow("two aliases, together just too deep") << chain(1, 33);
+    // Aliases of aliases, nine of each: a few lines that ask for millions of
+    // values.
+    QString laughs = QStringLiteral("a0: &a0 [x, x, x, x, x, x, x, x, x]");
+    for(int i = 1; i <= 8; ++i) {
+      QStringList nine;
+      for(int j = 0; j < 9; ++j) nine << QStringLiteral("*a%1").arg(i - 1);
+      laughs += QStringLiteral("\na%1: &a%1 [%2]").arg(i).arg(nine.join(u','));
+    }
+    QTest::newRow("aliases that multiply") << laughs;
+    // One large branch, named many times.
+    QString large = QStringLiteral("big: &big\n");
+    for(int i = 0; i < 5000; ++i) large += QStringLiteral("  k%1: v\n").arg(i);
+    for(int i = 0; i < 30; ++i) large += QStringLiteral("c%1: *big\n").arg(i);
+    QTest::newRow("a large branch named many times") << large.trimmed();
   }
   void frontMatterNestedTooDeepIsShownAsWritten() {
     QFETCH(QString, yaml);
@@ -374,6 +450,92 @@ private slots:
     QVERIFY(levels > 0);
     QVERIFY(p->raw);
     QVERIFY2(p->value.contains(QLatin1String("a:")), qPrintable(p->value));
+  }
+
+  // Where the limits are, to the level: what is read whole, what has its
+  // lower part as written, and what is all as written.
+  void frontMatterDepthLimitsAreWhereTheyAreMeantToBe_data() {
+    QTest::addColumn<bool>("onOneLine");
+    QTest::addColumn<int>("levels");
+    QTest::addColumn<QString>("reads");  // "tree", "part" or "written"
+    const std::pair<int, const char *> at[] = {
+        {16, "tree"}, {17, "part"}, {63, "part"}, {64, "written"}};
+    for(const auto &[levels, reads] : at) {
+      QTest::addRow("on one line, %d deep", levels)
+          << true << levels << QString::fromLatin1(reads);
+      QTest::addRow("indented, %d deep", levels)
+          << false << levels << QString::fromLatin1(reads);
+    }
+  }
+  void frontMatterDepthLimitsAreWhereTheyAreMeantToBe() {
+    QFETCH(bool, onOneLine);
+    QFETCH(int, levels);
+    QFETCH(QString, reads);
+    QString yaml = QStringLiteral("x: ");
+    if(onOneLine) {
+      yaml += QStringLiteral("{a: ").repeated(levels) + QStringLiteral("1") +
+              QString(levels, u'}');
+    } else {
+      for(int i = 1; i <= levels; ++i)
+        yaml += u'\n' + QString(i, u' ') + QStringLiteral("a:");
+      yaml += QStringLiteral(" 1");
+    }
+    const mdv::FrontMatter fm = mdv::parseFrontMatter(
+        QStringLiteral("---\n") + yaml + QStringLiteral("\n---\n# Body\n"));
+    QCOMPARE(fm.properties.size(), 1);
+    const mdv::Property *p = &fm.properties[0];
+    const bool written = p->raw && p->key.isEmpty();
+    int shown = 0;
+    while(!p->children.isEmpty()) {
+      p = &p->children[0];
+      ++shown;
+    }
+    const QString got = written  ? QStringLiteral("written")
+                        : p->raw ? QStringLiteral("part")
+                                 : QStringLiteral("tree");
+    QVERIFY2(
+        got == reads,
+        qPrintable(
+            QStringLiteral("%1, with %2 levels shown").arg(got).arg(shown)));
+    // The part as written is the YAML of the branch, all of it: from its own
+    // key, so that is there once more, down to the last.
+    if(got == QLatin1String("part"))
+      QCOMPARE(p->value.count(QLatin1String("a:")), levels - shown + 1);
+  }
+
+  // Aliases that stay within the limits are still read.
+  void frontMatterWithManyAliasesWithinTheLimitsStillReads() {
+    QString yaml = QStringLiteral("base: &base {x: 1, y: [a, {z: 2}]}\n");
+    for(int i = 0; i < 300; ++i) yaml += QStringLiteral("c%1: *base\n").arg(i);
+    const mdv::FrontMatter fm = mdv::parseFrontMatter(
+        QStringLiteral("---\n") + yaml + QStringLiteral("---\n# Body\n"));
+    QCOMPARE(fm.properties.size(), 301);
+    QVERIFY(!fm.properties[300].raw);
+    QCOMPARE(fm.properties[300].children.size(), 2);
+    QCOMPARE(fm.properties[300].children[0].value, QStringLiteral("1"));
+  }
+
+  // Thousands of plain keys are only a long list.
+  void frontMatterWithThousandsOfKeysStillReads() {
+    QString yaml;
+    for(int i = 0; i < 20000; ++i) yaml += QStringLiteral("k%1: v\n").arg(i);
+    const mdv::FrontMatter fm = mdv::parseFrontMatter(
+        QStringLiteral("---\n") + yaml + QStringLiteral("---\n# Body\n"));
+    QCOMPARE(fm.properties.size(), 20000);
+  }
+
+  // Text that isn't valid UTF-8, or has a NUL in it, is still read.
+  void frontMatterWithBytesThatAreNotTextStillReads() {
+    const RenderResult bad = renderMarkdown(QString::fromUtf8(
+        QByteArray("---\ntitle: caf\xE9 here\n---\n# Body\n")));
+    QCOMPARE(bad.properties.size(), 1);
+    QVERIFY(bad.properties[0].value.startsWith(QLatin1String("caf")));
+    QVERIFY(bad.properties[0].value.endsWith(QLatin1String(" here")));
+    const RenderResult nul =
+        renderMarkdown(QStringLiteral("---\ntitle: a") + QChar(0) +
+                       QStringLiteral("b\n---\n# Body\n"));
+    QCOMPARE(nul.properties.size(), 1);
+    QCOMPARE(nul.headings.size(), 1);
   }
 
   // Up to the depth the tree shows, nesting still reads.
@@ -419,6 +581,16 @@ private slots:
     QTest::newRow("not on the first line") << "\n---\na: 1\n---\n";
     QTest::newRow("a longer rule") << "----\na: 1\n----\n";
     QTest::newRow("prose after a key") << "---\na: 1\nwords\n---\n";
+    // YAML that reads, but not as keys at the top.
+    QTest::newRow("a list at the top") << "---\n[a, b]\n---\n";
+    QTest::newRow("a key that is a list") << "---\n[k]: 1\n---\n";
+    QTest::newRow("a key written with ?") << "---\n? [a, b]\n: v\n---\n";
+    QTest::newRow("an empty object") << "---\n{}\n---\n";
+    QTest::newRow("TOML") << "---\ntitle = \"x\"\n---\n";
+    // Lines YAML can't start a key with, and that don't read.
+    QTest::newRow("a percent key") << "---\n%k: 1\n---\n";
+    QTest::newRow("an at key") << "---\n@k: 1\n---\n";
+    QTest::newRow("only indented lines") << "---\n  a: b: c\n---\n";
   }
   void otherDocumentsAreNotMistakenForFrontMatter() {
     QFETCH(QString, markdown);

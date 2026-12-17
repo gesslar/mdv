@@ -11,6 +11,10 @@ the header and in `THIRDPARTY.md`.
 - `ryml.cpp`: compiles the implementation, once, into the `mdv_ryml` library.
 - `LICENSE.txt`: rapidyaml's license (MIT).
 
+It is built with `RYML_WITH_TAB_TOKENS` (set in `CMakeLists.txt`, on everything
+that includes the header), so that a tab after a key's colon or a list's dash
+is read as the space it stands for.
+
 To move to another commit, check that commit out in a clone of rapidyaml
 (with its submodules) and regenerate the header there:
 

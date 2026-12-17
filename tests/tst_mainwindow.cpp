@@ -18,7 +18,9 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QScopeGuard>
+#include <QSet>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QStyle>
@@ -28,6 +30,7 @@
 #include <QTimer>
 #include <QtMath>
 
+#include "AboutDialog.h"
 #include "ChromeStyle.h"
 #include "DocumentHarness.h"
 #include "EditorArea.h"
@@ -968,6 +971,47 @@ private slots:
             "Redistributions in binary form must reproduce",  // BSD-2-Clause
         })
       QVERIFY2(page.contains(QLatin1String(notice)), notice);
+
+    // Each license is there to its last line: one of them was cut short.
+    QCOMPARE(page.count(QLatin1String("DEALINGS IN THE SOFTWARE.")) +
+                 page.count(QLatin1String("DEALINGS\nIN THE SOFTWARE.")),
+             4);  // MIT: md4c, rapidyaml, fast_float, KSyntaxHighlighting
+    QCOMPARE(page.count(QLatin1String("POSSIBILITY OF SUCH DAMAGE.")), 1);
+
+    // Every link to a place on the page has that place.
+    const QString source = [] {
+      QFile file(QString::fromLatin1(AboutDialog::noticesPath()));
+      return file.open(QIODevice::ReadOnly | QIODevice::Text)
+                 ? QString::fromUtf8(file.readAll())
+                 : QString();
+    }();
+    static const QRegularExpression link(QStringLiteral("\\]\\(#([^)]+)\\)"));
+    QSet<QString> places;
+    for(const auto &heading : group()->documentAt(0)->headings())
+      places.insert(heading.id);
+    int links = 0;
+    for(auto it = link.globalMatch(source); it.hasNext(); ++links) {
+      const QString id = it.next().captured(1);
+      QVERIFY2(places.contains(id), qPrintable(id));
+    }
+    QVERIFY(links >= 6);
+
+    // Asked for again, it is the same tab; Help beside it keeps its name.
+    QTimer::singleShot(200, window(), [] {
+      if(auto *dialog =
+             qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+        if(auto *button = dialog->findChild<QPushButton *>(
+               QStringLiteral("thirdPartyNotices")))
+          button->click();
+    });
+    menuAction(QStringLiteral("Help"), QStringLiteral("About mdv"))->trigger();
+    settle();
+    QCOMPARE(tabNames(), QStringList({"Third-party notices"}));
+    menuAction(QStringLiteral("Help"), QStringLiteral("mdv Help"))->trigger();
+    settle();
+    QCOMPARE(tabNames(), QStringList({"Third-party notices", "Help"}));
+    group()->closeTab(1);
+    settle();
 
     // Closing About the ordinary way opens nothing.
     group()->closeTab(0);

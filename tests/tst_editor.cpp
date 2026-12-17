@@ -578,6 +578,45 @@ private slots:
     QVERIFY(!clone->propertiesVisible());
   }
 
+  // A split shows the same branches of the Properties tree open, and so the
+  // same line at the top: the place is kept by counting characters, and the
+  // open branches are some of them.
+  void aSplitOpensTheSameBranchesOfTheProperties() {
+    EditorGroup *g = area()->activeGroup();
+    QByteArray text = "---\nsidebar:\n  order: 3\n  label: Types\n  badge:\n"
+                      "    text: New\n---\n\n";
+    for(int i = 0; i < 80; ++i)
+      text += "Paragraph " + QByteArray::number(i) + " of the body.\n\n";
+    DocumentView *doc =
+        area()->openFile(writeFile(m_dir, QStringLiteral("tree.md"), text));
+    doc->setPropertiesExpanded(true);
+    doc->setOpenProperties(
+        {QStringLiteral("/sidebar"), QStringLiteral("/sidebar/badge")});
+    const auto shown = [](DocumentView *view) {
+      return view->findChild<QTextBrowser *>()->toPlainText();
+    };
+    QVERIFY(shown(doc).contains(QLatin1String("text: New")));
+    doc->scrollToAnchor(
+        int(shown(doc).indexOf(QLatin1String("Paragraph 20 "))));
+    const int top = doc->topAnchor();
+
+    QMenu menu;
+    g->populateTabContextMenu(&menu, doc);
+    actionNamed(menu, QStringLiteral("Split Right"))->trigger();
+    DocumentView *clone = area()->currentDocument();
+    QVERIFY(clone && clone != doc);
+    QCOMPARE(clone->openProperties(), doc->openProperties());
+    QVERIFY(shown(clone).contains(QLatin1String("text: New")));
+    // The same text is at the top of both.
+    const auto topLine = [&](DocumentView *view) {
+      return shown(view).mid(view->topAnchor(), 12);
+    };
+    QTRY_COMPARE(topLine(clone), topLine(doc));
+    QVERIFY2(topLine(clone).startsWith(QLatin1String("Paragraph")),
+             qPrintable(topLine(clone)));
+    Q_UNUSED(top);
+  }
+
   // Bulk-close entries grey out when they would close nothing.
   void bulkCloseEntriesAreEnabledOnlyWhenTheyWouldCloseSomething() {
     EditorGroup *g = area()->activeGroup();
