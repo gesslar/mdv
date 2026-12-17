@@ -478,7 +478,8 @@ void PreferencesDialog::reload() {
   // in a previous session (or in this one) are reflected, then select the
   // persisted choices.
   QStringList saved;
-  for(const QString &key : ContentTheme::themeSettingKeys())
+  for(const auto all = ContentTheme::themeSettingKeys();
+      const QString &key : all)
     saved << s.value(key, ContentTheme::defaultThemeFor(key)).toString();
   showThemes(saved);
   updateThemeMode();
@@ -601,7 +602,8 @@ void PreferencesDialog::populateThemeCombo(const QString &selectId) {
   // updateThemeButtons() mid-rebuild; we call it explicitly at the end.
   const QSignalBlocker blocker(m_themeCombo);
   m_themeCombo->clear();
-  for(const QString &id : ContentTheme::availableThemes(m_folder)) {
+  for(const auto all = ContentTheme::availableThemes(m_folder);
+      const QString &id : all) {
     m_themeCombo->addItem(ContentTheme::displayNameFor(id, m_folder), id);
   }
   // findData == -1 (theme was deleted) leaves the combo on index 0, the
@@ -617,7 +619,8 @@ void PreferencesDialog::populateTypedCombo(QComboBox *combo,
                                            const QString &selectId) {
   const QSignalBlocker blocker(combo);
   combo->clear();
-  for(const QString &id : ContentTheme::availableThemes(m_folder)) {
+  for(const auto all = ContentTheme::availableThemes(m_folder);
+      const QString &id : all) {
     if(ContentTheme::typeFor(id, m_folder) == type) {
       combo->addItem(ContentTheme::displayNameFor(id, m_folder), id);
     }
@@ -771,7 +774,8 @@ void PreferencesDialog::showThemes(const QStringList &wanted) {
 
 void PreferencesDialog::showLanguages() {
   m_languages->setRowCount(0);
-  for(const UserGrammars::File &file : UserGrammars::files(m_folder)) {
+  for(const auto all = UserGrammars::files(m_folder);
+      const UserGrammars::File &file : all) {
     const int row = m_languages->rowCount();
     m_languages->insertRow(row);
     const bool usable = file.problem.isEmpty();

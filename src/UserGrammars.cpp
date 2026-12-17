@@ -33,7 +33,7 @@ const QStringList &fileFilters() {
 QStringList strings(const QJsonValue &json) {
   QStringList out;
   const QJsonArray list = json.toArray();
-  for(const QJsonValue value : list)
+  for(const auto &value : list)
     if(value.isString() && !value.toString().trimmed().isEmpty())
       out << value.toString();
   return out;
@@ -99,7 +99,7 @@ QString dir(const QString &contentDir) {
 
 QList<File> files(const QString &contentDir) {
   QList<File> out;
-  for(const QFileInfo &info : filesIn(dir(contentDir))) {
+  for(const auto all = filesIn(dir(contentDir)); const QFileInfo &info : all) {
     File file{.name = info.fileName(),
               .language = {},
               .aliases = {},
@@ -216,9 +216,11 @@ void refresh() {
     s.entries.push_back({.json = json, .grammar = nullptr});
     claim(s.byLabel, file.baseName(), entry);
     claim(s.byLabel, json.value(QLatin1String("name")).toString(), entry);
-    for(const QString &alias : strings(json.value(QLatin1String("aliases"))))
+    for(const auto all = strings(json.value(QLatin1String("aliases")));
+        const QString &alias : all)
       claim(s.byLabel, alias, entry);
-    for(const QString &ext : strings(json.value(QLatin1String("fileTypes"))))
+    for(const auto all = strings(json.value(QLatin1String("fileTypes")));
+        const QString &ext : all)
       claim(s.byExtension, ext, entry);
     const QString scope = json.value(QLatin1String("scopeName")).toString();
     if(!s.byScope.contains(scope)) s.byScope.insert(scope, entry);

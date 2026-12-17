@@ -446,8 +446,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   m_fullScreenAction->setEnabled(false);
   // F11 everywhere, along with the platform's own keys (Ctrl+Cmd+F on macOS).
   QList<QKeySequence> fullScreenKeys{QKeySequence(Qt::Key_F11)};
-  for(const QKeySequence &k :
-      QKeySequence::keyBindings(QKeySequence::FullScreen))
+  for(const auto all = QKeySequence::keyBindings(QKeySequence::FullScreen);
+      const QKeySequence &k : all)
     if(!fullScreenKeys.contains(k)) fullScreenKeys.append(k);
   m_fullScreenAction->setShortcuts(fullScreenKeys);
   connect(m_fullScreenAction, &QAction::triggered, this,
@@ -455,7 +455,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
   // A hidden menu bar takes its shortcuts with it, so the window has them too.
   for(const QMenu *menu : {fileMenu, viewMenu, helpMenu})
-    for(QAction *action : menu->actions())
+    for(const auto all = menu->actions(); QAction *action : all)
       if(!action->isSeparator() && !action->menu()) addAction(action);
 }
 
@@ -463,7 +463,7 @@ MainWindow::~MainWindow() = default;
 
 void MainWindow::dragEnterEvent(QDragEnterEvent *e) {
   if(!e->mimeData()->hasUrls()) return;
-  for(const QUrl &url : e->mimeData()->urls()) {
+  for(const auto all = e->mimeData()->urls(); const QUrl &url : all) {
     if(url.isLocalFile()) {
       EditorGroup::acceptFileDrop(e);
       return;
@@ -474,12 +474,12 @@ void MainWindow::dragEnterEvent(QDragEnterEvent *e) {
 void MainWindow::dropEvent(QDropEvent *e) {
   if(!e->mimeData()->hasUrls()) return;
   QStringList paths;
-  for(const QUrl &url : e->mimeData()->urls())
+  for(const auto all = e->mimeData()->urls(); const QUrl &url : all)
     if(url.isLocalFile()) paths << url.toLocalFile();
   // Only accept the drop if there is something to open, and then only as a
   // copy: a source told its files were moved may remove the originals.
   if(paths.isEmpty() || !EditorGroup::acceptFileDrop(e)) return;
-  for(const QString &path : paths) openFile(path);
+  for(const QString &path : std::as_const(paths)) openFile(path);
 }
 
 void MainWindow::onOpen() {

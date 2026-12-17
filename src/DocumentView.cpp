@@ -1041,7 +1041,7 @@ QString DocumentView::currentHeadingId() const {
   const qreal probe =
       value + m_browser->document()->documentMargin() + 1.0 + line;
   QString current;
-  for(const auto &[id, y] : m_headingY) {
+  for(const auto &[id, y] : std::as_const(m_headingY)) {
     if(y > probe) break;
     current = id;
   }
@@ -1217,7 +1217,7 @@ void DocumentView::noteImages(const QTextDocument *page) {
   // From the page itself, which has every image it shows, however the HTML
   // spelled it. Those already noted stay: the page still has them, even if
   // they aren't on it just now.
-  for(const QTextFormat &format : page->allFormats()) {
+  for(const auto all = page->allFormats(); const QTextFormat &format : all) {
     for(int property :
         {QTextFormat::ImageName, QTextFormat::BackgroundImageUrl}) {
       const QString name = format.stringProperty(property);
@@ -2168,7 +2168,7 @@ bool DocumentView::isOnPropertiesBar(const QPoint &viewportPos) const {
 
 QTextTable *DocumentView::codeBlockAt(QTextFrame *frame,
                                       const QPointF &docPos) const {
-  for(QTextFrame *child : frame->childFrames()) {
+  for(const auto all = frame->childFrames(); QTextFrame *child : all) {
     // Deepest match first: a code block inside a blockquote is a table nested
     // in the blockquote's own wrapper table.
     if(QTextTable *nested = codeBlockAt(child, docPos)) return nested;

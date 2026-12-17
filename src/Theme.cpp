@@ -4,41 +4,39 @@ namespace mdv {
 
 // --- Palette -----------------------------------------------------------
 
-QColor Theme::commentGray() { return {"#636363"}; }
-QColor Theme::tagGray() { return {"#808080"}; }
-QColor Theme::neutralGray() { return {"#adadad"}; }
-QColor Theme::labelGray() { return {"#c8c8c8"}; }
+QColor Theme::commentGray() { return {0x636363U}; }
+QColor Theme::tagGray() { return {0x808080U}; }
+QColor Theme::neutralGray() { return {0xadadadU}; }
+QColor Theme::labelGray() { return {0xc8c8c8U}; }
 
-QColor Theme::headerBlue() { return {"#4a6fbf"}; }
-QColor Theme::listBlue() { return {"#6080b5"}; }
-QColor Theme::keywordBlue() { return {"#739abd"}; }
-QColor Theme::constantBlue() { return {"#509fbe"}; }
-QColor Theme::variableBlue() { return {"#6ca1bc"}; }
+QColor Theme::headerBlue() { return {0x4a6fbfU}; }
+QColor Theme::listBlue() { return {0x6080b5U}; }
+QColor Theme::keywordBlue() { return {0x739abdU}; }
+QColor Theme::constantBlue() { return {0x509fbeU}; }
+QColor Theme::variableBlue() { return {0x6ca1bcU}; }
 
-QColor Theme::typeTeal() { return {"#59ab99"}; }
-QColor Theme::numberGreen() { return {"#8aa168"}; }
-QColor Theme::functionOlive() { return {"#a7a776"}; }
+QColor Theme::typeTeal() { return {0x59ab99U}; }
+QColor Theme::numberGreen() { return {0x8aa168U}; }
+QColor Theme::functionOlive() { return {0xa7a776U}; }
 
-QColor Theme::selectorTan() { return {"#cfbd98"}; }
-QColor Theme::stringPeach() { return {"#be917f"}; }
-QColor Theme::regexRust() { return {"#a16362"}; }
-QColor Theme::controlPink() { return {"#b890b4"}; }
-QColor Theme::regexpViolet() { return {"#646695"}; }
+QColor Theme::selectorTan() { return {0xcfbd98U}; }
+QColor Theme::stringPeach() { return {0xbe917fU}; }
+QColor Theme::regexRust() { return {0xa16362U}; }
+QColor Theme::controlPink() { return {0xb890b4U}; }
+QColor Theme::regexpViolet() { return {0x646695U}; }
 
-QColor Theme::invalidRed() { return {"#f44747"}; }
+QColor Theme::invalidRed() { return {0xf44747U}; }
 
 // --- Editor surface (theme.colors) -------------------------------------
 
-QColor Theme::editorBackground() { return {"#0f0f0f"}; }
-QColor Theme::editorForeground() { return {"#bebebe"}; }
+QColor Theme::editorBackground() { return {0x0f0f0fU}; }
+QColor Theme::editorForeground() { return {0xbebebeU}; }
 
 // VS Code uses #RRGGBBAA. QColor::fromString understands this in Qt 6.
-QColor Theme::editorSelection() { return QColor::fromString("#90bde540"); }
-QColor Theme::editorLineHighlight() { return QColor::fromString("#181818bf"); }
-QColor Theme::editorLineNumber() { return QColor::fromString("#6691b980"); }
-QColor Theme::editorLineNumberActive() {
-  return QColor::fromString("#6691b9e6");
-}
+QColor Theme::editorSelection() { return QColor::fromRgba(0x90bde540U); }
+QColor Theme::editorLineHighlight() { return QColor::fromRgba(0x181818bfU); }
+QColor Theme::editorLineNumber() { return QColor::fromRgba(0x6691b980U); }
+QColor Theme::editorLineNumberActive() { return QColor::fromRgba(0x6691b9e6U); }
 
 // --- Token → QTextCharFormat -------------------------------------------
 

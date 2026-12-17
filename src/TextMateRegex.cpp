@@ -258,7 +258,8 @@ private:
       const QString codes = braces();
       if(!codes.contains(u' ')) break;
       QString members;
-      for(const QString &code : codes.split(u' ', Qt::SkipEmptyParts))
+      for(const auto all = codes.split(u' ', Qt::SkipEmptyParts);
+          const QString &code : all)
         members += QStringLiteral("\\x{%1}").arg(code);
       return members;
     }

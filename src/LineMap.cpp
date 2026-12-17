@@ -147,7 +147,8 @@ private:
 // A line's words, hashed and sorted, for comparing what two lines share.
 QList<size_t> words(QStringView line) {
   QList<size_t> out;
-  for(const QStringView word : line.split(u' ', Qt::SkipEmptyParts))
+  for(const auto all = line.split(u' ', Qt::SkipEmptyParts);
+      const QStringView word : all)
     out.append(qHash(word));
   std::ranges::sort(out);
   return out;
@@ -186,8 +187,8 @@ LineMap::LineMap(const QString &from, const QString &to)
     out.reserve(lines.size());
     for(const Line &l : lines) {
       const QStringView t = text(s, l);
-      auto it = ids.constFind(t);
-      if(it == ids.constEnd()) it = ids.insert(t, static_cast<int>(ids.size()));
+      auto it = ids.find(t);
+      if(it == ids.end()) it = ids.insert(t, static_cast<int>(ids.size()));
       out.append(*it);
     }
     return out;

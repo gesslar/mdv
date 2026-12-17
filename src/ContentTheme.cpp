@@ -221,7 +221,7 @@ QString ContentTheme::qss() const {
     out.append(tpl.mid(pos, m.capturedStart() - pos));
     // "@{a|b}" is a, or b where the theme doesn't set a.
     QString value;
-    for(const QString &key : m.captured(1).split(u'|')) {
+    for(const auto all = m.captured(1).split(u'|'); const QString &key : all) {
       value = resolveKey(key.trimmed());
       if(!value.isEmpty()) break;
     }
@@ -257,7 +257,7 @@ bool ContentTheme::forgetMissingThemes() {
 
   QSettings s;
   bool changed = false;
-  for(const QString &key : themeSettingKeys()) {
+  for(const auto all = themeSettingKeys(); const QString &key : all) {
     const QString id = s.value(key).toString();
     if(id.isEmpty() || isBundled(id) || QFile::exists(userThemePath(id)))
       continue;

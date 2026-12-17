@@ -179,7 +179,8 @@ Selector parseSelector(const QString &text) {
   // The whole selector goes, since a group can hold commas of its own.
   if(text.contains(u'(') || text.contains(u')') || text.contains(u'|'))
     return out;
-  for(const QString &piece : text.split(u',', Qt::SkipEmptyParts)) {
+  for(const auto all = text.split(u',', Qt::SkipEmptyParts);
+      const QString &piece : all) {
     QString rest = piece.trimmed();
     SelectorPart part;
     if(rest.size() > 1 && rest.at(1) == u':' &&
@@ -189,7 +190,8 @@ Selector parseSelector(const QString &text) {
     }
     QStringList *into = &part.path;
     static const QRegularExpression space(QStringLiteral("\\s+"));
-    for(QString token : rest.split(space, Qt::SkipEmptyParts)) {
+    for(const auto all = rest.split(space, Qt::SkipEmptyParts);
+        QString token : all) {
       if(token.startsWith(u'-')) {
         part.excluded.append(QStringList());
         into = &part.excluded.last();
@@ -499,7 +501,7 @@ Rule *TextMateGrammar::Private::included(const QString &include,
 const QList<Rule *> &TextMateGrammar::Private::childrenOf(Rule *rule) {
   if(!rule->children) {
     QList<Rule *> children;
-    for(const QJsonValue value : std::as_const(rule->patterns)) {
+    for(const auto &value : std::as_const(rule->patterns)) {
       const QJsonObject json = value.toObject();
       if(json.value(QLatin1String("disabled")).toVariant().toBool()) continue;
       const QJsonValue include = json.value(QLatin1String("include"));

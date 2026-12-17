@@ -476,7 +476,7 @@ void EditorGroup::dragEnterEvent(QDragEnterEvent *e) {
   // don't show the split-zone overlay for OS drops; the entire group
   // is the drop target.
   if(e->mimeData()->hasUrls()) {
-    for(const QUrl &url : e->mimeData()->urls()) {
+    for(const auto all = e->mimeData()->urls(); const QUrl &url : all) {
       if(url.isLocalFile()) {
         acceptFileDrop(e);
         return;
@@ -526,7 +526,7 @@ void EditorGroup::dropEvent(QDropEvent *e) {
   if(e->mimeData()->hasUrls() &&
      !e->mimeData()->hasFormat(TabBar::mimeType())) {
     QStringList paths;
-    for(const QUrl &url : e->mimeData()->urls()) {
+    for(const auto all = e->mimeData()->urls(); const QUrl &url : all) {
       if(url.isLocalFile()) paths << url.toLocalFile();
     }
     if(!paths.isEmpty() && acceptFileDrop(e)) {
