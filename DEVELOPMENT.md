@@ -18,6 +18,21 @@
 > mdv, on every platform. It is pinned because the fix that keeps tabs in code
 > blocks isn't in a release yet (see the comment in `CMakeLists.txt`). The first
 > configure therefore needs `git` and network.
+>
+> **rapidyaml** (the YAML parser that reads front matter) is vendored in
+> `third_party/rapidyaml` in its single-header form, pinned to commit
+> `788786b` (2026-12-16) and compiled into mdv on every platform; nothing is
+> downloaded for it. `third_party/rapidyaml/README.md` says how to move the
+> pin. Front matter that rapidyaml can't read is shown as written, as plain
+> text, in the Properties panel.
+>
+> One known gap, to come back to: rapidyaml doesn't read a comment that comes
+> before the comma on the next line of an inline object, as in
+> `x: {a: 1 # note, units: cm` followed by `, b: 2}`. That front matter shows
+> as written; in a variant, the comment ends up in the value. Other YAML
+> parsers read it. It is reported upstream (link to come). Once a fix is
+> merged there, move the pin past it and add both inputs to the front matter
+> tests in `tests/tst_markdown.cpp`.
 
 ## Installing dependencies
 

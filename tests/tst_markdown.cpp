@@ -200,7 +200,7 @@ private slots:
                           << QString::fromUtf8(value) << raw;
     };
     row("plain", "title: Harbour Lights", "title", "Harbour Lights");
-    row("colon in the value", "title: Lights: a guide", "title",
+    row("colon in the value, quoted", "title: 'Lights: a guide'", "title",
         "Lights: a guide");
     row("url", "link: https://example.com/a#b", "link",
         "https://example.com/a#b");
@@ -212,18 +212,21 @@ private slots:
     row("double quotes", "t: \"a \\\"b\\\" # c\"", "t", "a \"b\" # c");
     row("single quotes", "t: 'it''s'  # yes", "t", "it's");
     row("inline list", "tags: [a, \"b, c\", 'd']", "tags", "a, b, c, d");
-    row("inline list over lines", "tags: [\n  a,\n  b\n]", "tags", "a, b");
+    row("inline list over lines", "tags: [\n  a,\n  b\n  ]", "tags", "a, b");
     row("empty inline list", "tags: []", "tags", "");
     row("list", "tags:\n  - a\n  - 'b'\n", "tags", "a, b");
     row("list at the margin", "tags:\n- a\n- b", "tags", "a, b");
     row("literal text", "d: |\n  one\n  two\n", "d", "one\ntwo");
     row("folded text", "d: >-\n  one\n  two\n", "d", "one two");
-    // Not read: shown as it was written.
-    row("labelled list", "tags: &t\n- a\n- b", "tags", "&t\n- a\n- b", true);
-    row("nested inline", "x: [a, [b]]", "x", "[a, [b]]", true);
-    row("nested inline map", "x: {a: {b: 1}}", "x", "{a: {b: 1}}", true);
-    row("list in a list", "x:\n  - - a\n  - b: 1", "x", "- - a\n- b: 1", true);
-    row("unclosed quote", "x: \"abc", "x", "\"abc", true);
+    row("labelled list", "tags: &t\n- a\n- b", "tags", "a, b");
+    row("a tag", "n: !!str 12", "n", "12");
+    // YAML that doesn't read: the whole block, as written, with no key. These
+    // read in the parser before rapidyaml, which was more lenient.
+    row("a colon in a plain value", "title: Lights: a guide", "",
+        "title: Lights: a guide", true);
+    row("an inline list closed at the margin", "tags: [\n  a,\n  b\n]", "",
+        "tags: [\n  a,\n  b\n]", true);
+    row("unclosed quote", "x: \"abc", "", "x: \"abc", true);
   }
   void frontMatterValuesReadAsAReaderSeesThem() {
     QFETCH(QString, yaml);
@@ -264,6 +267,18 @@ private slots:
     row("an object in a list item", "x:\n  - a:\n      b: 1", "x[{a{b=1}}]");
     row("an inline object", "x: {a: 1, 'b': \"c, d\"}", "x{a=1, b=c, d}");
     row("an empty inline object", "x: {}", "x=");
+    // A list of plain values is one line, joined by commas, wherever it is.
+    row("a list in an inline list", "x: [a, [b, c]]", "x[=a, =b, c]");
+    row("an inline object in one", "x: {a: {b: 1}}", "x{a{b=1}}");
+    row("a list in a list", "x:\n  - - a\n  - b: 1", "x[=a, {b=1}]");
+    row("an alias", "a: &v one\nb: *v", "a=one, b=one");
+    row("an alias of an object", "a: &o {k: v}\nb: *o", "a{k=v}, b{k=v}");
+    // Raised in review on #205: these lost text or made up a key.
+    row("a # line in an item's text",
+        "x:\n  - bio: |\n      # Heading\n      Keep me",
+        "x[{bio=# Heading\nKeep me}]");
+    row("a comment after a comma in an inline object",
+        "x: {a: 1, # note, units: cm\n  b: 2}", "x{a=1, b=2}");
   }
 
   void frontMatterReadsNestedDataAsATree() {

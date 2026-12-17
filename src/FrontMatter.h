@@ -21,7 +21,9 @@ struct Property {
 };
 
 struct FrontMatter {
-  QList<Property> properties;  // empty: the document has no front matter
+  // Empty: the document has no front matter. One raw property with no key: it
+  // has front matter that couldn't be read, shown as written.
+  QList<Property> properties;
   // Where the Markdown starts: just past the closing line, or 0 if there is
   // no front matter.
   qsizetype bodyStart = 0;
@@ -29,8 +31,10 @@ struct FrontMatter {
 
 // Recognise front matter at the very start of `text`. Deliberately strict, so
 // that a document which merely opens with a horizontal rule is left alone:
-// the first line must be `---`, the next must not be blank, and everything up
-// to the closing `---` (or `...`) has to read as top-level YAML keys.
+// the first line must be `---`, the next must not be blank, and what is up to
+// the closing `---` (or `...`) has to read, with rapidyaml, as keys at the top.
+// A block that doesn't read as YAML at all is still front matter when its
+// first line is a `key:`; it is then shown as written.
 FrontMatter parseFrontMatter(const QString &text);
 
 }  // namespace mdv

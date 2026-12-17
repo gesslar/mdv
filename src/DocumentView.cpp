@@ -1287,15 +1287,28 @@ QString DocumentView::propertiesHtml() const {
   // Part of the page rather than a widget above it, so it scrolls away with
   // the text and follows the theme, the fonts and the zoom. Styled by
   // table.properties in content.qss.template.
+  // Front matter that couldn't be read is one keyless property, its text as
+  // written: no count, and the text across both columns.
+  const bool asWritten = m_properties.size() == 1 &&
+                         m_properties.first().key.isEmpty() &&
+                         m_properties.first().raw;
   QString html =
       QStringLiteral(
           "<table class=\"properties\" width=\"100%\"><tr>"
           "<th colspan=\"2\"><a href=\"%1\">%2&nbsp;%3</a></th></tr>")
           .arg(propertiesToggleUrl().toString(),
                chevronHtml(m_propertiesExpanded),
-               tr("Properties (%1)").arg(m_properties.size()).toHtmlEscaped());
+               (asWritten ? tr("Properties")
+                          : tr("Properties (%1)").arg(m_properties.size()))
+                   .toHtmlEscaped());
   if(m_propertiesExpanded) {
     for(const mdv::Property &p : m_properties) {
+      if(asWritten) {
+        html += QStringLiteral("<tr><td class=\"value\" colspan=\"2\">"
+                               "<p class=\"raw\">") +
+                p.value.toHtmlEscaped() + QStringLiteral("</p></td></tr>");
+        continue;
+      }
       if(!p.children.isEmpty()) {
         // A nested object, or a list of them: a tree across both columns.
         html += QStringLiteral("<tr><td class=\"tree\" colspan=\"2\">") +

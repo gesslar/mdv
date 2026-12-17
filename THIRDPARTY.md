@@ -9,10 +9,14 @@ the work of others, listed here with the license each one comes under.
 | --- | --- | --- | --- |
 | [Qt 6](https://www.qt.io/) | The user interface and the rendering of documents | [LGPL-3.0](https://www.gnu.org/licenses/lgpl-3.0.html) | The Qt Company Ltd. and contributors |
 | [md4c](https://github.com/mity/md4c) | Parsing Markdown | [MIT](https://github.com/mity/md4c/blob/master/LICENSE.md) | © 2016–2026 Martin Mitáš |
+| [rapidyaml](https://github.com/biojppm/rapidyaml), with [c4core](https://github.com/biojppm/c4core) | Reading front matter | [MIT](third_party/rapidyaml/LICENSE.txt) | © 2018 Joao Paulo Magalhaes |
+| [fast_float](https://github.com/fastfloat/fast_float), inside rapidyaml | Reading numbers in front matter | [MIT](https://github.com/fastfloat/fast_float/blob/main/LICENSE-MIT) | © 2021 The fast_float authors |
+| [debugbreak](https://github.com/scottt/debugbreak), inside rapidyaml | Nothing at run time; rapidyaml's debug builds | [BSD-2-Clause](https://github.com/scottt/debugbreak/blob/master/COPYING) | © 2011–2021 Scott Tsai |
 | [KSyntaxHighlighting](https://invent.kde.org/frameworks/syntax-highlighting) | Coloring code blocks | [MIT](https://invent.kde.org/frameworks/syntax-highlighting/-/tree/master/LICENSES); some of its language definitions are under other licenses, named in each file | © 2016 Volker Krause and contributors |
 | [Codicons](https://github.com/microsoft/vscode-codicons) | The icons on buttons and tabs | [CC BY 4.0](https://github.com/microsoft/vscode-codicons/blob/main/LICENSE) | Microsoft Corporation |
 
-Qt is linked dynamically on every platform. md4c is compiled into mdv, and on
+Qt is linked dynamically on every platform. md4c and rapidyaml are compiled
+into mdv, and on
 Windows and macOS so is KSyntaxHighlighting. The `.deb`, the `.rpm` and the
 Flatpak use the copies of Qt and KSyntaxHighlighting that come with your
 distribution or with the KDE runtime.

@@ -1902,6 +1902,22 @@ private slots:
     QVERIFY(text().contains(QLatin1String("url: u")));
   }
 
+  // Front matter that isn't valid YAML is shown as written, as plain text,
+  // with no count in the title; the document below is untouched.
+  void unreadableFrontMatterShowsAsWritten() {
+    DocumentView *view =
+        open("---\ntitle: Lights: a guide\n---\n\n# Body\n\ntext\n");
+    const auto text = [&] {
+      return browserOf(view)->toPlainText();
+    };
+    QVERIFY(view->hasProperties());
+    view->setPropertiesExpanded(true);
+    QVERIFY(text().contains(QLatin1String("Properties")));
+    QVERIFY(!text().contains(QLatin1String("Properties (")));
+    QVERIFY(text().contains(QLatin1String("title: Lights: a guide")));
+    QVERIFY(text().contains(QLatin1String("Body")));
+  }
+
   void hiddenPropertiesLeaveNoTrace() {
     DocumentView *view = open(withFrontMatter("# Title\n\nbody\n"));
     QSignalSpy changed(view, &DocumentView::propertiesChanged);
