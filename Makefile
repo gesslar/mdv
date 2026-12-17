@@ -15,7 +15,13 @@
 #
 #     make PREFIX_PATH=/opt/kf6 build
 #
-# See DEVELOPMENT.md for the per-platform install steps.
+# Several prefixes (say, your own Qt as well) are separated with ";", as
+# CMake expects; quote the whole value so your shell doesn't split it:
+#
+#     make PREFIX_PATH="$HOME/Qt/6.11.3/gcc_64;$HOME/kf6" build
+#
+# See DEVELOPMENT.md for the per-platform install steps, and its section
+# "A distro without Qt 6.10 or KF6" for building those prefixes.
 
 DEV_DIR     := build
 RELEASE_DIR := build-release
@@ -27,9 +33,10 @@ PREFIX      ?= $(HOME)/.local
 # Optional dependency prefix. When set, it's handed to CMake as
 # CMAKE_PREFIX_PATH so find_package() can locate KSyntaxHighlighting. Empty by
 # default: the system package manager (Linux) or CMake itself (Windows)
-# already provides it.
+# already provides it. Quoted, because CMake separates prefixes with ";",
+# which the shell would otherwise take as the end of the cmake command.
 PREFIX_PATH ?=
-PREFIX_FLAG := $(if $(PREFIX_PATH),-DCMAKE_PREFIX_PATH=$(PREFIX_PATH),)
+PREFIX_FLAG := $(if $(PREFIX_PATH),"-DCMAKE_PREFIX_PATH=$(PREFIX_PATH)",)
 
 # Windows produces mdv.exe; everywhere else it's just mdv. GNU Make sets OS to
 # Windows_NT on Windows, which is how we tell the `run` target where to look.

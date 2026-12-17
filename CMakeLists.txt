@@ -374,7 +374,8 @@ if(WIN32 OR APPLE)
     set(KSH KF6::SyntaxHighlighting)
 else()
     # From the system package manager; if it lives elsewhere, the user
-    # supplies it via -DCMAKE_PREFIX_PATH=<prefix>. See DEVELOPMENT.md.
+    # supplies it via -DCMAKE_PREFIX_PATH=<prefix>. See DEVELOPMENT.md,
+    # "A distro without Qt 6.10 or KF6".
     find_package(KF6SyntaxHighlighting REQUIRED)
     set(KSH KF6::SyntaxHighlighting)
 endif()

@@ -37,11 +37,74 @@ sudo apt install qt6-base-dev libkf6syntaxhighlighting-dev cmake ninja-build g++
 sudo apt install qtcreator
 ```
 
+Older releases don't have these yet: Ubuntu 24.04, for one, has Qt 6.4 and no
+KF6 SyntaxHighlighting. For those, see
+[A distro without Qt 6.10 or KF6](#a-distro-without-qt-610-or-kf6).
+
 ### Arch
 
 ```bash
 sudo pacman -S qt6-base syntax-highlighting cmake ninja gcc qtcreator
 ```
+
+### A distro without Qt 6.10 or KF6
+
+Where the package manager is behind, bring both yourself and point the build at
+them. Install your distro's compiler, CMake, Ninja, Perl, OpenGL headers and
+Python virtual environments first (on Debian / Ubuntu: `g++ cmake ninja-build
+perl libgl-dev libxkbcommon-dev python3-venv`).
+
+The two tools that come from Python go in a virtual environment of their own,
+since distros such as Ubuntu 24.04 refuse a plain `pip install` into the
+system Python: [aqtinstall](https://github.com/miurahr/aqtinstall), which
+fetches Qt, and a current CMake, because KSyntaxHighlighting needs 3.29 or
+newer (Ubuntu 24.04 has 3.28). While the environment is active, its `aqt` and
+`cmake` come first on `PATH`; run `deactivate` to leave it, and activate it
+again in a new shell.
+
+```bash
+python3 -m venv ~/mdv-tools
+. ~/mdv-tools/bin/activate
+pip install aqtinstall cmake
+```
+
+Qt, from Qt's own servers (6.11.3 is the version the Windows and macOS builds
+use):
+
+```bash
+aqt install-qt linux desktop 6.11.3 linux_gcc_64 -O ~/Qt
+```
+
+KSyntaxHighlighting 6.26.0, and the extra-cmake-modules it builds with,
+installed into a prefix of your own (`~/kf6` here), with the environment still
+active:
+
+```bash
+git clone --depth 1 --branch v6.26.0 https://invent.kde.org/frameworks/extra-cmake-modules.git
+cmake -S extra-cmake-modules -B extra-cmake-modules/build -DCMAKE_INSTALL_PREFIX=~/kf6 -DBUILD_TESTING=OFF
+cmake --install extra-cmake-modules/build
+
+git clone --depth 1 --branch v6.26.0 https://invent.kde.org/frameworks/syntax-highlighting.git
+cmake -S syntax-highlighting -B syntax-highlighting/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_PREFIX_PATH="$HOME/Qt/6.11.3/gcc_64;$HOME/kf6" -DCMAKE_INSTALL_PREFIX=~/kf6 \
+    -DBUILD_TESTING=OFF -DBUILD_QCH=OFF
+cmake --build syntax-highlighting/build
+cmake --install syntax-highlighting/build
+```
+
+Then hand both prefixes to the build through `PREFIX_PATH`, separated with `;`
+and quoted so the shell keeps them together:
+
+```bash
+make PREFIX_PATH="$HOME/Qt/6.11.3/gcc_64;$HOME/kf6" build
+```
+
+CMake remembers the prefixes in each build directory, so pass `PREFIX_PATH`
+once for each one (`build`, `build-release`, …) and again after a
+`make distclean`; plain `make`, `make test` and the rest keep using them.
+Without the `make` wrapper, it's
+`-DCMAKE_PREFIX_PATH="$HOME/Qt/6.11.3/gcc_64;$HOME/kf6"` on the `cmake`
+configure line.
 
 ### macOS
 
