@@ -7,8 +7,12 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QStyleHints>
+#include <QTextDocument>
+#include <QTextFrame>
+#include <QTextTable>
 
 #include "ContentTheme.h"
+#include "Markdown.h"
 #include "TestSupport.h"
 #include "UserContent.h"
 
@@ -44,6 +48,14 @@ ContentTheme loaded(const QByteArray &json) {
   ContentTheme t;
   if(!t.loadFile(path)) qFatal("test theme failed to load");
   return t;
+}
+
+// Every table in the document, outer before inner, in reading order.
+void collectTables(QTextFrame *frame, QList<QTextTable *> &out) {
+  for(QTextFrame *child : frame->childFrames()) {
+    if(auto *table = qobject_cast<QTextTable *>(child)) out << table;
+    collectTables(child, out);
+  }
 }
 
 }  // namespace
@@ -700,6 +712,47 @@ private slots:
                           : t.loadFile(ContentTheme::userThemePath(id));
       QVERIFY2(ok,
                qPrintable(QStringLiteral("listed but not loadable: ") + id));
+    }
+  }
+  // --- Quotes and code blocks, as laid out -----------------------------
+
+  // The stylesheet, applied: a nested quote's wrapper has no side margins of
+  // its own, and a code block inside a quote keeps its own frame rather than
+  // the quote's bar and fill. In every bundled theme, since each one resolves
+  // the template with its own values.
+  void nestedQuotesAndQuotedCodeKeepTheirFrames() {
+    const QString html =
+        mdv::renderMarkdown(QStringLiteral("> outer\n>\n> > inner\n>\n"
+                                           "> ```c\n> x;\n> ```\n"))
+            .html;
+    for(const QString &id : ContentTheme::availableThemes()) {
+      if(!ContentTheme::isBundled(id)) continue;
+      ContentTheme t;
+      QVERIFY(t.loadBundled(id));
+      QTextDocument doc;
+      doc.setDefaultStyleSheet(t.qss());
+      doc.setHtml(html);
+
+      QList<QTextTable *> tables;
+      collectTables(doc.rootFrame(), tables);
+      QCOMPARE(tables.size(), 3);  // the quote, the nested quote, the code
+      const QTextFrameFormat outer = tables.at(0)->frameFormat();
+      const QTextFrameFormat nested = tables.at(1)->frameFormat();
+      QVERIFY2(outer.leftMargin() > 0, qPrintable(id));
+      QCOMPARE(nested.leftMargin(), 0.0);
+      QCOMPARE(nested.rightMargin(), 0.0);
+      QVERIFY2(nested.topMargin() > 0, qPrintable(id));
+
+      const QTextTableCellFormat quoteCell =
+          tables.at(0)->cellAt(0, 0).format().toTableCellFormat();
+      const QTextTableCellFormat codeCell =
+          tables.at(2)->cellAt(0, 0).format().toTableCellFormat();
+      QCOMPARE(codeCell.background().color(),
+               QColor(t.renderedColor(QStringLiteral("code.background"))));
+      // The code frame is a box; the quote's cell has only its left bar.
+      QCOMPARE(quoteCell.topBorder(), 0.0);
+      QVERIFY2(codeCell.topBorder() > 0, qPrintable(id));
+      QCOMPARE(codeCell.leftBorder(), codeCell.topBorder());
     }
   }
 };

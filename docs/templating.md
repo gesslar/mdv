@@ -42,9 +42,14 @@ runs `wrapBlockquotes` then `highlightCodeBlocks` (`src/Markdown.cpp`):
    or `padding` on `<pre>` or `<blockquote>` is silently dropped, so those frames
    live on the wrapping cell instead (`table.codeblock td`, `table.blockquote
    td`). Full width comes from the HTML `width="100%"` attribute — Qt ignores CSS
-   `width` on tables. Only the *outermost* blockquote is wrapped (found by
-   tracking tag depth, since a regex can't match balanced nesting); nested quotes
-   ride along inside the cell.
+   `width` on tables. Every level of blockquote gets its own wrapper, paired
+   with its closing tag by tracking depth (a regex can't match balanced
+   nesting), so a quote inside a quote draws a bar and inset of its own. The
+   inner wrappers are `<table class="blockquote nested">`, which
+   `table.blockquote.nested` uses to drop the side margins they'd otherwise
+   add inside the outer quote's padding. A code block inside a quote has both
+   wrappers' `td` rules matching its cell, so `table.blockquote
+   table.codeblock td` restates the code frame to keep it on top.
 2. **Code-block tokens become inline `<span style>`** — emitted by the
    KSyntaxHighlighting pass and colored from the `syntax.*` palette
    (`src/Highlighter.cpp`). That's why there are no `syntax.*` rules in the
