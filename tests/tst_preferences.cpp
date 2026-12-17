@@ -1080,6 +1080,82 @@ private slots:
              QStringLiteral("Adds to: L:comment.block"));
   }
 
+  // True-up after #202: before it, Import refused a grammar that adds to
+  // others. It is copied in, listed as what it is, and selected.
+  void importingAGrammarThatAddsToOthersListsItAsSuch() {
+    const QString src =
+        writeFile(m_dir, QStringLiteral("doc.injection.tmLanguage.json"),
+                  R"({"scopeName":"doc.x","injectionSelector":"L:comment",)"
+                  R"("patterns":[]})");
+    QSignalSpy applied(dialog(), &PreferencesDialog::preferencesApplied);
+    bool asked = false;
+    answerNextFileDialog(src, &asked);
+    pushButton(dialog(), QStringLiteral("Import..."))->click();
+    if(!asked) QSKIP("the file chooser could not be driven on this platform");
+    QCOMPARE(languageRows(),
+             QStringList({"doc (adds to other languages) | doc | "}));
+    QVERIFY(QFile::exists(UserGrammars::dir() +
+                          QStringLiteral("/doc.injection.tmLanguage.json")));
+    QCOMPARE(applied.count(), 1);
+    QVERIFY(pushButton(dialog(), QStringLiteral("Remove"))->isEnabled());
+  }
+
+  // One that names itself is listed by that name, and
+  // several grammars it adds to are all given.
+  void aGrammarThatAddsToOthersIsListedByItsNameAndAllItAddsTo() {
+    writeFile(UserGrammars::dir(),
+              QStringLiteral("lpcdoc.injection.tmLanguage.json"),
+              R"({"name":"LPC docs","aliases":["ld"],"scopeName":"doc.x",)"
+              R"("injectionSelector":"L:comment","injectTo":["source.a",)"
+              R"("source.b"],"patterns":[]})");
+    QCOMPARE(languageRows(),
+             QStringList({"LPC docs (adds to source.a, source.b) | lpcdoc | "
+                          "ld"}));
+  }
+
+  // One that would never add anything is said to be unusable, with the
+  // reason, where it used to be listed as if it worked.
+  void aGrammarThatCanAddToNothingIsListedAsUnusable_data() {
+    QTest::addColumn<QByteArray>("keys");
+    QTest::addColumn<QString>("reason");
+    QTest::newRow("a selector in brackets")
+        << QByteArray(R"j("injectionSelector":"(comment.line)")j")
+        << "(comment.line)";
+    QTest::newRow("a selector with |")
+        << QByteArray(R"j("injectionSelector":"comment | string")j")
+        << "comment | string";
+    QTest::newRow("an empty selector")
+        << QByteArray(R"j("injectionSelector":"")j") << "injectionSelector";
+    QTest::newRow("a selector that is no text")
+        << QByteArray(R"j("injectionSelector":["comment"])j")
+        << "injectionSelector";
+    QTest::newRow("an empty injectTo")
+        << QByteArray(R"j("injectionSelector":"comment","injectTo":[])j")
+        << "injectTo";
+    QTest::newRow("an injectTo of things that aren't names")
+        << QByteArray(R"j("injectionSelector":"comment","injectTo":[1,null])j")
+        << "injectTo";
+    QTest::newRow("an injectTo of empty names")
+        << QByteArray(R"j("injectionSelector":"comment","injectTo":["", " "])j")
+        << "injectTo";
+  }
+  void aGrammarThatCanAddToNothingIsListedAsUnusable() {
+    QFETCH(QByteArray, keys);
+    QFETCH(QString, reason);
+    writeFile(UserGrammars::dir(), QStringLiteral("doc.json"),
+              R"({"scopeName":"doc.x",)" + keys + R"(,"patterns":[]})");
+    QCOMPARE(languageRows(), QStringList({"doc (can't be used) | doc | "}));
+    const QString tip = languages()->item(0, 0)->toolTip();
+    QVERIFY2(tip.contains(reason), qPrintable(tip));
+  }
+
+  // A file that can't be read at all says so, whatever it was meant to be.
+  void aBrokenGrammarThatAddsToOthersIsListedAsUnusable() {
+    writeFile(UserGrammars::dir(), QStringLiteral("doc.json"),
+              R"({"scopeName":"doc.x","injectionSelector":"comment",)");
+    QCOMPARE(languageRows(), QStringList({"doc (can't be used) | doc | "}));
+  }
+
   void importingAFileThatIsNoGrammarSaysWhy() {
     const QString src =
         writeFile(m_dir, QStringLiteral("junk.json"), "{\"a\":1}");
@@ -1248,6 +1324,50 @@ private slots:
         m_window->openFile(writeFile(m_dir, QStringLiteral("c.md"), "# C\n"));
     QVERIFY(fresh->outlineVisible());
     QCOMPARE(browserOf(fresh)->document()->defaultFont().pointSize(), 23);
+  }
+
+  // True-up after #202: the same for a grammar that adds to another. With it
+  // gone, what it coloured in an open document is the host's colour again.
+  void removingAGrammarThatAddsToOthersUncolorsOpenDocuments() {
+    writeFile(UserGrammars::dir(), QStringLiteral("zed.json"),
+              R"({"scopeName":"source.zed","patterns":[{"begin":"//",)"
+              R"("end":"$","name":"comment.line.zed"}]})");
+    writeFile(UserGrammars::dir(), QStringLiteral("a-doc.json"),
+              R"({"scopeName":"doc.zed","injectionSelector":"comment.line",)"
+              R"("patterns":[{"match":"@\\w+","name":"keyword.tag"}]})");
+    m_window = new MainWindow;
+    m_window->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_window));
+    DocumentView *doc = m_window->openFile(writeFile(
+        m_dir, QStringLiteral("a.md"), "```zed\n// note @tag\n```\n"));
+    const auto colorOf = [doc](const QString &word) {
+      return browserOf(doc)
+          ->document()
+          ->find(word)
+          .charFormat()
+          .foreground()
+          .color();
+    };
+    QVERIFY(colorOf(QStringLiteral("@tag")) != colorOf(QStringLiteral("note")));
+
+    QAction *prefs = nullptr;
+    for(QAction *act : m_window->findChildren<QAction *>())
+      if(act->text().remove(QLatin1Char('&')) ==
+         QLatin1String("Preferences..."))
+        prefs = act;
+    QVERIFY(prefs);
+    onNextModal<PreferencesDialog>([](PreferencesDialog *d) {
+      d->findChild<QTableWidget *>()->selectRow(0);  // a-doc sorts first
+      answerNextMessageBox(QMessageBox::Yes);
+      pushButton(d, QStringLiteral("Remove"))->click();
+      d->reject();
+    });
+    prefs->trigger();
+    QVERIFY(
+        !QFile::exists(UserGrammars::dir() + QStringLiteral("/a-doc.json")));
+    QVERIFY(QFile::exists(UserGrammars::dir() + QStringLiteral("/zed.json")));
+    QTRY_COMPARE(colorOf(QStringLiteral("@tag")),
+                 colorOf(QStringLiteral("note")));
   }
 
   void removingALanguageUncolorsOpenDocuments() {

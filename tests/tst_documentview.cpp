@@ -3688,6 +3688,21 @@ private slots:
     }
   }
 
+  // True-up after #201: a quote is told from a code block by how its first
+  // line is set, which changed when the quote's own element went. Code that
+  // opens a quote, and code in a nested quote, each still copy as code.
+  void codeInAQuoteCopiesWhereverItIs() {
+    DocumentView *view =
+        open("> ```c\n> opens();\n> ```\n\n"
+             "> outer\n>\n> > ```c\n> > nested();\n> > ```\n\n"
+             "> > ```c\n> > opensNested();\n> > ```\n\n> only text\n",
+             QStringLiteral("doc.md"), 900, 900);
+    QCOMPARE(codeBlockHoverPoints(view).size(), 3);
+    QCOMPARE(copyCodeBlock(view, 0), QStringLiteral("opens();"));
+    QCOMPARE(copyCodeBlock(view, 1), QStringLiteral("nested();"));
+    QCOMPARE(copyCodeBlock(view, 2), QStringLiteral("opensNested();"));
+  }
+
   void eachBlockCopiesItsOwnCode() {
     DocumentView *view =
         open("```\nfirst\n```\n\n> quoted\n>\n> ```js\n> second();\n> ```\n\n"

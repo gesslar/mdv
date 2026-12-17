@@ -187,7 +187,8 @@ Selector parseSelector(const QString &text) {
       rest = rest.mid(2).trimmed();
     }
     QStringList *into = &part.path;
-    for(QString token : rest.split(u' ', Qt::SkipEmptyParts)) {
+    static const QRegularExpression space(QStringLiteral("\\s+"));
+    for(QString token : rest.split(space, Qt::SkipEmptyParts)) {
       if(token.startsWith(u'-')) {
         part.excluded.append(QStringList());
         into = &part.excluded.last();
@@ -196,7 +197,9 @@ Selector parseSelector(const QString &text) {
       }
       into->append(token);
     }
-    if(!part.path.isEmpty()) out.append(part);
+    // With nothing before its " - ", a part is everywhere but there.
+    part.excluded.removeAll(QStringList());
+    if(!part.path.isEmpty() || !part.excluded.isEmpty()) out.append(part);
   }
   return out;
 }
@@ -293,6 +296,8 @@ public:
     for(const QJsonObject &injection : injections) {
       const QJsonValue to = injection.value(QLatin1String("injectTo"));
       if(to.isArray() && !to.toArray().contains(QJsonValue(scope))) continue;
+      // Its rules go in under its scope name, for its own includes; the
+      // grammar's own name is never given away to it (see addGrammar()).
       const Selector selector = parseSelector(
           injection.value(QLatin1String("injectionSelector")).toString());
       if(selector.isEmpty()) continue;
@@ -370,7 +375,11 @@ Rule *TextMateGrammar::Private::addGrammar(const QJsonObject &grammar) {
                     .toString()
                     .split(u' ', Qt::SkipEmptyParts);
   repository->self = top;
-  m_grammars.insert(grammar.value(QLatin1String("scopeName")).toString(), top);
+  // The first to take a scope name keeps it: the grammar itself, then the
+  // injections in order. One that copied the grammar's name would otherwise
+  // be what the grammar's own includes of itself led to.
+  const QString scope = grammar.value(QLatin1String("scopeName")).toString();
+  if(!m_grammars.contains(scope)) m_grammars.insert(scope, top);
   return top;
 }
 
@@ -601,7 +610,10 @@ void TextMateGrammar::Private::readFrom(Run &run, Line &line, qsizetype pos,
   const qsizetype length = line.text.size();
 
   while(true) {
-    if(!m_injections.empty() && !stack.last().injected) {
+    // Not inside a capture's own patterns (depth > 0): the stack there is the
+    // capture alone, so a selector would be matched without the scopes around
+    // it, and its exclusions against nothing.
+    if(depth == 0 && !m_injections.empty() && !stack.last().injected) {
       std::pair<QList<Rule *>, QList<Rule *>> injected;
       injectionsAt(stack, injected.first, injected.second);
       stack.last().injected = std::move(injected);
@@ -774,6 +786,10 @@ TextMateGrammar::TextMateGrammar(const QJsonObject &grammar, Lookup lookup,
     : d(std::make_unique<Private>(grammar, std::move(lookup), injections)) {}
 
 TextMateGrammar::~TextMateGrammar() = default;
+
+bool TextMateGrammar::readsSelector(const QString &selector) {
+  return !parseSelector(selector).isEmpty();
+}
 
 void TextMateGrammar::highlight(const QString &code, const Sink &sink) {
   d->highlight(code, sink);
