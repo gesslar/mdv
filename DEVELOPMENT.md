@@ -50,22 +50,34 @@ sudo pacman -S qt6-base syntax-highlighting cmake ninja gcc qtcreator
 ### A distro without Qt 6.10 or KF6
 
 Where the package manager is behind, bring both yourself and point the build at
-them. Install your distro's compiler, CMake, Ninja, Perl and OpenGL headers
-first (on Debian / Ubuntu: `g++ cmake ninja-build perl libgl-dev
-libxkbcommon-dev`).
+them. Install your distro's compiler, CMake, Ninja, Perl, OpenGL headers and
+Python virtual environments first (on Debian / Ubuntu: `g++ cmake ninja-build
+perl libgl-dev libxkbcommon-dev python3-venv`).
 
-Qt, from Qt's own servers with [aqtinstall](https://github.com/miurahr/aqtinstall)
-(6.11.3 is the version the Windows and macOS builds use):
+The two tools that come from Python go in a virtual environment of their own,
+since distros such as Ubuntu 24.04 refuse a plain `pip install` into the
+system Python: [aqtinstall](https://github.com/miurahr/aqtinstall), which
+fetches Qt, and a current CMake, because KSyntaxHighlighting needs 3.29 or
+newer (Ubuntu 24.04 has 3.28). While the environment is active, its `aqt` and
+`cmake` come first on `PATH`; run `deactivate` to leave it, and activate it
+again in a new shell.
 
 ```bash
-pip install aqtinstall
+python3 -m venv ~/mdv-tools
+. ~/mdv-tools/bin/activate
+pip install aqtinstall cmake
+```
+
+Qt, from Qt's own servers (6.11.3 is the version the Windows and macOS builds
+use):
+
+```bash
 aqt install-qt linux desktop 6.11.3 linux_gcc_64 -O ~/Qt
 ```
 
 KSyntaxHighlighting 6.26.0, and the extra-cmake-modules it builds with,
-installed into a prefix of your own (`~/kf6` here). KSyntaxHighlighting needs
-CMake 3.29 or newer; if your distro's is older, `pip install cmake` gets a
-current one.
+installed into a prefix of your own (`~/kf6` here), with the environment still
+active:
 
 ```bash
 git clone --depth 1 --branch v6.26.0 https://invent.kde.org/frameworks/extra-cmake-modules.git
