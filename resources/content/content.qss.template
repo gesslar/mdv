@@ -146,6 +146,24 @@ table.blockquote td {
   padding: @{spacing.block.pad};
 }
 
+/* A quote inside a quote gets its own wrapper too, so it has a bar and inset
+ * of its own. It already sits inside the outer quote's padding, so it drops
+ * the side margins and keeps only the spacing above and below. The fill is
+ * the same colour at every depth. */
+table.blockquote.nested {
+  margin: @{spacing.paragraph} 0;
+}
+
+/* A code block inside a quote keeps its own frame. Its cell is inside the
+ * quote's table as well, so `table.blockquote td` above (as specific as
+ * `table.codeblock td`, and later) would paint the quote's bar and fill over
+ * it; naming both tables makes this rule win. */
+table.blockquote table.codeblock td {
+  background-color: @{code.background};
+  border: 1px solid @{code.border};
+  padding: @{spacing.block.pad};
+}
+
 /* The Properties panel: a document's front matter, drawn above the text (see
  * DocumentView::propertiesHtml()). The bar is the header row, and the link in
  * it is what expands and collapses the list. */

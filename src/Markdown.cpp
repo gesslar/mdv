@@ -88,12 +88,14 @@ QString highlightCodeBlocks(const QString &html) {
   return out;
 }
 
-// Wrap each top-level <blockquote> in a single-cell table, mirroring the code
-// block treatment: Qt only renders the CSS box model (border, padding) on table
-// cells, never on block elements, so the cell is what carries the blockquote's
-// border and inset. Only the outermost blockquote is wrapped — nested ones ride
-// along inside the cell — and we find its matching close by tracking tag depth,
-// which a regex can't do for arbitrary nesting.
+// Wrap each <blockquote> in a single-cell table, mirroring the code block
+// treatment: Qt only renders the CSS box model (border, padding) on table
+// cells, never on block elements, so the cell is what carries the
+// blockquote's border and inset. Every level gets its own wrapper, so a quote
+// inside a quote has a bar and inset of its own; the inner ones are also
+// marked "nested", which the stylesheet uses to drop the outer quote's side
+// margins. Opening and closing tags are paired by tracking depth, which a
+// regex can't do for arbitrary nesting.
 QString wrapBlockquotes(const QString &html) {
   static const QString open = QStringLiteral("<blockquote>");
   static const QString close = QStringLiteral("</blockquote>");
@@ -110,24 +112,26 @@ QString wrapBlockquotes(const QString &html) {
     if(nextClose < 0) break;  // no more well-formed blockquotes
 
     if(nextOpen >= 0 && nextOpen < nextClose) {
-      if(depth == 0) {
-        // Flush the prose before this blockquote, then open the wrapper. The
-        // blockquote's own markup is emitted when its matching close is found.
-        out.append(QStringView(html).sliced(copied, nextOpen - copied));
-        out.append(QStringLiteral(
-            "<table class=\"blockquote\" width=\"100%\"><tr><td>"));
-        copied = nextOpen;
-      }
+      // Flush what comes before this blockquote, then open its wrapper. The
+      // blockquote's own markup is copied as the scan moves past it.
+      out.append(QStringView(html).sliced(copied, nextOpen - copied));
+      out.append(depth == 0
+                     ? QStringLiteral("<table class=\"blockquote\" "
+                                      "width=\"100%\"><tr><td>")
+                     : QStringLiteral("<table class=\"blockquote nested\" "
+                                      "width=\"100%\"><tr><td>"));
+      copied = nextOpen;
       ++depth;
       pos = nextOpen + open.size();
     } else {
-      if(depth > 0 && --depth == 0) {
-        const qsizetype end = nextClose + close.size();
+      const qsizetype end = nextClose + close.size();
+      if(depth > 0) {
+        --depth;
         out.append(QStringView(html).sliced(copied, end - copied));
         out.append(QStringLiteral("</td></tr></table>"));
         copied = end;
       }
-      pos = nextClose + close.size();
+      pos = end;
     }
   }
   out.append(QStringView(html).sliced(copied));
