@@ -74,7 +74,21 @@ Task list:
 > and foreground from the active theme, and [a link](https://example.com) in it
 > keeps the link color.
 >
-> > A nested blockquote, one level deeper.
+> > A nested blockquote, one level deeper, with a bar and inset of its own.
+> >
+> > > And a third level, the way a reply quoting a reply looks.
+> >
+> > Back at the second level.
+>
+> Back at the first level. A code block inside a quote keeps its own frame:
+>
+> ```c
+> printf("quoted\n");
+> ```
+
+- A quote can sit in a list item too:
+
+  > Quoted inside the list.
 
 ## Inline vs block code
 

@@ -2,9 +2,9 @@
 //
 // What the renderer promises: GitHub-flavored markdown in; an HTML fragment
 // out whose headings carry unique GitHub-style ids, plus an outline whose ids
-// match those in the HTML exactly. Code blocks and blockquotes come out
-// wrapped in single-cell tables, because that is the only box Qt's document
-// engine will paint a border and padding on.
+// match those in the HTML exactly. Code blocks come out wrapped in, and
+// blockquotes turned into, single-cell tables, because that is the only box
+// Qt's document engine will paint a border and padding on.
 
 #include <QRegularExpression>
 #include <QSet>
@@ -440,21 +440,60 @@ private slots:
   }
 
   // --- Blockquotes -----------------------------------------------------
+  //
+  // A quote becomes a single-cell table and its <blockquote> tags are dropped:
+  // the element would only add an empty line of its own inside the cell.
 
-  void blockquoteIsWrappedOnce() {
+  void blockquoteBecomesOneTable() {
     const RenderResult r = renderMarkdown(QStringLiteral("> quoted\n"));
     QCOMPARE(countOf(r.html, QStringLiteral("<table class=\"blockquote\"")), 1);
-    QVERIFY(r.html.contains(QStringLiteral("</blockquote></td></tr></table>")));
+    QCOMPARE(countOf(r.html, QStringLiteral("blockquote>")), 0);
+    const qsizetype open = r.html.indexOf(QStringLiteral("<tr><td>"));
+    const qsizetype text = r.html.indexOf(QStringLiteral("quoted"));
+    const qsizetype end = r.html.indexOf(QStringLiteral("</td></tr></table>"));
+    QVERIFY(open >= 0 && open < text && text < end);
   }
 
-  void nestedBlockquotesShareTheOuterWrapper() {
+  // Each level has a table of its own, so each draws its own bar; the inner
+  // ones are marked nested.
+  void nestedBlockquotesEachGetATable() {
     const RenderResult r =
         renderMarkdown(QStringLiteral("> outer\n> > inner\n> > > deep\n"));
-    QCOMPARE(countOf(r.html, QStringLiteral("<blockquote>")), 3);
+    QCOMPARE(countOf(r.html, QStringLiteral("blockquote>")), 0);
     QCOMPARE(countOf(r.html, QStringLiteral("<table class=\"blockquote\"")), 1);
+    QCOMPARE(
+        countOf(r.html, QStringLiteral("<table class=\"blockquote nested\"")),
+        2);
+    QCOMPARE(countOf(r.html, QStringLiteral("</td></tr></table>")), 3);
+    // Each level sits inside the one around it.
+    const qsizetype outer = r.html.indexOf(QStringLiteral("outer"));
+    const qsizetype inner = r.html.indexOf(QStringLiteral("inner"));
+    const qsizetype deep = r.html.indexOf(QStringLiteral("deep"));
+    const qsizetype second =
+        r.html.indexOf(QStringLiteral("<table class=\"blockquote nested\""));
+    const qsizetype third = r.html.indexOf(
+        QStringLiteral("<table class=\"blockquote nested\""), second + 1);
+    QVERIFY(outer < second && second < inner && inner < third && third < deep);
   }
 
-  void separateBlockquotesEachGetAWrapper() {
+  // Text after an inner quote ends is back in the outer quote: after the inner
+  // table closes, before the outer one does.
+  void outerQuoteResumesAfterANestedOne() {
+    const RenderResult r = renderMarkdown(
+        QStringLiteral("> outer\n>\n> > inner\n>\n> back out\n"));
+    const qsizetype inner = r.html.indexOf(QStringLiteral("inner"));
+    const qsizetype innerEnd =
+        r.html.indexOf(QStringLiteral("</td></tr></table>"));
+    const qsizetype back = r.html.indexOf(QStringLiteral("back out"));
+    const qsizetype outerEnd =
+        r.html.lastIndexOf(QStringLiteral("</td></tr></table>"));
+    QVERIFY(inner < innerEnd && innerEnd < back && back < outerEnd);
+    QCOMPARE(
+        countOf(r.html, QStringLiteral("<table class=\"blockquote nested\"")),
+        1);
+  }
+
+  void separateBlockquotesEachGetATable() {
     const RenderResult r =
         renderMarkdown(QStringLiteral("> one\n\npara\n\n> two\n"));
     QCOMPARE(countOf(r.html, QStringLiteral("<table class=\"blockquote\"")), 2);
@@ -467,7 +506,7 @@ private slots:
     QVERIFY(closeFirst < para);
   }
 
-  void codeInsideABlockquoteKeepsBothWrappers() {
+  void codeInsideABlockquoteKeepsBothTables() {
     const RenderResult r =
         renderMarkdown(QStringLiteral("> text\n>\n> ```js\n> let x;\n> ```\n"));
     const qsizetype quote =
@@ -475,8 +514,34 @@ private slots:
     const qsizetype code =
         r.html.indexOf(QStringLiteral("<table class=\"codeblock\""));
     const qsizetype quoteEnd =
-        r.html.lastIndexOf(QStringLiteral("</blockquote></td></tr></table>"));
+        r.html.lastIndexOf(QStringLiteral("</td></tr></table>"));
     QVERIFY(quote >= 0 && code > quote && quoteEnd > code);
+  }
+
+  void codeInsideANestedBlockquoteKeepsEveryTable() {
+    const RenderResult r = renderMarkdown(
+        QStringLiteral("> outer\n>\n> > ```js\n> > let x;\n> > ```\n"));
+    const qsizetype outer =
+        r.html.indexOf(QStringLiteral("<table class=\"blockquote\""));
+    const qsizetype inner =
+        r.html.indexOf(QStringLiteral("<table class=\"blockquote nested\""));
+    const qsizetype code =
+        r.html.indexOf(QStringLiteral("<table class=\"codeblock\""));
+    QVERIFY(outer >= 0 && inner > outer && code > inner);
+    QCOMPARE(countOf(r.html, QStringLiteral("blockquote>")), 0);
+  }
+
+  // A quote in a list item is still a top-level table (nothing marks it
+  // nested), and one inside it is nested.
+  void quotesInsideAListItem() {
+    const RenderResult r =
+        renderMarkdown(QStringLiteral("- item\n\n  > quoted\n  > > deeper\n"));
+    QCOMPARE(countOf(r.html, QStringLiteral("<table class=\"blockquote\"")), 1);
+    QCOMPARE(
+        countOf(r.html, QStringLiteral("<table class=\"blockquote nested\"")),
+        1);
+    QVERIFY(r.html.indexOf(QStringLiteral("<li>")) <
+            r.html.indexOf(QStringLiteral("<table class=\"blockquote\"")));
   }
 
   // The word "<blockquote>" as *text* (in code) is not a blockquote.
