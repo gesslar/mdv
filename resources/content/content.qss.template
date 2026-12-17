@@ -136,12 +136,16 @@ table.codeblock td {
  * Markdown.cpp), as a code block does, so its border and padding actually
  * paint; the <blockquote> element itself is gone, so the cell carries the text
  * colour too. border-left alone gives the classic quote bar; `border: none`
- * first clears the dotted bottom the generic td rule adds. */
+ * first clears the dotted bottom the generic td rule adds.
+ *
+ * The rules name the quote's own cell, `td.quote`, and not `table.blockquote
+ * td`: that would reach every cell inside the quote as well, and paint the
+ * quote's bar and fill on a code block or a table in it. */
 table.blockquote {
   margin: @{spacing.paragraph} @{spacing.block.indent};
 }
 
-table.blockquote td {
+td.quote {
   color: @{blockquote.foreground};
   background-color: @{blockquote.background};
   border: none;
@@ -159,61 +163,53 @@ table.blockquote.nested {
   margin: @{spacing.paragraph} 0 0 0;
 }
 
-/* A GitHub alert ("> [!NOTE]") is a quote marked "callout" and with its kind
- * (see alertAt() in Markdown.cpp): its bar and its title take the kind's
- * colour. A theme that leaves a kind out gets the quote's own colours. */
+/* A GitHub alert ("> [!NOTE]") is a quote whose cell and title also carry
+ * its kind (see wrapBlockquotes() in Markdown.cpp): its bar and its title
+ * take the kind's colour. A theme that leaves a kind out gets the quote's own
+ * colours. Each rule names the one cell or title, so a callout inside another
+ * keeps its own colour. */
 p.callout-title {
   font-weight: bold;
 }
 
-table.blockquote.callout.note td {
+td.quote.note {
   border-left: 3px solid @{callout.note|blockquote.border};
 }
 
-table.blockquote.callout.note p.callout-title {
+p.callout-title.note {
   color: @{callout.note|blockquote.foreground};
 }
 
-table.blockquote.callout.tip td {
+td.quote.tip {
   border-left: 3px solid @{callout.tip|blockquote.border};
 }
 
-table.blockquote.callout.tip p.callout-title {
+p.callout-title.tip {
   color: @{callout.tip|blockquote.foreground};
 }
 
-table.blockquote.callout.important td {
+td.quote.important {
   border-left: 3px solid @{callout.important|blockquote.border};
 }
 
-table.blockquote.callout.important p.callout-title {
+p.callout-title.important {
   color: @{callout.important|blockquote.foreground};
 }
 
-table.blockquote.callout.warning td {
+td.quote.warning {
   border-left: 3px solid @{callout.warning|blockquote.border};
 }
 
-table.blockquote.callout.warning p.callout-title {
+p.callout-title.warning {
   color: @{callout.warning|blockquote.foreground};
 }
 
-table.blockquote.callout.caution td {
+td.quote.caution {
   border-left: 3px solid @{callout.caution|blockquote.border};
 }
 
-table.blockquote.callout.caution p.callout-title {
+p.callout-title.caution {
   color: @{callout.caution|blockquote.foreground};
-}
-
-/* A code block inside a quote keeps its own frame. Its cell is inside the
- * quote's table as well, so `table.blockquote td` above (as specific as
- * `table.codeblock td`, and later) would paint the quote's bar and fill over
- * it; naming both tables makes this rule win. */
-table.blockquote table.codeblock td {
-  background-color: @{code.background};
-  border: 1px solid @{code.border};
-  padding: @{spacing.block.pad};
 }
 
 /* The Properties panel: a document's front matter, drawn above the text (see

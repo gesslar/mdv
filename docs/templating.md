@@ -40,9 +40,9 @@ runs `wrapBlockquotes` then `highlightCodeBlocks` (`src/Markdown.cpp`):
    constraint behind the template's whole shape: **Qt renders the CSS box model
    (border + padding) only on table cells, never on block elements.** A `border`
    or `padding` on `<pre>` or `<blockquote>` is silently dropped, so those frames
-   live on the wrapping cell instead (`table.codeblock td`, `table.blockquote
-   td`). Full width comes from the HTML `width="100%"` attribute — Qt ignores CSS
-   `width` on tables. A blockquote's own `<blockquote>` tags are dropped, so
+   live on the wrapping cell instead (`table.codeblock td`, `td.quote`). Full
+   width comes from the HTML `width="100%"` attribute — Qt ignores CSS `width`
+   on tables. A blockquote's own `<blockquote>` tags are dropped, so
    the table *is* the quote: inside the cell the element would only add an
    empty block, drawn as a blank line above a code block or nested quote that
    opens the quote. The cell's rule therefore carries the quote's text colour
@@ -52,9 +52,12 @@ runs `wrapBlockquotes` then `highlightCodeBlocks` (`src/Markdown.cpp`):
    `<table class="blockquote nested">`, and `table.blockquote.nested` gives
    them a top margin only: they sit inside the outer quote's padding, and a
    paragraph after one brings its own margin, which Qt adds to any other
-   rather than collapsing the two. A code block inside a quote has both tables' `td` rules
-   matching its cell, so `table.blockquote table.codeblock td` restates the
-   code frame to keep it on top.
+   rather than collapsing the two. The quote's cell has a class of its own,
+   `<td class="quote">`, and the quote's rules name it: `table.blockquote td`
+   would also match every cell inside the quote, and paint its bar and fill on
+   a code block or a table there. A callout's cell and title carry its kind
+   as well (`<td class="quote note">`, `<p class="callout-title note">`), so
+   a callout inside another keeps its own colour.
 2. **Code-block tokens become inline `<span style>`** — emitted by the
    KSyntaxHighlighting pass and colored from the `syntax.*` palette
    (`src/Highlighter.cpp`). That's why there are no `syntax.*` rules in the

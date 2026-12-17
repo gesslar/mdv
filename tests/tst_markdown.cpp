@@ -448,7 +448,8 @@ private slots:
     const RenderResult r = renderMarkdown(QStringLiteral("> quoted\n"));
     QCOMPARE(countOf(r.html, QStringLiteral("<table class=\"blockquote\"")), 1);
     QCOMPARE(countOf(r.html, QStringLiteral("blockquote>")), 0);
-    const qsizetype open = r.html.indexOf(QStringLiteral("<tr><td>"));
+    const qsizetype open =
+        r.html.indexOf(QStringLiteral("<tr><td class=\"quote\">"));
     const qsizetype text = r.html.indexOf(QStringLiteral("quoted"));
     const qsizetype end = r.html.indexOf(QStringLiteral("</td></tr></table>"));
     QVERIFY(open >= 0 && open < text && text < end);
@@ -573,6 +574,14 @@ private slots:
                                             "callout %1\"")
                                  .arg(kind)),
              1);
+    // The cell and the title carry the kind too: the stylesheet names them.
+    QCOMPARE(
+        countOf(r.html, QStringLiteral("<td class=\"quote %1\">").arg(kind)),
+        1);
+    QCOMPARE(
+        countOf(r.html,
+                QStringLiteral("<p class=\"callout-title %1\">").arg(kind)),
+        1);
     QVERIFY(!r.html.contains(QLatin1String("[!")));
     QVERIFY(!r.html.contains(QLatin1String("admonition")));
     // The title, then the text, inside the table; what follows is outside.
@@ -626,6 +635,73 @@ private slots:
             r.html.indexOf(QStringLiteral("</div>")));
     QVERIFY(r.html.indexOf(QStringLiteral("</div>")) <
             r.html.indexOf(QStringLiteral("after")));
+  }
+
+  // Text that only looks like a tag isn't counted: in a comment, in an
+  // attribute's value, in a script or a style. Each row has two quotes that
+  // md4c made, with such text in or before the first; both must come out as
+  // whole tables at the top level, and what follows them outside. Raised in
+  // review on #206, for a <div> in a comment.
+  void tagsThatAreOnlyTextDoNotUnbalanceQuotes_data() {
+    QTest::addColumn<QString>("markdown");
+    const auto row = [](const char *name, const char *lead) {
+      QTest::newRow(name) << QString::fromUtf8(lead) +
+                                 QStringLiteral(
+                                     "\n\nafter\n\n> second\n\nend\n");
+    };
+    row("a div in a comment in a quote", "> before\n>\n> <!-- <div> -->");
+    row("a closing div in a comment in a callout",
+        "> [!NOTE]\n> before\n>\n> <!-- </div> -->");
+    row("a quote in a comment in a quote",
+        "> before\n>\n> <!-- <blockquote> -->");
+    row("a closing quote in a comment in a quote",
+        "> before\n>\n> <!-- </blockquote> -->");
+    row("a comment over several lines",
+        "<!--\n<div>\n<blockquote>\n-->\n\n> first");
+    row("a comment in a paragraph", "text <!-- <div> --> more\n\n> first");
+    row("a closing quote in an attribute",
+        "> <span title=\"</blockquote>\">x</span> tail");
+    row("a div in an attribute",
+        "> <span title='<div>'>x</span> <a href=\"#\" title=\"<div>\">y</a>");
+    row("a quote in an image's text", "![<blockquote>](x.png)\n\n> first");
+    row("a div in a script",
+        "<script>\nvar s = \"<div><blockquote>\";\n</script>\n\n> first");
+    row("a div in a style", "<style>\n/* <div> */\n</style>\n\n> first");
+    row("a tag that only starts like div",
+        "<divider>\n\n> first\n\n</divider>");
+    row("a div closed in capitals", "<div>\n\n> first\n\n</DIV>");
+    row("a div that closes itself", "<div class=\"rule\"/>\n\n> first");
+  }
+  void tagsThatAreOnlyTextDoNotUnbalanceQuotes() {
+    QFETCH(QString, markdown);
+    const QString html = renderMarkdown(markdown).html;
+    const int opened =
+        countOf(html, QStringLiteral("<table class=\"blockquote"));
+    QCOMPARE(opened, 2);
+    QCOMPARE(countOf(html, QStringLiteral("</td></tr></table>")), opened);
+    QVERIFY2(!html.contains(QLatin1String(" nested\"")), qPrintable(html));
+    // Each quote closes before the paragraph after it.
+    const qsizetype firstEnd =
+        html.indexOf(QStringLiteral("</td></tr></table>"));
+    const qsizetype after = html.indexOf(QStringLiteral("<p>after</p>"));
+    const qsizetype second = html.indexOf(QStringLiteral("second"));
+    const qsizetype secondEnd =
+        html.lastIndexOf(QStringLiteral("</td></tr></table>"));
+    const qsizetype end = html.indexOf(QStringLiteral("<p>end</p>"));
+    QVERIFY2(firstEnd >= 0 && firstEnd < after && after < second &&
+                 second < secondEnd && secondEnd < end,
+             qPrintable(html));
+  }
+
+  // A comment that is never closed runs to the end, as in a browser; the scan
+  // must come back from it.
+  void anUnclosedCommentDoesNotStallTheScan() {
+    const QString html =
+        renderMarkdown(QStringLiteral("> first\n\n<!-- <div>\n\n") +
+                       QStringLiteral("<a title=\"x\n").repeated(20000))
+            .html;
+    QCOMPARE(countOf(html, QStringLiteral("<table class=\"blockquote\"")), 1);
+    QCOMPARE(countOf(html, QStringLiteral("</td></tr></table>")), 1);
   }
 
   // The word "<blockquote>" as *text* (in code) is not a blockquote.

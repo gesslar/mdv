@@ -118,8 +118,8 @@ QString calloutTitle(QStringView kind) {
     icon = QStringLiteral("<span style=\"font-family:'%1'\">%2</span>&nbsp;")
                .arg(family, QChar(it->icon));
   }
-  return QStringLiteral("<p class=\"callout-title\">") + icon + it->title +
-         QStringLiteral("</p>");
+  return QStringLiteral("<p class=\"callout-title %1\">").arg(it->name) + icon +
+         it->title + QStringLiteral("</p>");
 }
 
 // Turn each <blockquote> into a single-cell table, mirroring the code block
@@ -138,13 +138,27 @@ QString calloutTitle(QStringView kind) {
 // table, marked "callout" and with its kind, which the stylesheet colours, and
 // a title with an icon in place of md4c's.
 //
+// The cell has a class of its own, "quote" and a callout's kind, and the
+// stylesheet's rules name the cell. A rule naming the table would reach every
+// cell inside it: a code block's, a table's, or another quote's or callout's.
+//
 // Opening and closing tags are paired on a stack, which a regex can't do for
 // arbitrary nesting. Other <div>s, from raw HTML, are on it too, so that their
 // closing tags aren't taken for an alert's.
+//
+// Text that only looks like a tag is passed over: a comment, the inside of a
+// <script> or <style>, and any other tag whole, so that neither holds a
+// "<div>" or "</blockquote>" in an attribute's value that would be counted.
 QString wrapBlockquotes(const QString &html) {
   static const QRegularExpression tag(
-      QStringLiteral("<blockquote>|</blockquote>|</div>|<div\\b[^>]*>"
-                     "(?:<p class=\"admonition-title\">[^<]*</p>)?"));
+      QStringLiteral("<!--.*?(?:-->|\\z)"
+                     "|<(script|style)\\b.*?(?:</\\1\\s*>|\\z)"
+                     "|<blockquote>|</blockquote>|</div>"
+                     "|<div\\b(?>[^>\"']+|\"[^\"]*\"|'[^']*')*+>"
+                     "(?:<p class=\"admonition-title\">[^<]*</p>)?"
+                     "|<[a-zA-Z](?>[^>\"']+|\"[^\"]*\"|'[^']*')*+>"),
+      QRegularExpression::DotMatchesEverythingOption |
+          QRegularExpression::CaseInsensitiveOption);
   static const QRegularExpression admonition(
       QStringLiteral("^<div class=\"admonition-([a-z]+)\">"));
   enum Open { Quote, Callout, OtherDiv };
@@ -154,11 +168,16 @@ QString wrapBlockquotes(const QString &html) {
   QList<Open> open;
   int quotes = 0;        // quotes and callouts open
   qsizetype copied = 0;  // everything before this index is already in `out`
-  const auto table = [&](qsizetype at, const QString &tableClass) {
+  // `kind` is a callout's, empty for a plain quote.
+  const auto table = [&](qsizetype at, const QString &kind) {
     out.append(QStringView(html).sliced(copied, at - copied));
-    out.append(QStringLiteral("<table class=\"%1%2\" width=\"100%\"><tr><td>")
-                   .arg(tableClass,
-                        quotes > 0 ? QStringLiteral(" nested") : QString()));
+    out.append(
+        QStringLiteral("<table class=\"blockquote%1%2\" width=\"100%\"><tr>"
+                       "<td class=\"quote%3\">")
+            .arg(kind.isEmpty() ? QString()
+                                : QStringLiteral(" callout ") + kind,
+                 quotes > 0 ? QStringLiteral(" nested") : QString(),
+                 kind.isEmpty() ? QString() : u' ' + kind));
   };
   const auto close = [&](qsizetype at, qsizetype end) {
     out.append(QStringView(html).sliced(copied, at - copied));
@@ -173,28 +192,31 @@ QString wrapBlockquotes(const QString &html) {
     const QStringView found = m.capturedView();
     const qsizetype at = m.capturedStart();
     if(found == u"<blockquote>") {
-      table(at, QStringLiteral("blockquote"));
+      table(at, QString());
       open << Quote;
       ++quotes;
       copied = m.capturedEnd();
     } else if(found == u"</blockquote>") {
       // A stray closing tag, with no quote open, is left as it is.
       if(!open.isEmpty() && open.last() == Quote) close(at, m.capturedEnd());
-    } else if(found == u"</div>") {
+    } else if(found.compare(u"</div>", Qt::CaseInsensitive) == 0) {
       if(open.isEmpty()) continue;
       if(open.last() == Callout) close(at, m.capturedEnd());
       else if(open.last() == OtherDiv) open.removeLast();
     } else if(const auto a = admonition.matchView(found);
               a.hasMatch() && found.endsWith(u"</p>") &&
               !calloutTitle(a.capturedView(1)).isEmpty()) {
-      table(at, QStringLiteral("blockquote callout ") + a.captured(1));
+      table(at, a.captured(1));
       out.append(calloutTitle(a.capturedView(1)));
       open << Callout;
       ++quotes;
       copied = m.capturedEnd();
-    } else {
+    } else if(found.startsWith(u"<div", Qt::CaseInsensitive) &&
+              !found.at(4).isLetterOrNumber() && found.at(4) != u'-' &&
+              !found.endsWith(u"/>")) {
       open << OtherDiv;
     }
+    // Anything else was matched only to be passed over.
   }
   out.append(QStringView(html).sliced(copied));
   return out;
