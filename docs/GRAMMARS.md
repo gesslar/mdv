@@ -42,6 +42,32 @@ Your grammar is used ahead of a built-in language with the same name, so
 `python.tmLanguage.json` replaces the built-in Python. File types don't do that:
 the LPC grammar lists `c`, but a block labeled `c` is still C.
 
+## Grammars that add to others
+
+Some grammars aren't languages of their own but add to others: they have an
+`injectionSelector` that says where. The LPC doc comment grammar,
+`lpcdoc.injection.tmLanguage.json`, is one. With it in the folder too,
+`@example` code and fenced code blocks inside `/** */` comments are colored as
+LPC.
+
+Import one the same way as any grammar. Under **Languages** it shows as adding
+to other languages rather than as a language, and its file name labels no code
+block.
+
+- **Which grammars it adds to:** if the file has an `injectTo` list of scope
+  names, as Shiki uses, only those grammars. Otherwise any grammar whose scopes
+  match its selector. VS Code keeps `injectTo` in an extension's
+  `package.json`, so a file taken from there may not have one.
+- **Where:** wherever its selector matches the scopes around that spot, such
+  as `comment.block.documentation`. A selector can list several, separated by
+  commas, name scopes inside each other (`source.lpc comment`), and leave some
+  out after ` - `. Selectors with `(`, `)` or `|` in them aren't read.
+- **Before or after the grammar's own patterns:** an `L:` in front of the
+  selector puts the injection first, so it wins where both match at the same
+  spot. Otherwise the grammar's own patterns win.
+- A grammar's own `injections` work the same way.
+- Injections don't apply inside a match's captures.
+
 ## Colors
 
 The colors come from your theme, the same as for built-in languages. Each scope
@@ -74,8 +100,8 @@ A scope that isn't listed has the color of what is around it.
   (`.YAML-tmLanguage`) have to be converted first.
 - A grammar that includes another one (`source.css` inside HTML) needs that one
   in the folder too. Without it, the rest still works.
-- Grammars that only add to another grammar (`injectionSelector`) aren't
-  supported and are skipped.
+- Grammars that add to other grammars (injections); see
+  [Grammars that add to others](#grammars-that-add-to-others).
 - A few expressions have no equivalent in the engine mdv uses. A rule with one is
   left out, and the rest of the grammar works.
 

@@ -3,6 +3,9 @@
 mdv shows Markdown files as finished pages. It only reads them, so nothing you
 do here changes your files. This page is a Markdown file too.
 
+A quote whose first line is `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`
+or `[!CAUTION]` shows as a callout, the way GitHub shows it.
+
 ## Open a document
 
 - Choose **File → Open**, or press `Ctrl+O`.

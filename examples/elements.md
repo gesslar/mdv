@@ -90,6 +90,35 @@ Task list:
 
   > Quoted inside the list.
 
+## Admonitions
+
+A quote whose first line is a marker alone is a GitHub alert, drawn as a
+callout: the marker becomes a title with an icon, and the bar and title take the
+kind's colour from the theme (`callout.*`).
+
+> [!NOTE]
+> Useful information that users should know, even when skimming.
+
+> [!TIP]
+> Helpful advice for doing things better or more easily.
+
+> [!IMPORTANT]
+> Key information users need to know to achieve their goal.
+
+> [!WARNING]
+> Urgent information that needs immediate attention to avoid problems.
+
+> [!CAUTION]
+> Advises about risks or negative outcomes of certain actions.
+
+An unknown marker, or a marker with text after it on the same line, is a plain
+quote:
+
+> [!FOO]
+> Not a kind GitHub knows.
+
+> [!NOTE] Text on the marker's own line.
+
 ## Inline vs block code
 
 Inline code like `printf("%d\n", n)` is styled distinctly from a fenced block:

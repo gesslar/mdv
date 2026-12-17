@@ -12,6 +12,7 @@
 #include <QSet>
 #include <QTextDocument>
 
+#include "CodiconFont.h"
 #include "Markdown.h"
 #include "TestSupport.h"
 
@@ -766,7 +767,8 @@ private slots:
     const RenderResult r = renderMarkdown(QStringLiteral("> quoted\n"));
     QCOMPARE(countOf(r.html, QStringLiteral("<table class=\"blockquote\"")), 1);
     QCOMPARE(countOf(r.html, QStringLiteral("blockquote>")), 0);
-    const qsizetype open = r.html.indexOf(QStringLiteral("<tr><td>"));
+    const qsizetype open =
+        r.html.indexOf(QStringLiteral("<tr><td class=\"quote\">"));
     const qsizetype text = r.html.indexOf(QStringLiteral("quoted"));
     const qsizetype end = r.html.indexOf(QStringLiteral("</td></tr></table>"));
     QVERIFY(open >= 0 && open < text && text < end);
@@ -860,6 +862,384 @@ private slots:
         1);
     QVERIFY(r.html.indexOf(QStringLiteral("<li>")) <
             r.html.indexOf(QStringLiteral("<table class=\"blockquote\"")));
+  }
+
+  // --- Admonitions (GitHub alerts) ---------------------------------------
+  //
+  // md4c reads "> [!NOTE]" and makes a div; it becomes a quote's table,
+  // marked callout and with its kind, and a title in place of the marker.
+
+  void alertsBecomeCallouts_data() {
+    QTest::addColumn<QString>("marker");
+    QTest::addColumn<QString>("kind");
+    QTest::addColumn<QString>("title");
+    QTest::newRow("note") << "[!NOTE]" << "note" << "Note";
+    QTest::newRow("tip") << "[!TIP]" << "tip" << "Tip";
+    QTest::newRow("important") << "[!IMPORTANT]" << "important"
+                               << "Important";
+    QTest::newRow("warning") << "[!WARNING]" << "warning" << "Warning";
+    QTest::newRow("caution") << "[!CAUTION]" << "caution" << "Caution";
+    QTest::newRow("any case") << "[!Note]" << "note" << "Note";
+    QTest::newRow("mixed case") << "[!wArNiNg]" << "warning" << "Warning";
+    // Spaces after the marker, two of which would be a hard break.
+    QTest::newRow("spaces after it") << "[!NOTE]   " << "note" << "Note";
+    QTest::newRow("a tab after it") << "[!IMPORTANT]\t" << "important"
+                                    << "Important";
+    QTest::newRow("spaces before it") << "   [!NOTE]" << "note" << "Note";
+  }
+
+  void alertsBecomeCallouts() {
+    QFETCH(QString, marker);
+    QFETCH(QString, kind);
+    QFETCH(QString, title);
+    const RenderResult r =
+        renderMarkdown(QStringLiteral("> ") + marker +
+                       QStringLiteral("\n> Mind the gap.\n\nafter\n"));
+    QCOMPARE(countOf(r.html, QStringLiteral("<table class=\"blockquote "
+                                            "callout %1\"")
+                                 .arg(kind)),
+             1);
+    // The cell and the title carry the kind too: the stylesheet names them.
+    QCOMPARE(
+        countOf(r.html, QStringLiteral("<td class=\"quote %1\">").arg(kind)),
+        1);
+    QCOMPARE(
+        countOf(r.html,
+                QStringLiteral("<p class=\"callout-title %1\">").arg(kind)),
+        1);
+    QVERIFY(!r.html.contains(QLatin1String("[!")));
+    QVERIFY(!r.html.contains(QLatin1String("admonition")));
+    // Its own icon, in the icon font, before the title.
+    if(const QString family = Codicon::family(); !family.isEmpty()) {
+      const QHash<QString, char16_t> icons = {{"note", 0xEA74},
+                                              {"tip", 0xEA61},
+                                              {"important", 0xEB42},
+                                              {"warning", 0xEA6C},
+                                              {"caution", 0xEBA5}};
+      QVERIFY2(r.html.contains(
+                   QStringLiteral("<span style=\"font-family:'%1'\">%2</span>")
+                       .arg(family, QChar(icons.value(kind)))),
+               qPrintable(r.html));
+    }
+    // The title, then the text, inside the table; what follows is outside.
+    const qsizetype head = r.html.indexOf(QStringLiteral("callout-title"));
+    const qsizetype named = r.html.indexOf(title + QStringLiteral("</p>"));
+    const qsizetype text = r.html.indexOf(QStringLiteral("Mind the gap."));
+    const qsizetype end = r.html.indexOf(QStringLiteral("</td></tr></table>"));
+    const qsizetype after = r.html.indexOf(QStringLiteral("after"));
+    QVERIFY(head >= 0 && head < named && named < text && text < end &&
+            end < after);
+  }
+
+  // As on GitHub, anything but a known marker alone on the first line is a
+  // plain quote, its text untouched.
+  void otherMarkersStayPlainQuotes_data() {
+    QTest::addColumn<QString>("markdown");
+    QTest::addColumn<QString>("kept");
+    QTest::newRow("unknown") << "> [!FOO]\n> x\n" << "[!FOO]";
+    QTest::newRow("text after it") << "> [!NOTE] x\n" << "[!NOTE] x";
+    QTest::newRow("not the first line") << "> x\n> [!NOTE]\n" << "[!NOTE]";
+    QTest::newRow("a space inside, before") << "> [! NOTE]\n> x\n"
+                                            << "[! NOTE]";
+    QTest::newRow("a space inside, after") << "> [!NOTE ]\n> x\n"
+                                           << "[!NOTE ]";
+    QTest::newRow("a backslash after it") << "> [!NOTE]\\\n> x\n"
+                                          << "[!NOTE]";
+    QTest::newRow("in bold") << "> **[!NOTE]**\n> x\n" << "[!NOTE]";
+    QTest::newRow("escaped") << "> \\[!NOTE]\n> x\n" << "[!NOTE]";
+    QTest::newRow("in the second paragraph") << "> first\n>\n> [!NOTE]\n> x\n"
+                                             << "[!NOTE]";
+    QTest::newRow("in a list item in the quote") << "> - [!NOTE]\n>   x\n"
+                                                 << "[!NOTE]";
+  }
+
+  void otherMarkersStayPlainQuotes() {
+    QFETCH(QString, markdown);
+    QFETCH(QString, kept);
+    const RenderResult r = renderMarkdown(markdown);
+    QCOMPARE(countOf(r.html, QStringLiteral("<table class=\"blockquote\"")), 1);
+    QVERIFY(!r.html.contains(QLatin1String("callout")));
+    QVERIFY(r.html.contains(kept));
+  }
+
+  // How the marker line can be written and still be one. Each is a note with
+  // "text" in it, and "after" outside.
+  void anAlertIsReadHoweverItsLinesAreWritten_data() {
+    QTest::addColumn<QString>("markdown");
+    QTest::newRow("no space after >") << ">[!NOTE]\n>text\n\nafter\n";
+    QTest::newRow("a tab after >") << ">\t[!NOTE]\n> text\n\nafter\n";
+    QTest::newRow("the quote indented") << "   > [!NOTE]\n   > text\n\nafter\n";
+    QTest::newRow("an empty line after the marker")
+        << "> [!NOTE]\n>\n> text\n\nafter\n";
+    QTest::newRow("Windows line ends")
+        << "> [!NOTE]\r\n> text\r\n\r\nafter\r\n";
+    QTest::newRow("a link reference of the same name")
+        << "[!NOTE]: http://example.com\n\n> [!NOTE]\n> text\n\nafter\n";
+    QTest::newRow("in a list item")
+        << "- item\n\n  > [!NOTE]\n  > text\n\nafter\n";
+    QTest::newRow("as a list item") << "- > [!NOTE]\n  > text\n\nafter\n";
+    QTest::newRow("after another callout")
+        << "> [!TIP]\n> first\n\n> [!NOTE]\n> text\n\nafter\n";
+    QTest::newRow("after a quote") << "> first\n\n> [!NOTE]\n> text\n\nafter\n";
+  }
+  void anAlertIsReadHoweverItsLinesAreWritten() {
+    QFETCH(QString, markdown);
+    const QString html = renderMarkdown(markdown).html;
+    const QString open =
+        QStringLiteral("<table class=\"blockquote callout note\"");
+    QCOMPARE(countOf(html, open), 1);
+    QVERIFY2(!html.contains(QLatin1String(" nested\"")), qPrintable(html));
+    QVERIFY2(!html.contains(QLatin1String("[!NOTE]</")) &&
+                 !html.contains(QLatin1String("<p>[!NOTE]")),
+             qPrintable(html));
+    const qsizetype at = html.indexOf(open);
+    const qsizetype text = html.indexOf(QStringLiteral("text"), at);
+    const qsizetype end =
+        html.indexOf(QStringLiteral("</td></tr></table>"), at);
+    const qsizetype after = html.indexOf(QStringLiteral("after"));
+    QVERIFY2(at >= 0 && at < text && text < end && end < after,
+             qPrintable(html));
+  }
+
+  // A callout with nothing in it is its title alone, and closed. A line with
+  // no ">" after the marker isn't carried into it, as it would be into a
+  // quote: md4c ends the alert at its marker.
+  void anEmptyCalloutIsItsTitle() {
+    for(const char *markdown :
+        {"> [!NOTE]\n", "> [!NOTE]\n\nafter\n", "> [!NOTE]\nafter\n"}) {
+      const QString html = renderMarkdown(QLatin1String(markdown)).html;
+      QCOMPARE(countOf(html, QStringLiteral("callout-title note")), 1);
+      QCOMPARE(countOf(html, QStringLiteral("</td></tr></table>")), 1);
+      const qsizetype after = html.indexOf(QStringLiteral("after"));
+      QVERIFY2(after < 0 ||
+                   after > html.indexOf(QStringLiteral("</td></tr></table>")),
+               markdown);
+    }
+  }
+
+  // A second marker in the same quote is text: one quote is one callout.
+  void aSecondMarkerInTheSameQuoteIsText() {
+    const QString html =
+        renderMarkdown(QStringLiteral("> [!NOTE]\n> a\n> [!TIP]\n> b\n")).html;
+    QCOMPARE(countOf(html, QStringLiteral("<table class=\"blockquote")), 1);
+    QCOMPARE(countOf(html, QStringLiteral("callout note")), 1);
+    QVERIFY(html.contains(QLatin1String("[!TIP]")));
+  }
+
+  // Everything a quote can hold, in a callout: all of it inside the one
+  // table, a heading in it in the outline, and the title not.
+  void aCalloutHoldsWhatAQuoteCan() {
+    const RenderResult r = renderMarkdown(QStringLiteral(
+        "# Note\n\n> [!NOTE]\n> - a\n> - [x] done\n>\n> ```cpp\n> int x;\n"
+        "> ```\n>\n> | a | b |\n> |---|---|\n> | 1 | 2 |\n>\n> ## Head\n>\n"
+        "> ![alt](i.png)\n>\n> ```html\n> </div><div><blockquote>\n> ```\n>\n"
+        "> tail\n\nafter\n"));
+    QCOMPARE(countOf(r.html, QStringLiteral("<table class=\"blockquote")), 1);
+    const qsizetype end =
+        r.html.lastIndexOf(QStringLiteral("</td></tr></table>"));
+    for(const char *part :
+        {"<li class=\"checked\">", "<table class=\"codeblock\"", "<th>",
+         "<h2 id=\"head\">", "<img ", "tail"}) {
+      const qsizetype at = r.html.indexOf(QLatin1String(part));
+      QVERIFY2(at >= 0 && at < end, part);
+    }
+    QVERIFY(end < r.html.indexOf(QStringLiteral("after")));
+    QCOMPARE(r.headings.size(), 2);  // "Note" the heading, and "Head"
+    QCOMPARE(r.headings[1].text, QStringLiteral("Head"));
+  }
+
+  // Callouts and quotes inside each other, and back out again.
+  void calloutsAndQuotesNestAndComeBackOut() {
+    const QString html =
+        renderMarkdown(QStringLiteral("> [!WARNING]\n> outer\n>\n> > plain\n>\n"
+                                      "> > [!NOTE]\n> > inner\n>\n> back\n\n"
+                                      "> > [!TIP]\n> > deep\n\n> last\n"))
+            .html;
+    const QStringList opened = {
+        QStringLiteral("<table class=\"blockquote callout warning\""),
+        QStringLiteral("<table class=\"blockquote nested\""),
+        QStringLiteral("<table class=\"blockquote callout note nested\""),
+        QStringLiteral("<table class=\"blockquote\""),
+        QStringLiteral("<table class=\"blockquote callout tip nested\""),
+        QStringLiteral("<table class=\"blockquote\"")};
+    qsizetype from = 0;
+    for(const QString &tag : opened) {
+      from = html.indexOf(tag, from);
+      QVERIFY2(from >= 0, qPrintable(tag + u'\n' + html));
+      ++from;
+    }
+    QCOMPARE(countOf(html, QStringLiteral("<table class=\"blockquote")), 6);
+    QCOMPARE(countOf(html, QStringLiteral("</td></tr></table>")), 6);
+    // "back" is in the warning, after the note inside it has closed.
+    const qsizetype back = html.indexOf(QStringLiteral("back"));
+    QCOMPARE(countOf(html.left(back), QStringLiteral("</td></tr></table>")), 2);
+  }
+
+  // One in a quote is nested, like any quote in a quote.
+  void aCalloutInAQuoteIsNested() {
+    const RenderResult r =
+        renderMarkdown(QStringLiteral("> outer\n>\n> > [!TIP]\n> > inner\n"));
+    QCOMPARE(countOf(r.html, QStringLiteral("<table class=\"blockquote\"")), 1);
+    QCOMPARE(
+        countOf(r.html, QStringLiteral("<table class=\"blockquote callout tip "
+                                       "nested\"")),
+        1);
+    QCOMPARE(countOf(r.html, QStringLiteral("</td></tr></table>")), 2);
+  }
+
+  // A raw <div> around one keeps its own closing tag.
+  void aDivAroundACalloutKeepsItsClosingTag() {
+    const RenderResult r = renderMarkdown(QStringLiteral(
+        "<div class=\"box\">\n\n> [!NOTE]\n> a\n\n</div>\n\nafter\n"));
+    QCOMPARE(countOf(r.html, QStringLiteral("<div class=\"box\">")), 1);
+    QCOMPARE(countOf(r.html, QStringLiteral("</div>")), 1);
+    QVERIFY(r.html.indexOf(QStringLiteral("</td></tr></table>")) <
+            r.html.indexOf(QStringLiteral("</div>")));
+    QVERIFY(r.html.indexOf(QStringLiteral("</div>")) <
+            r.html.indexOf(QStringLiteral("after")));
+  }
+
+  // Only the quotes and alerts md4c made become tables. HTML written in the
+  // document itself can neither open nor close one, whatever it holds and
+  // wherever it is: closed or not, in a comment, in an attribute. Each row is
+  // followed by a paragraph and a second quote; every quote must come out as
+  // one whole table at the top level, with <inside> in the first and the
+  // paragraph outside. Raised in review on #206 for a <div> in a comment; the
+  // rest is what the same fault could have been.
+  void theDocumentsOwnHtmlNeverOpensOrClosesAQuote_data() {
+    QTest::addColumn<QString>("markdown");
+    QTest::addColumn<int>("quotes");      // in the row itself
+    QTest::addColumn<QString>("inside");  // text the first quote must hold
+    const auto row = [](const char *name, const char *lead, int quotes = 1,
+                        const char *inside = "") {
+      QTest::newRow(name) << QString::fromUtf8(lead) << quotes
+                          << QString::fromUtf8(inside);
+    };
+    // Comments.
+    row("a div in a comment in a quote", "> before\n>\n> <!-- <div> -->");
+    row("a closing div in a comment in a callout",
+        "> [!NOTE]\n> before\n>\n> <!-- </div> -->\n>\n> tail", 1, "tail");
+    row("a quote in a comment in a quote",
+        "> before\n>\n> <!-- <blockquote> -->");
+    row("a closing quote in a comment in a quote",
+        "> before\n>\n> <!-- </blockquote> -->\n>\n> tail", 1, "tail");
+    row("a comment over several lines",
+        "<!--\n<div>\n<blockquote>\n-->\n\n> first");
+    row("a comment in a paragraph", "text <!-- <div> --> more\n\n> first");
+    row("a comment never closed, before the quotes", "> first\n\ntext <!-- x");
+    // Attributes, scripts, styles, image text.
+    row("a closing quote in an attribute",
+        "> <span title=\"</blockquote>\">x</span> tail", 1, "tail");
+    row("a div in an attribute",
+        "> <span title='<div>'>x</span> <a href=\"#\" title=\"<div>\">y</a>");
+    row("a quote in an image's text", "![<blockquote>](x.png)\n\n> first");
+    row("a div in a script",
+        "<script>\nvar s = \"<div><blockquote>\";\n</script>\n\n> first");
+    row("a div in a style", "<style>\n/* <div> */\n</style>\n\n> first");
+    // Divs left open, closed twice, or closed in another case.
+    row("a div left open in a quote's text", "> a <div> b\n>\n> tail", 1,
+        "tail");
+    row("a div left open on its own line in a quote", "> <div>\n> x");
+    row("a div that closes itself in a quote", "> x <div/> y");
+    row("a div left open in a heading in a quote", "> # h <div>");
+    row("a tag that only starts like div", "> a <div-x>b</div-x> c <divider>");
+    row("a div left open before the quotes", "<div>\n\n> first");
+    row("a closing div with nothing open", "</div>\n\n> first");
+    row("a closing div on its own line with nothing open, in a quote",
+        "> a\n>\n> </div>\n>\n> tail", 1, "tail");
+    row("a stray closing div in a callout",
+        "> [!NOTE]\n> a </div> b\n>\n> tail", 1, "tail");
+    row("a stray closing div on its own line in a callout",
+        "> [!NOTE]\n> a\n>\n> </div>\n>\n> tail", 1, "tail");
+    row("a div opened in capitals and closed in small letters, in a callout",
+        "> [!NOTE]\n> a <DIV>b</div> c\n>\n> tail", 1, "tail");
+    row("a div around a callout",
+        "<div class=\"box\">\n\n> [!TIP]\n> in\n\n</div>");
+    row("a div with its content in a callout",
+        "> [!NOTE]\n> <div align=\"center\">\n> hi\n> </div>\n>\n> tail", 1,
+        "tail");
+    row("a div in a quote around a callout",
+        "> <div>\n>\n> > [!TIP]\n> > in\n>\n> </div>\n>\n> tail", 2, "tail");
+    // Quotes written as HTML.
+    row("a quote tag in a sentence", "Use the <blockquote> tag for quotes.", 0);
+    row("a quote tag in a heading", "# The <blockquote> tag", 0);
+    row("a quote written as HTML", "<blockquote>\n\nraw\n\n</blockquote>", 0);
+    row("a quote written as HTML on one line",
+        "<blockquote>raw <b>one</b></blockquote>", 0);
+    row("a quote written as HTML in capitals",
+        "<BLOCKQUOTE>\n\nshout\n\n</BLOCKQUOTE>", 0);
+    row("a quote written as HTML and never closed", "<blockquote>\nunclosed",
+        0);
+    row("a closing quote tag with nothing open", "</blockquote>\n\n> first");
+    row("a closing quote tag on its own line in a quote",
+        "> a\n>\n> </blockquote>\n>\n> tail", 1, "tail");
+    row("a quote with attributes inside a quote",
+        "> <blockquote cite=\"x\">inner</blockquote>\n>\n> tail", 1, "tail");
+    row("a quote written as HTML inside a callout",
+        "> [!NOTE]\n> <blockquote>raw</blockquote>\n>\n> tail", 1, "tail");
+    row("a quote written as HTML around a quote",
+        "<blockquote cite=\"x\">\n\n> inner\n\n</blockquote>");
+    // An alert's div written by hand is a div.
+    row("an alert's div written as HTML",
+        "<div class=\"admonition-note\"><p class=\"admonition-title\">note"
+        "</p>hi</div>",
+        0);
+    row("an alert's div written as HTML in a quote",
+        "> <div class=\"admonition-note\"><p class=\"admonition-title\">"
+        "note</p>hi</div>\n>\n> tail",
+        1, "tail");
+    // The mark md4c's own tags carry, typed into the document.
+    row("the mark itself before a closing tag",
+        "> a \x01</blockquote> b \x01</div> c\n>\n> tail", 1, "tail");
+    row("the mark itself before an opening tag",
+        "\x01<blockquote>\n\n\x01<div class=\"admonition-note\">", 0);
+  }
+  void theDocumentsOwnHtmlNeverOpensOrClosesAQuote() {
+    QFETCH(QString, markdown);
+    QFETCH(int, quotes);
+    QFETCH(QString, inside);
+    const QString html =
+        renderMarkdown(markdown +
+                       QStringLiteral("\n\nafter\n\n> second\n\nend\n"))
+            .html;
+    const QString close = QStringLiteral("</td></tr></table>");
+    QCOMPARE(countOf(html, QStringLiteral("<table class=\"blockquote")),
+             quotes + 1);
+    QCOMPARE(countOf(html, close), quotes + 1);
+    // Only the callout in a quote, in the one row that has one, is nested.
+    QCOMPARE(countOf(html, QStringLiteral(" nested\"")), quotes == 2 ? 1 : 0);
+    QVERIFY2(!html.contains(QChar(1)), qPrintable(html));
+    // The paragraph is outside every table, and the second quote is whole.
+    const qsizetype after = html.indexOf(QStringLiteral("<p>after</p>"));
+    const qsizetype second = html.indexOf(QStringLiteral("second"));
+    const qsizetype secondOpen =
+        html.lastIndexOf(QStringLiteral("<table class=\"blockquote\""), second);
+    const qsizetype end = html.indexOf(QStringLiteral("<p>end</p>"));
+    QVERIFY2(after >= 0 && after < secondOpen && secondOpen < second &&
+                 second < html.lastIndexOf(close) &&
+                 html.lastIndexOf(close) < end,
+             qPrintable(html));
+    QCOMPARE(
+        countOf(html.left(after), QStringLiteral("<table class=\"blockquote")),
+        quotes);
+    QCOMPARE(countOf(html.left(after), close), quotes);
+    if(!inside.isEmpty()) {
+      // In the first quote: before the table that opened first is closed.
+      const qsizetype at = html.indexOf(inside);
+      QVERIFY2(at >= 0 && at < html.left(after).lastIndexOf(close),
+               qPrintable(html));
+    }
+  }
+
+  // A comment that is never closed runs to the end, as in a browser; the scan
+  // must come back from it.
+  void anUnclosedCommentDoesNotStallTheScan() {
+    const QString html =
+        renderMarkdown(QStringLiteral("> first\n\n<!-- <div>\n\n") +
+                       QStringLiteral("<a title=\"x\n").repeated(20000))
+            .html;
+    QCOMPARE(countOf(html, QStringLiteral("<table class=\"blockquote\"")), 1);
+    QCOMPARE(countOf(html, QStringLiteral("</td></tr></table>")), 1);
   }
 
   // The word "<blockquote>" as *text* (in code) is not a blockquote.

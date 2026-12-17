@@ -10,7 +10,8 @@ Translucent colours are blended over what is under them first.
 
 A foreground the theme leaves out renders as body text, so an element with
 its own background is still checked, in body colour. Unset syntax colours
-fall back to colours that are checked already and are skipped.
+fall back to colours that are checked already and are skipped, and so do
+unset callout colours, which fall back to the blockquote's.
 
 Exit status: 0 if every colour reaches AA (4.5:1), 1 if any falls short,
 2 if a theme file can't be read.
@@ -38,6 +39,11 @@ ELEMENTS = [
     ("Links in table headers", "link.foreground", "table.header.background"),
     ("Code block text", "text.foreground", "code.background"),
 ]
+
+# GitHub alerts ("> [!NOTE]"): each kind's title, on the blockquote background.
+# A kind the theme leaves out uses the blockquote's own text colour, which is
+# checked already.
+CALLOUTS = ["note", "tip", "important", "warning", "caution"]
 
 def parse(hex_colour, base=None):
     h = hex_colour.lstrip("#")
@@ -99,6 +105,13 @@ def check(path):
             label += " (body colour)"
         back = bg(bg_key) if bg_key else page
         rows.append((label, colours[key], parse(colours[key], back), back))
+
+    quote = bg("blockquote.background")
+    for kind in CALLOUTS:
+        k = f"callout.{kind}"
+        if k in colours:
+            rows.append((f"Callout: {kind}", colours[k], parse(colours[k], quote),
+                         quote))
 
     # Syntax colours sit on code blocks. Unset ones fall back to another syntax
     # key (Highlighter.cpp) or to code block text, which are checked already.

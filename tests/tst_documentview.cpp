@@ -25,6 +25,7 @@
 #include <QTreeWidgetItemIterator>
 #include <utility>
 
+#include "CodiconFont.h"
 #include "DocumentHarness.h"
 #include "TestSupport.h"
 
@@ -3815,6 +3816,71 @@ private slots:
                             .arg(narrowX)
                             .arg(wideX)
                             .arg(family)));
+  }
+
+  // mdv's own icons are characters in its icon font, and an empty box
+  // anywhere else: copying leaves them out, a callout's and the Properties
+  // bar's alike. The same character typed in the document is the reader's
+  // text, and is kept.
+  void copyingLeavesMdvsOwnIconsOut() {
+    if(Codicon::family().isEmpty()) QSKIP("the icon font isn't available");
+    const QString own = QString(QChar(0xEA74));  // the note icon, as text
+    DocumentView *view =
+        open(QByteArray(
+                 "---\ntitle: T\n---\nbefore\n\n> [!NOTE]\n> Mind the gap.\n\n"
+                 "> [!WARNING]\n> Careful.\n\nkept ") +
+             own.toUtf8() + QByteArray(" here\n"));
+    QTextBrowser *b = browserOf(view);
+    const auto isPrivate = [](QChar c) {
+      return c.unicode() >= 0xE000 && c.unicode() <= 0xF8FF;
+    };
+    // They are on the page: the bar's arrow, two callouts' icons, and the
+    // document's own.
+    const QString page = b->toPlainText();
+    QCOMPARE(std::count_if(page.cbegin(), page.cend(), isPrivate), 4);
+
+    b->selectAll();
+    b->copy();
+    const QString copied = QGuiApplication::clipboard()->text();
+    QCOMPARE(std::count_if(copied.cbegin(), copied.cend(), isPrivate), 1);
+    QVERIFY2(copied.contains(QStringLiteral("kept ") + own +
+                             QStringLiteral(" here")),
+             qPrintable(copied));
+    // Each title starts its line, with nothing left of the icon's space.
+    QVERIFY2(copied.contains(QLatin1String("\nNote\nMind the gap.")),
+             qPrintable(copied));
+    QVERIFY2(copied.contains(QLatin1String("\nWarning\nCareful.")),
+             qPrintable(copied));
+    QVERIFY2(copied.contains(QLatin1String("Properties (1)")),
+             qPrintable(copied));
+
+    // A selection that takes in only the second callout's icon.
+    QTextCursor part(b->document());
+    part.setPosition(positionOf(view, QStringLiteral("Warning")) - 2);
+    part.setPosition(positionOf(view, QStringLiteral("Careful.")) + 8,
+                     QTextCursor::KeepAnchor);
+    b->setTextCursor(part);
+    b->copy();
+    QCOMPARE(QGuiApplication::clipboard()->text(),
+             QStringLiteral("Warning\nCareful."));
+  }
+
+  // Over a callout there is no copy button, though it is a one-cell table
+  // like a code block; over code inside one there is, and it copies the code.
+  void aCalloutIsNotTakenForACodeBlock() {
+    DocumentView *view = open("> [!NOTE]\n> ```\n> x;\n> ```\n\n"
+                              "> [!TIP]\n> only text\n",
+                              QStringLiteral("doc.md"), 900, 900);
+    QCOMPARE(codeBlockHoverPoints(view).size(), 1);
+    QCOMPARE(copyCodeBlock(view, 0), QStringLiteral("x;"));
+    QToolButton *btn = copyButtonOf(view);
+    for(const char *title : {"Note", "Tip", "only text"}) {
+      const QRect at = browserOf(view)->cursorRect(
+          QTextCursor(browserOf(view)->document()->findBlock(
+              positionOf(view, QLatin1String(title)))));
+      hover(view, at.center());
+      QVERIFY2(!btn->isVisible(), title);
+    }
   }
 
   void eachBlockCopiesItsOwnCode() {

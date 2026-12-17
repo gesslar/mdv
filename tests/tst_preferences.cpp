@@ -1065,6 +1065,21 @@ private slots:
     QVERIFY(pushButton(dialog(), QStringLiteral("Remove"))->isEnabled());
   }
 
+  // A grammar that adds to others is listed as such, not as a language.
+  void aGrammarThatAddsToOthersIsListedAsSuch() {
+    writeFile(UserGrammars::dir(), QStringLiteral("doc.json"),
+              R"({"scopeName":"doc.injection","injectionSelector":)"
+              R"("L:comment.block","injectTo":["source.lpc"],"patterns":[]})");
+    writeFile(UserGrammars::dir(), QStringLiteral("any.json"),
+              R"({"scopeName":"any.injection","injectionSelector":"string",)"
+              R"("patterns":[]})");
+    QCOMPARE(languageRows(),
+             QStringList({"any (adds to other languages) | any | ",
+                          "doc (adds to source.lpc) | doc | "}));
+    QCOMPARE(languages()->item(1, 0)->toolTip(),
+             QStringLiteral("Adds to: L:comment.block"));
+  }
+
   void importingAFileThatIsNoGrammarSaysWhy() {
     const QString src =
         writeFile(m_dir, QStringLiteral("junk.json"), "{\"a\":1}");

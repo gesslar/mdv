@@ -4,6 +4,7 @@
 #include <memory>
 
 #include <QJsonObject>
+#include <QList>
 #include <QString>
 #include <QStringView>
 
@@ -17,7 +18,10 @@
 // onto KSyntaxHighlighting's text styles, so a theme colors a user's language
 // with the same syntax.* keys as a built-in one.
 //
-// Left out: injections (grammars that add to other grammars).
+// Injections add patterns wherever the scopes around the current spot match a
+// selector: those in the grammar's own "injections", and grammars of their own
+// with an "injectionSelector" (passed in; see the constructor). Not inside a
+// capture's own patterns, and selectors with ( ) or | in them are left out.
 class TextMateGrammar {
 public:
   using Style = KSyntaxHighlighting::Theme::TextStyle;
@@ -28,7 +32,11 @@ public:
   // together are exactly the code that went in.
   using Sink = std::function<void(QStringView text, Style style)>;
 
-  TextMateGrammar(const QJsonObject &grammar, Lookup lookup);
+  // <injections> are grammars with an "injectionSelector". One with an
+  // "injectTo" list, as Shiki has them, adds only to the grammars it names by
+  // scope; one without adds to any grammar whose scopes match its selector.
+  TextMateGrammar(const QJsonObject &grammar, Lookup lookup,
+                  const QList<QJsonObject> &injections = {});
   ~TextMateGrammar();
   TextMateGrammar(const TextMateGrammar &) = delete;
   TextMateGrammar &operator=(const TextMateGrammar &) = delete;

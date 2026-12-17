@@ -22,6 +22,12 @@ struct File {
   QString language;  // what the grammar calls itself, or else the file's name
   QStringList aliases;  // other names the grammar answers to, if it has any
   QString problem;      // why mdv can't use it; empty if it can
+  // A grammar that adds to others ("injectionSelector") rather than being a
+  // language of its own: where it adds, and to which grammars, by scope (none
+  // listed: any whose scopes match).
+  bool injection = false;
+  QString selector;
+  QStringList addsTo;
 };
 
 // Every grammar file in the content folder, by file name.
@@ -43,7 +49,8 @@ void refresh();
 
 // The grammar for a code block labeled <language>, or null. Labels are matched
 // without regard to case, against the file's name up to its first dot, the
-// grammar's "name" and its "aliases".
+// grammar's "name" and its "aliases". A grammar that adds to others answers to
+// none of them; it is part of every grammar it adds to.
 TextMateGrammar *forLabel(const QString &language);
 
 // The same, against the file extensions a grammar lists. Those are a weaker

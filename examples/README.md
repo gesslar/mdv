@@ -5,8 +5,8 @@ them in mdv and switch content themes (File → Preferences) to see how each
 theme renders the full range of elements and code.
 
 - **[elements.md](elements.md)** — every Markdown element mdv themes:
-  headings, text emphasis, lists, tables, blockquotes, inline code, links,
-  local images, rules.
+  headings, text emphasis, lists, tables, blockquotes, admonitions, inline
+  code, links, local images, rules.
 - **[front-matter.md](front-matter.md)** — the Properties panel: plain
   values, a list, text over several lines, and objects and lists of objects,
   which open as a tree.

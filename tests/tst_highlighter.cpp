@@ -62,6 +62,33 @@ void addGrammar(const QString &fileName, QString body) {
   UserGrammars::refresh();
 }
 
+// For the injection tests: a host grammar with doc comments, whose own pattern
+// marks @tags as variables, and an injection that marks them as keywords.
+void addHost() {
+  addGrammar(QStringLiteral("host.json"),
+             QStringLiteral("'scopeName':'source.host','patterns':["
+                            "{'begin':'/\\\\*\\\\*','end':'\\\\*/',"
+                            "'name':'comment.block.documentation.host',"
+                            "'patterns':[{'match':'@\\\\w+',"
+                            "'name':'variable.other.host'}]},"
+                            "{'begin':'//','end':'$',"
+                            "'name':'comment.line.host'}]"));
+}
+
+// <selector> and the rest of the injection's JSON, inside its braces.
+void addInjection(const QString &selector, const QString &extra = {}) {
+  addGrammar(QStringLiteral("doc.json"),
+             QStringLiteral("'scopeName':'doc.injection.host',"
+                            "'injectionSelector':'%1',%2"
+                            "'patterns':[{'match':'@\\\\w+',"
+                            "'name':'keyword.tag'}]")
+                 .arg(selector, extra));
+}
+
+QString hostLine(const QString &code) {
+  return marked(highlightCode(code, QStringLiteral("host")));
+}
+
 }  // namespace
 
 class TestHighlighter : public QObject {
@@ -453,6 +480,141 @@ private slots:
              QStringLiteral("a{nu:1}<{kw:a}1>"));
   }
 
+  // --- Injections: grammars that add to others -------------------------
+
+  void anInjectionAddsWhereItsSelectorMatches_data() {
+    QTest::addColumn<QString>("selector");
+    QTest::addColumn<QString>("extra");
+    QTest::addColumn<QString>("code");
+    QTest::addColumn<QString>("expected");
+    const QString doc = QStringLiteral("/** @param */ @param");
+    // "L:" puts it before the comment's own pattern, which it then beats.
+    QTest::newRow("L: wins") << "L:comment.block.documentation" << "" << doc
+                             << "{co:/** }{kw:@param}{co: */} @param";
+    // Without it, the grammar's own pattern matches first.
+    QTest::newRow("no prefix loses")
+        << "comment.block.documentation" << "" << doc
+        << "{co:/** }{va:@param}{co: */} @param";
+    QTest::newRow("R: loses") << "R:comment.block.documentation" << "" << doc
+                              << "{co:/** }{va:@param}{co: */} @param";
+    // Where nothing else matches, it adds what is missing.
+    QTest::newRow("adds to a plain comment")
+        << "comment.line" << "" << "// @param"
+        << "{co:// }{kw:@param}";
+    QTest::newRow("outside its scope, nothing")
+        << "L:comment.block.documentation" << "" << "@param"
+        << "@param";
+    QTest::newRow("several, separated by commas")
+        << "string, comment.line" << "" << "// @param"
+        << "{co:// }{kw:@param}";
+    QTest::newRow("a part after - is left out")
+        << "comment - comment.line" << "" << "// @param" << "{co:// @param}";
+    QTest::newRow("scopes in order, outside in")
+        << "source.host comment.line" << "" << "// @param"
+        << "{co:// }{kw:@param}";
+    QTest::newRow("in the wrong order, nothing")
+        << "comment.line source.host" << "" << "// @param"
+        << "{co:// @param}";
+    // Shiki's injectTo: only the grammars it names.
+    QTest::newRow("injectTo names this one")
+        << "comment.line" << "'injectTo':['source.host']," << "// @param"
+        << "{co:// }{kw:@param}";
+    QTest::newRow("injectTo names another")
+        << "comment.line" << "'injectTo':['source.other']," << "// @param"
+        << "{co:// @param}";
+    QTest::newRow("groups aren't read")
+        << "(comment.line)" << "" << "// @param" << "{co:// @param}";
+    // The whole selector goes, or a part inside the group would be read as
+    // a selector of its own.
+    QTest::newRow("a group with commas isn't read at all")
+        << "source.host - (string, comment.line, meta)" << "" << "// @param"
+        << "{co:// @param}";
+    // Any part that matches and is marked "L:" puts it first.
+    QTest::newRow("L: on a later part that matches")
+        << "comment, L:comment.block.documentation" << "" << "/** @param */"
+        << "{co:/** }{kw:@param}{co: */}";
+  }
+
+  void anInjectionAddsWhereItsSelectorMatches() {
+    QFETCH(QString, selector);
+    QFETCH(QString, extra);
+    QFETCH(QString, code);
+    QFETCH(QString, expected);
+    useShortNames();
+    addHost();
+    addInjection(selector, extra);
+    QCOMPARE(hostLine(code), expected);
+  }
+
+  // "injections" inside a grammar work the same way, whether an entry holds
+  // patterns or is a rule itself.
+  void aGrammarsOwnInjectionsWork_data() {
+    QTest::addColumn<QString>("injection");
+    QTest::addColumn<QString>("code");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("patterns")
+        << "{'patterns':[{'match':'TODO','name':'keyword.todo'}]}"
+        << "// a TODO TODO" << "{co:// a }{kw:TODO}{co: }{kw:TODO}";
+    QTest::newRow("a match rule")
+        << "{'match':'TODO','name':'keyword.todo'}" << "// a TODO TODO"
+        << "{co:// a }{kw:TODO}{co: }{kw:TODO}";
+    // A begin rule keeps its begin: what is inside it needs the "<" first.
+    QTest::newRow("a begin rule")
+        << "{'begin':'<','end':'>','patterns':[{'match':'TODO',"
+           "'name':'keyword.todo'}]}"
+        << "// TODO <TODO>" << "{co:// TODO <}{kw:TODO}{co:>}";
+  }
+
+  void aGrammarsOwnInjectionsWork() {
+    QFETCH(QString, injection);
+    QFETCH(QString, code);
+    QFETCH(QString, expected);
+    useShortNames();
+    addGrammar(QStringLiteral("host.json"),
+               QStringLiteral("'scopeName':'source.host','patterns':["
+                              "{'begin':'//','end':'$',"
+                              "'name':'comment.line.host'}],"
+                              "'injections':{'L:comment.line':%1}")
+                   .arg(injection));
+    QCOMPARE(hostLine(code), expected);
+  }
+
+  // A grammar that adds to others is no language of its own: its file name
+  // labels nothing.
+  void anInjectionAnswersToNoLabel() {
+    useShortNames();
+    addHost();
+    addInjection(QStringLiteral("comment.line"));
+    QCOMPARE(
+        marked(highlightCode(QStringLiteral("@param"), QStringLiteral("doc"))),
+        QStringLiteral("@param"));
+    QCOMPARE(hostLine(QStringLiteral("// @param")),
+             QStringLiteral("{co:// }{kw:@param}"));
+  }
+
+  // A begin/while rule added inside a begin/end one, the shape of a doc
+  // comment grammar: it runs while lines start with "*", and what it includes
+  // from the host is read inside it.
+  void anInjectedRuleCanSpanLinesAndUseTheHost() {
+    useShortNames();
+    addGrammar(QStringLiteral("host.json"),
+               QStringLiteral("'scopeName':'source.host','patterns':["
+                              "{'begin':'/\\\\*\\\\*','end':'\\\\*/',"
+                              "'name':'comment.block.documentation.host'},"
+                              "{'include':'#number'}],"
+                              "'repository':{'number':{'match':'\\\\d+',"
+                              "'name':'constant.numeric.host'}}"));
+    addGrammar(
+        QStringLiteral("doc.json"),
+        QStringLiteral("'scopeName':'doc.injection.host',"
+                       "'injectionSelector':'L:comment.block."
+                       "documentation','patterns':[{'begin':"
+                       "'(?<=/\\\\*\\\\*)$','while':'^\\\\s*\\\\*(?!/)',"
+                       "'patterns':[{'include':'source.host#number'}]}]"));
+    QCOMPARE(hostLine(QStringLiteral("/**\n * 42\n */ 7")),
+             QStringLiteral("{co:/**}\n{co: * }{nu:42}\n{co: */} {nu:7}"));
+  }
+
   void theOlderXmlFormWorksToo() {
     useShortNames();
     mdvtest::writeFile(
@@ -478,9 +640,6 @@ private slots:
     QTest::newRow("something else") << QByteArray("{}") << "scopeName";
     QTest::newRow("cut-off XML")
         << QByteArray("<plist><dict>") << "skipping 'bad.json'";
-    QTest::newRow("adds to another grammar")
-        << QByteArray(R"({"injectionSelector":"L:x","patterns":[]})")
-        << "injection";
   }
 
   void aFileThatIsNotAGrammarIsSkippedAndSaysWhy() {

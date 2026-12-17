@@ -55,12 +55,11 @@ ul, ol {
 }
 
 /* Markdown quotes become tables (see table.blockquote below), so this only
- * reaches a quote written as raw HTML with attributes, such as
- * <blockquote cite="...">, which wrapBlockquotes() leaves as it is. It keeps
- * the quote's text colour, though not the bar and fill. */
+ * reaches a quote written as raw HTML, <blockquote>, which wrapBlockquotes()
+ * leaves as it is. It keeps the quote's text colour and is set in from both
+ * sides, as Qt draws the element, though it has no bar or fill. */
 blockquote {
   color: @{blockquote.foreground};
-  margin: 0;
 }
 
 hr {
@@ -136,12 +135,16 @@ table.codeblock td {
  * Markdown.cpp), as a code block does, so its border and padding actually
  * paint; the <blockquote> element itself is gone, so the cell carries the text
  * colour too. border-left alone gives the classic quote bar; `border: none`
- * first clears the dotted bottom the generic td rule adds. */
+ * first clears the dotted bottom the generic td rule adds.
+ *
+ * The rules name the quote's own cell, `td.quote`, and not `table.blockquote
+ * td`: that would reach every cell inside the quote as well, and paint the
+ * quote's bar and fill on a code block or a table in it. */
 table.blockquote {
   margin: @{spacing.paragraph} @{spacing.block.indent};
 }
 
-table.blockquote td {
+td.quote {
   color: @{blockquote.foreground};
   background-color: @{blockquote.background};
   border: none;
@@ -159,14 +162,53 @@ table.blockquote.nested {
   margin: @{spacing.paragraph} 0 0 0;
 }
 
-/* A code block inside a quote keeps its own frame. Its cell is inside the
- * quote's table as well, so `table.blockquote td` above (as specific as
- * `table.codeblock td`, and later) would paint the quote's bar and fill over
- * it; naming both tables makes this rule win. */
-table.blockquote table.codeblock td {
-  background-color: @{code.background};
-  border: 1px solid @{code.border};
-  padding: @{spacing.block.pad};
+/* A GitHub alert ("> [!NOTE]") is a quote whose cell and title also carry
+ * its kind (see wrapBlockquotes() in Markdown.cpp): its bar and its title
+ * take the kind's colour. A theme that leaves a kind out gets the quote's own
+ * colours. Each rule names the one cell or title, so a callout inside another
+ * keeps its own colour. */
+p.callout-title {
+  font-weight: bold;
+}
+
+td.quote.note {
+  border-left: 3px solid @{callout.note|blockquote.border};
+}
+
+p.callout-title.note {
+  color: @{callout.note|blockquote.foreground};
+}
+
+td.quote.tip {
+  border-left: 3px solid @{callout.tip|blockquote.border};
+}
+
+p.callout-title.tip {
+  color: @{callout.tip|blockquote.foreground};
+}
+
+td.quote.important {
+  border-left: 3px solid @{callout.important|blockquote.border};
+}
+
+p.callout-title.important {
+  color: @{callout.important|blockquote.foreground};
+}
+
+td.quote.warning {
+  border-left: 3px solid @{callout.warning|blockquote.border};
+}
+
+p.callout-title.warning {
+  color: @{callout.warning|blockquote.foreground};
+}
+
+td.quote.caution {
+  border-left: 3px solid @{callout.caution|blockquote.border};
+}
+
+p.callout-title.caution {
+  color: @{callout.caution|blockquote.foreground};
 }
 
 /* The Properties panel: a document's front matter, drawn above the text (see
