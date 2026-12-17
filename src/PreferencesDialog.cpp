@@ -773,9 +773,22 @@ void PreferencesDialog::showLanguages() {
     const int row = m_languages->rowCount();
     m_languages->insertRow(row);
     const bool usable = file.problem.isEmpty();
-    auto *language = new QTableWidgetItem(
-        usable ? file.language : tr("%1 (can't be used)").arg(file.language));
-    language->setToolTip(usable ? file.language : file.problem);
+    QString shown = file.language;
+    QString tip = file.language;
+    if(!usable) {
+      shown = tr("%1 (can't be used)").arg(file.language);
+      tip = file.problem;
+    } else if(file.injection) {
+      // Not a language of its own: it adds to others.
+      shown =
+          file.addsTo.isEmpty()
+              ? tr("%1 (adds to other languages)").arg(file.language)
+              : tr("%1 (adds to %2)")
+                    .arg(file.language, file.addsTo.join(QStringLiteral(", ")));
+      tip = tr("Adds to: %1").arg(file.selector);
+    }
+    auto *language = new QTableWidgetItem(shown);
+    language->setToolTip(tip);
     // Short, since it is also a name the language answers to. The whole name is
     // what Remove goes by.
     auto *name = new QTableWidgetItem(QFileInfo(file.name).baseName());

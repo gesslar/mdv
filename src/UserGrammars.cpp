@@ -47,6 +47,9 @@ struct Entry {
 struct Store {
   QString seen;  // the folder and its files, as of the last refresh()
   std::vector<Entry> entries;
+  // Grammars that add to others ("injectionSelector"). They answer to no
+  // label of their own.
+  QList<QJsonObject> injections;
   // Positions in `entries`.
   QHash<QString, std::size_t> byLabel;
   QHash<QString, std::size_t> byExtension;
@@ -71,13 +74,15 @@ TextMateGrammar *find(const QHash<QString, std::size_t> &index,
   if(it == index.cend()) return nullptr;
   Entry &entry = store().entries.at(*it);
   if(!entry.grammar) {
-    entry.grammar =
-        std::make_unique<TextMateGrammar>(entry.json, [](const QString &scope) {
+    entry.grammar = std::make_unique<TextMateGrammar>(
+        entry.json,
+        [](const QString &scope) {
           const Store &s = store();
           const auto other = s.byScope.constFind(scope);
           return other == s.byScope.cend() ? QJsonObject()
                                            : s.entries.at(*other).json;
-        });
+        },
+        store().injections);
   }
   return entry.grammar.get();
 }
@@ -91,13 +96,23 @@ QString dir(const QString &contentDir) {
 QList<File> files(const QString &contentDir) {
   QList<File> out;
   for(const QFileInfo &info : filesIn(dir(contentDir))) {
-    File file{
-        .name = info.fileName(), .language = {}, .aliases = {}, .problem = {}};
+    File file{.name = info.fileName(),
+              .language = {},
+              .aliases = {},
+              .problem = {},
+              .injection = false,
+              .selector = {},
+              .addsTo = {}};
     const QJsonObject json =
         TextMateGrammar::readFile(info.absoluteFilePath(), &file.problem);
     file.language = json.value(QLatin1String("name")).toString().trimmed();
     if(file.language.isEmpty()) file.language = info.baseName();
     file.aliases = strings(json.value(QLatin1String("aliases")));
+    if(json.contains(QLatin1String("injectionSelector"))) {
+      file.injection = true;
+      file.addsTo = strings(json.value(QLatin1String("injectTo")));
+      file.selector = json.value(QLatin1String("injectionSelector")).toString();
+    }
     out << file;
   }
   return out;
@@ -172,6 +187,10 @@ void refresh() {
     if(json.isEmpty()) {
       qWarning("UserGrammars: skipping '%s': %s", qPrintable(file.fileName()),
                qPrintable(error));
+      continue;
+    }
+    if(json.contains(QLatin1String("injectionSelector"))) {
+      s.injections << json;
       continue;
     }
     const std::size_t entry = s.entries.size();
