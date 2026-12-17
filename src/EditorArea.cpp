@@ -279,6 +279,7 @@ void EditorArea::showGroups(QWidget *w) {
     m_sizesBefore.insert(split, split->sizes());
   for(int i = 0; i < split->count(); ++i) {
     QWidget *child = split->widget(i);
+    if(!child) continue;
     child->setVisible(!m_fullScreen || child == m_active ||
                       child->isAncestorOf(m_active));
     showGroups(child);

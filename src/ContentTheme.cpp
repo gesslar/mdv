@@ -135,7 +135,7 @@ QString ContentTheme::fontValue(const QString &key) const {
   // where PreferencesDialog::saveToSettings actually writes it.
   // Blindly replacing every dot would mis-route it to a non-existent
   // "fonts/prose/size" subgroup.
-  const int firstDot = key.indexOf(QLatin1Char('.'));
+  const qsizetype firstDot = key.indexOf(QLatin1Char('.'));
   const QString settingsKey =
       (firstDot < 0) ? key
                      : QStringLiteral("%1/%2").arg(key.left(firstDot),

@@ -66,6 +66,8 @@ EditorGroup *TabBar::draggedGroup(const QMimeData *mime, int *index) {
   if(ds.status() != QDataStream::Ok || !ds.atEnd()) return nullptr;
   if(token != processToken()) return nullptr;
   // Compared as an address only, until it is known to be one of ours.
+  // NOLINTNEXTLINE(performance-no-int-to-ptr): it came through a drag as a
+  // number
   const auto *bar = reinterpret_cast<const TabBar *>(ptr);
   if(!liveBars().contains(bar)) return nullptr;
   auto *group = qobject_cast<EditorGroup *>(bar->parentWidget());

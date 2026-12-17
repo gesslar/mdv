@@ -1815,7 +1815,8 @@ void DocumentView::redraw(const std::function<void()> &restyle) {
     // Most of it, so that a stray line like it doesn't pull the reader away.
     if(left * 2 > m_lostPlace->lines.size()) {
       found = true;
-      const Place lost = *std::exchange(m_lostPlace, std::nullopt);
+      const Place lost = std::move(*m_lostPlace);
+      m_lostPlace.reset();
       restorePlace(lost, back);
     }
   }

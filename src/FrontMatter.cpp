@@ -39,7 +39,7 @@ constexpr std::size_t kMostValues = 100000;
 // And how much text those values may come to, keys included, in bytes. One
 // long value named by thousands of aliases is few values and a great deal of
 // text, each alias a copy of it.
-constexpr std::size_t kMostText = 8 * 1024 * 1024;
+constexpr std::size_t kMostText = std::size_t{8} * 1024 * 1024;
 
 // rapidyaml reports an error by calling a handler that must not return; by
 // default that aborts. These throw instead, so that a block it can't read is

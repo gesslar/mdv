@@ -87,8 +87,6 @@ QTextCharFormat Theme::formatFor(Token t) {
     f.setForeground(functionOlive());
     break;
   case Type:
-    f.setForeground(typeTeal());
-    break;
   case Class:
     f.setForeground(typeTeal());
     break;
@@ -96,8 +94,6 @@ QTextCharFormat Theme::formatFor(Token t) {
     f.setForeground(variableBlue());
     break;
   case Tag:
-    f.setForeground(keywordBlue());
-    break;
   case Preprocessor:
     f.setForeground(keywordBlue());
     break;
@@ -111,9 +107,6 @@ QTextCharFormat Theme::formatFor(Token t) {
     break;
 
   case MarkupHeading:
-    f.setForeground(keywordBlue());
-    f.setFontWeight(QFont::Bold);
-    break;
   case MarkupBold:
     f.setForeground(keywordBlue());
     f.setFontWeight(QFont::Bold);

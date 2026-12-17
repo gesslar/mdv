@@ -198,7 +198,8 @@ LineMap::LineMap(const QString &from, const QString &to)
     }
     int end = i;
     while(end < m_match.size() && m_match[end] < 0) ++end;
-    const int toEnd = end < m_match.size() ? m_match[end] : m_toLines.size();
+    const int toEnd =
+        end < m_match.size() ? m_match[end] : int(m_toLines.size());
     if(qsizetype(end - i) * (toEnd - nextTo) <= kMaxPairs) {
       QList<QList<size_t>> was;
       QList<QList<size_t>> now;

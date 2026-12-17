@@ -219,12 +219,12 @@ QString wrapBlockquotes(const QString &html) {
         table(m.captured(1));
         out.append(title);
       }
-    } else if(open.isEmpty()) {
-      out.append(found);  // can't happen: md4c closes only what it opened
-    } else if(open.takeLast() == Table) {
+    } else if(!open.isEmpty() && open.takeLast() == Table) {
       out.append(QStringLiteral("</td></tr></table>"));
       --tables;
     } else {
+      // A div's own closing tag. (Or nothing was open, which can't happen:
+      // md4c closes only what it opened.)
       out.append(found);
     }
   }

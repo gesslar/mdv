@@ -264,8 +264,7 @@ private:
     }
     case u'p': {
       const QString name = braces();
-      const QString members =
-          property(name.startsWith(u'^') ? name.mid(1) : name);
+      QString members = property(name.startsWith(u'^') ? name.mid(1) : name);
       if(members.isEmpty()) break;
       if(!name.startsWith(u'^')) return members;
       if(members.startsWith(u'\\')) return u"\\P" + members.mid(2);
