@@ -133,7 +133,7 @@ public:
 
 private:
   QString resolveKey(const QString &key) const;
-  QString fontValue(const QString &key) const;
+  static QString fontValue(const QString &key);
 
   QString m_name;
   QString m_type;

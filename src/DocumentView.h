@@ -396,7 +396,7 @@ private:
   void applyHeadingSizes(QTextDocument *doc) const;
   // Draw a tab as four columns of the code font. Follows the document font,
   // so it is re-applied whenever that changes (Preferences, theme, zoom).
-  void applyTabWidth(QTextDocument *doc) const;
+  static void applyTabWidth(QTextDocument *doc);
 
   // === The reader's place across a reload ===
   // As in a shared document, text being read stays where it is on screen

@@ -126,14 +126,24 @@ QString calloutTitle(QStringView kind) {
     char16_t icon;  // the Codicon GitHub's octicon is closest to
   };
   static const std::array<Kind, 5> kinds = {{
-      {QLatin1String("note"), QLatin1String("Note"), 0xEA74},  // info
-      {QLatin1String("tip"), QLatin1String("Tip"), 0xEA61},    // lightbulb
-      {QLatin1String("important"), QLatin1String("Important"),
-       0xEB42},                                                      // report
-      {QLatin1String("warning"), QLatin1String("Warning"), 0xEA6C},  // warning
-      {QLatin1String("caution"), QLatin1String("Caution"),
-       0xEBA5},  // stop-circle
+      {.name = QLatin1String("note"),
+       .title = QLatin1String("Note"),
+       .icon = 0xEA74},  // info
+      {.name = QLatin1String("tip"),
+       .title = QLatin1String("Tip"),
+       .icon = 0xEA61},  // lightbulb
+      {.name = QLatin1String("important"),
+       .title = QLatin1String("Important"),
+       .icon = 0xEB42},  // report
+      {.name = QLatin1String("warning"),
+       .title = QLatin1String("Warning"),
+       .icon = 0xEA6C},  // warning
+      {.name = QLatin1String("caution"),
+       .title = QLatin1String("Caution"),
+       .icon = 0xEBA5},  // stop-circle
   }};
+  // An array's iterator is a pointer here and a class of its own on Windows.
+  // NOLINTNEXTLINE(readability-qualified-auto)
   const auto it = std::ranges::find_if(kinds, [&](const Kind &k) {
     return kind == k.name;
   });

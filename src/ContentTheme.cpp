@@ -126,7 +126,7 @@ QString ContentTheme::spacing(const QString &key) const {
   return m_spacing.value(key);
 }
 
-QString ContentTheme::fontValue(const QString &key) const {
+QString ContentTheme::fontValue(const QString &key) {
   // Placeholder keys arrive as "fonts.prose" or "fonts.prose.size".
   // QSettings treats '/' as a group separator, so we only convert the
   // *first* dot (the section/key boundary) — leaving any further dots
@@ -157,7 +157,7 @@ QString ContentTheme::fontValue(const QString &key) const {
   if(key == "fonts.mono") {
     // Windows and macOS have no font called "monospace", and Qt would fall
     // back to a proportional one, so name one that ships with the system.
-#if defined(Q_OS_WIN)
+#ifdef Q_OS_WIN
     return QStringLiteral("Consolas");
 #elif defined(Q_OS_MACOS)
     return QStringLiteral("Menlo");

@@ -22,7 +22,9 @@ Checks: >
   -bugprone-easily-swappable-parameters,
   -readability-redundant-access-specifiers,
   -performance-enum-size,
-  -readability-named-parameter
+  -readability-named-parameter,
+  -readability-math-missing-parentheses,
+  -readability-trailing-comma
 
 # readability-redundant-access-specifiers is off because it doesn't know Qt's
 # section keywords: it reads "private slots:" then "private:" as "private"
@@ -40,6 +42,13 @@ CheckOptions:
 # readability-named-parameter is off because a parameter left unnamed is how
 # this code says an override doesn't use it ("QEvent *"); the check would
 # have each one carry a comment in its place.
+
+# readability-math-missing-parentheses is off because "a + 2 * b" is read
+# the way it is written; "a + (2 * b)" everywhere is more to read, not less.
+#
+# readability-trailing-comma is off because it and clang-format pull against
+# each other: a trailing comma makes clang-format put every element on a line
+# of its own, and where a comment follows an element the two never agree.
 
 # Don't fail the run on findings yet — report only. Set to a check pattern
 # (or '*') once the tree is clean and you want CI to enforce it.

@@ -27,6 +27,7 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QUrl>
+#include <ranges>
 
 #include "AboutDialog.h"
 #include "ChromeStyle.h"
@@ -73,7 +74,7 @@ void revealInFileManager(const QString &path) {
     QDesktopServices::openUrl(QUrl::fromLocalFile(info.absolutePath()));
     return;
   }
-#if defined(Q_OS_WIN)
+#ifdef Q_OS_WIN
   // The switch and the path as two arguments. As one, a path with a space in
   // it has quotes put around the whole of it, switch included, and Explorer
   // takes that for something it can't make sense of and opens Documents.
@@ -181,9 +182,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   addAction(prefsAction);
   fileMenu->addAction(prefsAction);
 
-  m_area->setHints({{tr("Open a Document"), openAction},
-                    {tr("Reopen All Documents"), m_reopenAllAction},
-                    {tr("Open Preferences"), prefsAction}});
+  m_area->setHints(
+      {{.text = tr("Open a Document"), .action = openAction},
+       {.text = tr("Reopen All Documents"), .action = m_reopenAllAction},
+       {.text = tr("Open Preferences"), .action = prefsAction}});
 
   fileMenu->addSeparator();
 
@@ -296,7 +298,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
   // Left-click copies the full path; the temporary status message reappears as
   // the button once it times out.
-  connect(m_statusButton, &QToolButton::clicked, this, [this]() {
+  connect(m_statusButton, &QToolButton::clicked, this, [this] {
     if(m_currentPath.isEmpty()) return;
     QGuiApplication::clipboard()->setText(m_currentPath);
     statusBar()->showMessage(tr("Path copied to clipboard"), 1500);
@@ -326,7 +328,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   helpMenu->addSeparator();
   auto *aboutAction = helpMenu->addAction(tr("&About mdv"));
   aboutAction->setMenuRole(QAction::AboutRole);
-  connect(aboutAction, &QAction::triggered, this, [this]() {
+  connect(aboutAction, &QAction::triggered, this, [this] {
     AboutDialog dialog(this);
     dialog.exec();
     if(dialog.noticesAsked())
@@ -378,13 +380,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   addAction(m_zoomInAction);
   addAction(m_zoomOutAction);
   addAction(m_zoomResetAction);
-  connect(m_zoomInAction, &QAction::triggered, this, [this]() {
+  connect(m_zoomInAction, &QAction::triggered, this, [this] {
     if(auto *doc = m_area->currentDocument()) doc->zoomIn();
   });
-  connect(m_zoomOutAction, &QAction::triggered, this, [this]() {
+  connect(m_zoomOutAction, &QAction::triggered, this, [this] {
     if(auto *doc = m_area->currentDocument()) doc->zoomOut();
   });
-  connect(m_zoomResetAction, &QAction::triggered, this, [this]() {
+  connect(m_zoomResetAction, &QAction::triggered, this, [this] {
     if(auto *doc = m_area->currentDocument()) doc->resetZoom();
   });
 
@@ -854,8 +856,8 @@ void MainWindow::reopenAllRecent() {
   // All used to skip dead entries silently and leave them in the list
   // forever.
   const QStringList files = m_recentFiles;
-  for(auto it = files.rbegin(); it != files.rend(); ++it) {
-    openFile(*it);
+  for(const auto &file : std::views::reverse(files)) {
+    openFile(file);
   }
 }
 
@@ -874,14 +876,14 @@ void MainWindow::rebuildRecentMenu() {
     const QFileInfo info(path);
     auto *action = m_recentMenu->addAction(literalLabel(info.fileName()));
     action->setToolTip(QDir::toNativeSeparators(path));
-    connect(action, &QAction::triggered, this, [this, path]() {
+    connect(action, &QAction::triggered, this, [this, path] {
       openFile(path);
     });
   }
 
   m_recentMenu->addSeparator();
   auto *clearAction = m_recentMenu->addAction(tr("&Clear Recently Opened"));
-  connect(clearAction, &QAction::triggered, this, [this]() {
+  connect(clearAction, &QAction::triggered, this, [this] {
     m_recentFiles.clear();
     saveRecentFiles();
     rebuildRecentMenu();

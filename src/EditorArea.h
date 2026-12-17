@@ -98,7 +98,7 @@ private slots:
 private:
   void setRoot(QWidget *w);
   void setActive(EditorGroup *group);
-  void registerGroup(EditorGroup *group);
+  void registerGroup(EditorGroup *group) const;
 
   // Common split implementation. Returns the new (empty) group. Used by
   // both splitActive and splitWith.

@@ -213,7 +213,7 @@ void refresh() {
       continue;
     }
     const std::size_t entry = s.entries.size();
-    s.entries.push_back({json, nullptr});
+    s.entries.push_back({.json = json, .grammar = nullptr});
     claim(s.byLabel, file.baseName(), entry);
     claim(s.byLabel, json.value(QLatin1String("name")).toString(), entry);
     for(const QString &alias : strings(json.value(QLatin1String("aliases"))))

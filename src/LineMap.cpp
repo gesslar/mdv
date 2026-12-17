@@ -20,26 +20,31 @@ constexpr double kAlike = 0.5;
 // what pairing them is worth (0 = never). Calls pair(i, j) for each.
 template <typename Score, typename Pair>
 void align(int rows, int columns, Score score, Pair pair) {
-  if(rows <= 0 || columns <= 0 || qsizetype(rows) * columns > kMaxPairs) return;
+  if(rows <= 0 || columns <= 0 ||
+     static_cast<qsizetype>(rows) * columns > kMaxPairs)
+    return;
   const int stride = columns + 1;
-  QList<double> worth(qsizetype(rows) * columns);
-  QList<double> best(qsizetype(rows + 1) * stride, 0.0);
+  QList<double> worth(static_cast<qsizetype>(rows) * columns);
+  QList<double> best(static_cast<qsizetype>(rows + 1) * stride, 0.0);
   for(int i = rows - 1; i >= 0; --i) {
     for(int j = columns - 1; j >= 0; --j) {
       const double s = score(i, j);
-      worth[qsizetype(i) * columns + j] = s;
-      double b = std::max(best[qsizetype(i + 1) * stride + j],
-                          best[qsizetype(i) * stride + j + 1]);
-      if(s > 0) b = std::max(b, s + best[qsizetype(i + 1) * stride + j + 1]);
-      best[qsizetype(i) * stride + j] = b;
+      worth[static_cast<qsizetype>(i) * columns + j] = s;
+      double b = std::max(best[static_cast<qsizetype>(i + 1) * stride + j],
+                          best[static_cast<qsizetype>(i) * stride + j + 1]);
+      if(s > 0)
+        b = std::max(b,
+                     s + best[static_cast<qsizetype>(i + 1) * stride + j + 1]);
+      best[static_cast<qsizetype>(i) * stride + j] = b;
     }
   }
   for(int i = 0, j = 0; i < rows && j < columns;) {
-    const double here = best[qsizetype(i) * stride + j];
-    const double s = worth[qsizetype(i) * columns + j];
-    if(s > 0 && here == s + best[qsizetype(i + 1) * stride + j + 1]) {
+    const double here = best[static_cast<qsizetype>(i) * stride + j];
+    const double s = worth[static_cast<qsizetype>(i) * columns + j];
+    if(s > 0 &&
+       here == s + best[static_cast<qsizetype>(i + 1) * stride + j + 1]) {
       pair(i++, j++);
-    } else if(here == best[qsizetype(i + 1) * stride + j]) {
+    } else if(here == best[static_cast<qsizetype>(i + 1) * stride + j]) {
       ++i;
     } else {
       ++j;
@@ -56,7 +61,10 @@ public:
       : m_a(a), m_b(b), m_match(match) {}
 
   void run() {
-    QList<Range> todo{{0, int(m_a.size()), 0, int(m_b.size())}};
+    QList<Range> todo{{.a0 = 0,
+                       .a1 = static_cast<int>(m_a.size()),
+                       .b0 = 0,
+                       .b1 = static_cast<int>(m_b.size())}};
     while(!todo.isEmpty()) step(todo.takeLast(), todo);
   }
 
@@ -88,11 +96,11 @@ private:
     int b = r.b0;
     for(const auto &[pa, pb] : pins) {
       m_match[pa] = pb;
-      todo.append({a, pa, b, pb});
+      todo.append({.a0 = a, .a1 = pa, .b0 = b, .b1 = pb});
       a = pa + 1;
       b = pb + 1;
     }
-    todo.append({a, r.a1, b, r.b1});
+    todo.append({.a0 = a, .a1 = r.a1, .b0 = b, .b1 = r.b1});
   }
 
   // The longest run of once-only lines that are in the same order on both
@@ -118,10 +126,9 @@ private:
     QList<int> tails;  // index into `once` that ends the best run of length k+1
     QList<int> before(once.size(), -1);
     for(int i = 0; i < once.size(); ++i) {
-      const auto at =
-          std::lower_bound(tails.begin(), tails.end(), i, [&](int x, int y) {
-            return once[x].second < once[y].second;
-          });
+      const auto at = std::ranges::lower_bound(tails, i, [&](int x, int y) {
+        return once[x].second < once[y].second;
+      });
       if(at != tails.begin()) before[i] = *(at - 1);
       if(at == tails.end()) tails.append(i);
       else *at = i;
@@ -142,7 +149,7 @@ QList<size_t> words(QStringView line) {
   QList<size_t> out;
   for(const QStringView word : line.split(u' ', Qt::SkipEmptyParts))
     out.append(qHash(word));
-  std::sort(out.begin(), out.end());
+  std::ranges::sort(out);
   return out;
 }
 
@@ -161,7 +168,7 @@ double likeness(const QList<size_t> &a, const QList<size_t> &b) {
       ++j;
     }
   }
-  return 2.0 * shared / double(a.size() + b.size());
+  return 2.0 * shared / static_cast<double>(a.size() + b.size());
 }
 
 }  // namespace
@@ -180,7 +187,7 @@ LineMap::LineMap(const QString &from, const QString &to)
     for(const Line &l : lines) {
       const QStringView t = text(s, l);
       auto it = ids.constFind(t);
-      if(it == ids.constEnd()) it = ids.insert(t, int(ids.size()));
+      if(it == ids.constEnd()) it = ids.insert(t, static_cast<int>(ids.size()));
       out.append(*it);
     }
     return out;
@@ -198,9 +205,9 @@ LineMap::LineMap(const QString &from, const QString &to)
     }
     int end = i;
     while(end < m_match.size() && m_match[end] < 0) ++end;
-    const int toEnd =
-        end < m_match.size() ? m_match[end] : int(m_toLines.size());
-    if(qsizetype(end - i) * (toEnd - nextTo) <= kMaxPairs) {
+    const int toEnd = end < m_match.size() ? m_match[end]
+                                           : static_cast<int>(m_toLines.size());
+    if(static_cast<qsizetype>(end - i) * (toEnd - nextTo) <= kMaxPairs) {
       QList<QList<size_t>> was;
       QList<QList<size_t>> now;
       for(int k = i; k < end; ++k)
@@ -208,7 +215,7 @@ LineMap::LineMap(const QString &from, const QString &to)
       for(int k = nextTo; k < toEnd; ++k)
         now.append(words(text(m_to, m_toLines[k])));
       align(
-          int(was.size()), int(now.size()),
+          static_cast<int>(was.size()), static_cast<int>(now.size()),
           [&](int x, int y) {
             const double alike = likeness(was[x], now[y]);
             return alike >= kAlike ? alike : 0.0;
@@ -225,21 +232,21 @@ QList<LineMap::Line> LineMap::split(const QString &text) {
   QList<Line> lines;
   int start = 0;
   while(true) {
-    const int end = int(text.indexOf(u'\n', start));
+    const int end = static_cast<int>(text.indexOf(u'\n', start));
     if(end < 0) break;
-    lines.append({start, end - start});
+    lines.append({.start = start, .length = end - start});
     start = end + 1;
   }
-  lines.append({start, int(text.size()) - start});
+  lines.append(
+      {.start = start, .length = static_cast<int>(text.size()) - start});
   return lines;
 }
 
 int LineMap::lineAt(const QList<Line> &lines, int position) {
-  const auto after = std::upper_bound(lines.begin(), lines.end(), position,
-                                      [](int p, const Line &l) {
-                                        return p < l.start;
-                                      });
-  return std::max(0, int(after - lines.begin()) - 1);
+  // By each line's start: the ranges form compares like with like.
+  const auto after =
+      std::ranges::upper_bound(lines, position, std::less<>(), &Line::start);
+  return std::max(0, static_cast<int>(after - lines.begin()) - 1);
 }
 
 std::optional<int> LineMap::find(int position) const {
@@ -269,7 +276,8 @@ int LineMap::nearest(int position) const {
   int i = lineAt(m_fromLines, position);
   while(i >= 0 && m_match[i] < 0) --i;
   const int line = i < 0 ? 0 : m_match[i] + 1;
-  return line < m_toLines.size() ? m_toLines[line].start : int(m_to.size());
+  return line < m_toLines.size() ? m_toLines[line].start
+                                 : static_cast<int>(m_to.size());
 }
 
 }  // namespace mdv

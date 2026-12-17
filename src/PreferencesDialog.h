@@ -2,6 +2,7 @@
 
 #include <QDialog>
 #include <QString>
+#include <array>
 
 class QCheckBox;
 class QComboBox;
@@ -116,8 +117,8 @@ private:
   // Build a "picker row": <combo> followed by per-theme Reload/Delete
   // codicon buttons, returned via <refresh>/<del> for wiring and visibility.
   // Reused for the manual combo and both preferred light/dark combos.
-  QHBoxLayout *makeThemeRow(QComboBox *combo, QToolButton *&refresh,
-                            QToolButton *&del);
+  static QHBoxLayout *makeThemeRow(QComboBox *combo, QToolButton *&refresh,
+                                   QToolButton *&del);
 
   // Toggle between the manual single-picker and the light/dark pair pickers
   // based on the "follow system" checkbox.
@@ -156,7 +157,7 @@ private:
   // For each theme picker (manual, light, dark), the theme it would show if the
   // current content folder had it. Empty when it shows what was picked, and
   // once the user picks something themselves.
-  QString m_missingTheme[3];
+  std::array<QString, 3> m_missingTheme;
   QCheckBox *m_outlineDefault = nullptr;
   QCheckBox *m_propertiesDefault = nullptr;
   QCheckBox *m_propertiesExpanded = nullptr;

@@ -7,6 +7,7 @@
 #include <QSplitter>
 #include <QTabBar>
 #include <QVBoxLayout>
+#include <algorithm>
 
 #include "DocumentView.h"
 #include "EditorGroup.h"
@@ -123,7 +124,7 @@ EditorGroup *EditorArea::splitInternal(EditorGroup *target, SplitSide side) {
   auto *split = new QSplitter(wanted, this);
   split->setChildrenCollapsible(false);
 
-  auto installChildren = [&]() {
+  auto installChildren = [&] {
     if(newGroupAfter) {
       split->addWidget(target);
       split->addWidget(newGroup);
@@ -292,7 +293,7 @@ void EditorArea::showGroups(QWidget *w) {
                       : QList<int>(split->count(), 1 << 16));
 }
 
-void EditorArea::registerGroup(EditorGroup *group) {
+void EditorArea::registerGroup(EditorGroup *group) const {
   connect(group, &EditorGroup::activated, this, &EditorArea::onGroupActivated);
   connect(group, &EditorGroup::tabCountChanged, this,
           &EditorArea::updateTabBars);
@@ -383,8 +384,7 @@ int EditorArea::documentCount() const {
 
 bool EditorArea::hasUnpinnedTabs() const {
   const auto groups = allGroups();
-  for(EditorGroup *group : groups) {
-    if(group->hasUnpinnedTabs()) return true;
-  }
-  return false;
+  return std::ranges::any_of(groups, [](const EditorGroup *group) {
+    return group->hasUnpinnedTabs();
+  });
 }
