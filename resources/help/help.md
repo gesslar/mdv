@@ -59,7 +59,7 @@ yourself with **View → Reload**.
   are at the end of the document, behind a line that says how many there are;
   click it to open or close them. Click a number to go to its note, and the
   arrow after the note to come back. Rest the pointer on a number to read the
-  note where you are.
+  note where you are, or on an arrow to see the words it goes back to.
 - **Copy code:** point at a code block and click the button in its corner.
 - **Find the file:** the bottom left of the window shows where the document is
   kept. Click it to copy that, or right-click it and choose **Open Containing

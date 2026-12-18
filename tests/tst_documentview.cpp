@@ -2237,9 +2237,53 @@ private slots:
     view->setFootnotesExpanded(true);
     QCOMPARE(tipAt(view, QStringLiteral("1")),
              QStringLiteral("A note on tea, and more."));
-    // Its arrow back has nothing to add.
-    QCOMPARE(view->linkToolTip(middleOf(view, QStringLiteral("\u21A9"))),
-             QString());
+    // Its arrow back says where it goes back to.
+    QCOMPARE(tipAt(view, QStringLiteral("\u21A9")),
+             marked(QStringLiteral("Tea came first.")));
+  }
+
+  // A note's arrow says the words that lead up to its mark: the last of
+  // them, where there are many. A note marked twice has two arrows, which
+  // say different things.
+  void aNotesArrowSaysWhereItGoesBackTo() {
+    DocumentView *view =
+        open("Short.[^a] This sentence is a long one, with a good many words "
+             "in it before it gets to where its mark is put.[^b] And a third "
+             "time, the first again.[^a]\n\n"
+             "[^a]: Note A.\n[^b]: Note B.\n");
+    view->setFootnotesExpanded(true);
+    const auto arrow = [&](const char *mark) {
+      const QTextDocument *doc = browserOf(view)->document();
+      for(QTextBlock b = doc->begin(); b.isValid(); b = b.next())
+        for(auto it = b.begin(); !it.atEnd(); ++it)
+          if(it.fragment().charFormat().anchorHref() ==
+             QLatin1Char('#') + QLatin1String(mark)) {
+            QTextCursor at(b);
+            at.setPosition(it.fragment().position());
+            const QRect left = browserOf(view)->cursorRect(at);
+            at.movePosition(QTextCursor::NextCharacter);
+            return QTextDocumentFragment::fromHtml(
+                       view->linkToolTip(
+                           {(left.left() +
+                             browserOf(view)->cursorRect(at).left()) /
+                                2,
+                            left.center().y()}))
+                .toPlainText();
+          }
+      return QStringLiteral("no such arrow");
+    };
+    QCOMPARE(arrow("fnref-1-1"), marked(QStringLiteral("Short.")));
+    // Another footnote's number on the way is not part of the words.
+    const QString second = arrow("fnref-2-1");
+    QVERIFY2(second.endsWith(QLatin1String("to where its mark is put.")),
+             qPrintable(second));
+    QVERIFY(second.contains(QChar(0x2026)));
+    QVERIFY(!second.contains(QLatin1String("Short")));
+    QVERIFY(!second.contains(QLatin1String("This sentence")));
+    const QString third = arrow("fnref-1-2");
+    QVERIFY2(third.endsWith(QLatin1String("the first again.")),
+             qPrintable(third));
+    QVERIFY(third != arrow("fnref-1-1"));
   }
 
   // The number is small. A click a little to either side of it, or under

@@ -3,6 +3,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <utility>
 
 #include <QElapsedTimer>
 #include <QHash>
@@ -292,6 +293,12 @@ private:
   // show which for a moment. False if <place> is neither.
   bool goToFootnote(const QString &place);
   const mdv::Footnote *footnoteAt(const QString &id) const;
+  // Where the place called <name> is in the page: the characters that carry
+  // it, from the first to past the last. Both -1 if it isn't there.
+  std::pair<int, int> placeOf(const QString &name) const;
+  // The words that lead up to a footnote's mark, the last of its line or
+  // so: what a note's arrow goes back to.
+  QString textBeforeMark(const QString &mark) const;
   // The link at a point in the viewport. A footnote's number is small, and
   // is taken for one from a little way off as well.
   QString linkAt(const QPoint &viewportPos) const;

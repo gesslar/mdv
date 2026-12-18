@@ -1113,7 +1113,6 @@ QString DocumentView::linkToolTip(const QPoint &position) const {
   case mdv::LinkTarget::Kind::Place: {
     // A footnote's number says the note, as much of it as a line holds: the
     // notes may be behind their bar, and are at the end of the page if not.
-    // A note's arrow back says nothing more than its own shape does.
     if(const mdv::Footnote *note = footnoteAt(target.place)) {
       // A few lines of it, and the last cut short if there is more: enough
       // to save the trip for most notes, and not a paragraph over the text.
@@ -1139,10 +1138,19 @@ QString DocumentView::linkToolTip(const QPoint &position) const {
       line = lines.join(QLatin1Char('\n')).toHtmlEscaped();
       break;
     }
+    // A note's arrow back says what it goes back to: the words that lead
+    // up to that mark, after the bookmark of a place on this page. A note
+    // marked twice has two arrows, and nothing else to tell them apart by.
     if(std::ranges::any_of(m_footnotes, [&target](const mdv::Footnote &note) {
          return note.marks.contains(target.place);
-       }))
-      return {};
+       })) {
+      const QString before = textBeforeMark(target.place);
+      if(before.isEmpty()) return {};
+      line = font.elidedText(before, Qt::ElideLeft, width).toHtmlEscaped();
+      icon = toolTipIcon(Codicon::Bookmark, tipFont,
+                         m_browser->devicePixelRatioF());
+      break;
+    }
     const QString name = QLatin1Char('#') + target.place;
     // A bookmark, the mark of a place on this page as the box and arrow is
     // of one outside, and then the heading at that place.
@@ -1820,16 +1828,45 @@ void DocumentView::setFootnotesExpanded(bool on) {
   refreshFootnotes();
 }
 
-bool DocumentView::goToFootnote(const QString &place) {
+std::pair<int, int> DocumentView::placeOf(const QString &name) const {
   const QTextDocument *doc = m_browser->document();
-  // Where <name> is in the page: the characters that carry it.
-  const auto named = [doc](const QString &name) {
-    for(QTextBlock b = doc->begin(); b.isValid(); b = b.next())
-      for(auto it = b.begin(); !it.atEnd(); ++it)
-        if(const QTextFragment part = it.fragment();
-           part.charFormat().anchorNames().contains(name))
-          return std::pair(part.position(), part.position() + part.length());
-    return std::pair(-1, -1);
+  for(QTextBlock b = doc->begin(); b.isValid(); b = b.next())
+    for(auto it = b.begin(); !it.atEnd(); ++it)
+      if(const QTextFragment part = it.fragment();
+         part.charFormat().anchorNames().contains(name))
+        return {part.position(), part.position() + part.length()};
+  return {-1, -1};
+}
+
+QString DocumentView::textBeforeMark(const QString &mark) const {
+  const int at = placeOf(mark).first;
+  if(at < 0) return {};
+  const QTextBlock block = m_browser->document()->findBlock(at);
+  // Its paragraph up to the mark, without the numbers of other footnotes
+  // and without mdv's icons, which are letters of a font of their own.
+  QString before;
+  for(auto it = block.begin(); !it.atEnd(); ++it) {
+    const QTextFragment part = it.fragment();
+    if(part.position() >= at) break;
+    if(part.charFormat().isAnchor() &&
+       footnoteAt(part.charFormat().anchorHref().mid(1)))
+      continue;
+    for(const QString all = part.text(); const QChar c : all)
+      if(c.category() != QChar::Other_PrivateUse) before += c;
+  }
+  before = before.simplified();
+  // The last of it: the words next to the mark are the ones that say which
+  // mark it is.
+  constexpr qsizetype kEnough = 60;
+  if(before.size() <= kEnough) return before;
+  const qsizetype from = before.indexOf(u' ', before.size() - kEnough);
+  return QChar(0x2026) +
+         before.mid(from < 0 ? before.size() - kEnough : from + 1);
+}
+
+bool DocumentView::goToFootnote(const QString &place) {
+  const auto named = [this](const QString &name) {
+    return placeOf(name);
   };
 
   if(footnoteAt(place)) {
