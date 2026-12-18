@@ -2268,8 +2268,9 @@ private slots:
     QTest::mouseClick(browser->viewport(), Qt::LeftButton, {}, away);
     QVERIFY(!view->footnotesExpanded());
     // And it has no line under it.
-    QVERIFY(!browser->toHtml().contains(
-        QRegularExpression(QStringLiteral("href=\"#fn-1\"[^>]*underline"))));
+    static const QRegularExpression underlined(
+        QStringLiteral("href=\"#fn-1\"[^>]*underline"));
+    QVERIFY(!browser->toHtml().contains(underlined));
   }
 
   // Footnotes are the document's words, and are counted, the same whether

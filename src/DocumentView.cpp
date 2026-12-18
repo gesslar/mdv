@@ -1770,7 +1770,7 @@ QTextTable *DocumentView::footnotesTable() const {
 }
 
 QString DocumentView::linkAt(const QPoint &viewportPos) const {
-  const QString under = m_browser->anchorAt(viewportPos);
+  QString under = m_browser->anchorAt(viewportPos);
   if(!under.isEmpty() || m_footnotes.isEmpty()) return under;
   // A footnote's number is a raised digit or two, a few pixels each way: a
   // small thing to point at. Around it, by a third of a line of the page's
@@ -2455,7 +2455,7 @@ void DocumentView::runFind(bool reveal, int from) {
   // as it is, or it could not be closed while its match was searched for.
   if(reveal && hasFootnotes() && !m_footnotesExpanded) {
     QString notes;
-    for(const mdv::Footnote &note : m_footnotes)
+    for(const mdv::Footnote &note : std::as_const(m_footnotes))
       notes += QStringLiteral("<p>") + note.html + QStringLiteral("</p>");
     QTextDocument closed;
     closed.setHtml(notes);
@@ -2695,7 +2695,7 @@ void DocumentView::countDocument() {
   // The text, and the footnotes, which are the document's words whether
   // their panel is open or not.
   QString text = countedText(0, doc->characterCount(), true);
-  for(const mdv::Footnote &note : m_footnotes)
+  for(const mdv::Footnote &note : std::as_const(m_footnotes))
     text += QTextDocumentFragment::fromHtml(note.html).toPlainText() + u'\n';
   const mdv::TextCount count = mdv::countText(text);
   // What is selected may have changed with the page under it.
