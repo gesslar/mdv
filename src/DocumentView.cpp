@@ -1696,8 +1696,9 @@ QString DocumentView::footnotesHtml() const {
         back += QStringLiteral(" <a class=\"back\" href=\"#%1\">%2</a>")
                     .arg(mark, QStringLiteral("\u21A9\uFE0E"));
       html +=
-          QStringLiteral("<tr><td class=\"number\"><a name=\"%1\">%2.</a></td>"
-                         "<td class=\"note\"><p>%3%4</p></td></tr>")
+          QStringLiteral(
+              "<tr><td class=\"number\" width=\"1\"><a name=\"%1\">%2.</a></td>"
+              "<td class=\"note\"><p>%3%4</p></td></tr>")
               .arg(note.id, QString::number(note.number), note.html, back);
     }
   }
