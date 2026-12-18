@@ -2187,17 +2187,23 @@ QString DocumentView::countedText(int from, int to, bool proseOnly) const {
       const QTextFragment piece = it.fragment();
       const int start = std::max(piece.position(), from);
       const int end = std::min(piece.position() + piece.length(), to);
-      if(start >= end) continue;
+      // Noted before looking at what is selected: the icon may be just
+      // outside a selection that starts with its space.
       if(!icons.isEmpty() &&
          piece.charFormat().fontFamilies().toStringList().contains(icons)) {
         afterIcon = true;
         continue;
       }
-      QStringView part = QStringView(piece.text())
-                             .sliced(start - piece.position(), end - start);
-      if(afterIcon && (part.startsWith(QChar::Nbsp) || part.startsWith(u' ')))
-        part = part.sliced(1);
+      const bool startsAfterIcon = afterIcon && start == piece.position();
       afterIcon = false;
+      if(start >= end) continue;
+      // Kept in a name of its own: a view of it outlives the statement.
+      const QString whole = piece.text();
+      QStringView part =
+          QStringView(whole).sliced(start - piece.position(), end - start);
+      if(startsAfterIcon &&
+         (part.startsWith(QChar::Nbsp) || part.startsWith(u' ')))
+        part = part.sliced(1);
       text += part;
     }
     // A paragraph's last line can end in a space that was the line break in

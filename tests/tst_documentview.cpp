@@ -3916,6 +3916,27 @@ private slots:
     QCOMPARE(view->selectionCount()->words, 4);
     QCOMPARE(view->selectionCount()->characters, 4 + 13);
     QCOMPARE(view->selectionCount()->codePoints, 4 + 13);
+
+    // Started just after the icon, the selection has the space and not the
+    // icon: the space still isn't counted. One character further in, there
+    // is no space to leave out.
+    const int title =
+        b->document()->find(QStringLiteral("Note")).selectionStart();
+    const auto selected = [&](int from, int to) {
+      QTextCursor cursor(b->document());
+      cursor.setPosition(from);
+      cursor.setPosition(to, QTextCursor::KeepAnchor);
+      b->setTextCursor(cursor);
+    };
+    selected(title - 1, title + 4);
+    QTRY_COMPARE(view->selectionCount()->characters, 4);
+    selected(title, title + 4);
+    QTRY_COMPARE(view->selectionCount()->characters, 4);
+    selected(title + 1, title + 4);
+    QTRY_COMPARE(view->selectionCount()->characters, 3);
+    // The space alone is nothing.
+    selected(title - 1, title);
+    QTRY_COMPARE(view->selectionCount()->characters, 0);
   }
 
   // The count follows the file when it changes on disk, and a page read
