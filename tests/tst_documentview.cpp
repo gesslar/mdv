@@ -2686,11 +2686,15 @@ private slots:
     // A place on the page is the heading there, after an icon of its own.
     QCOMPARE(tipAt(view, QStringLiteral("above")),
              marked(QStringLiteral("Install it")));
-    // A place that isn't there is its name, struck through.
+    // A place that isn't there is its name, struck through, after the same
+    // icon, which is not struck through.
     QCOMPARE(tipAt(view, QStringLiteral("nowhere")),
-             QStringLiteral("#no-such-place"));
-    QVERIFY(view->linkToolTip(middleOf(view, QStringLiteral("nowhere")))
-                .contains(QLatin1String("<s>#no-such-place</s>")));
+             marked(QStringLiteral("#no-such-place")));
+    const QString broken =
+        view->linkToolTip(middleOf(view, QStringLiteral("nowhere")));
+    QVERIFY(broken.contains(QLatin1String("<s>#no-such-place</s>")));
+    QVERIFY(broken.indexOf(QLatin1String("<img ")) <
+            broken.indexOf(QLatin1String("<s>")));
     QVERIFY(!view->linkToolTip(middleOf(view, QStringLiteral("above")))
                  .contains(QLatin1String("<s>")));
     // A file is its whole path, worked out, as a click opens it.
@@ -2705,7 +2709,8 @@ private slots:
     QCOMPARE(tipAt(view, QStringLiteral("up and down")),
              QDir::toNativeSeparators(files.at(0).at(0).toString()));
     // A link that leaves mdv and one to a place on the page each have an
-    // icon, and not the same one. A file here, and a place that isn't, none.
+    // icon, and not the same one. A place that isn't there has the one a
+    // place has. A file here has none.
     const auto picture = [&](const QString &text) {
       const QString tip = view->linkToolTip(middleOf(view, text));
       const qsizetype at = tip.indexOf(QLatin1String("<img "));
@@ -2719,7 +2724,8 @@ private slots:
       QVERIFY(picture(QStringLiteral("the site")) !=
               picture(QStringLiteral("above")));
     QVERIFY(picture(QStringLiteral("beside")).isEmpty());
-    QVERIFY(picture(QStringLiteral("nowhere")).isEmpty());
+    QCOMPARE(picture(QStringLiteral("nowhere")),
+             picture(QStringLiteral("above")));
     // Nothing where there is no link.
     QVERIFY(view->linkToolTip(middleOf(view, QStringLiteral("plain words")))
                 .isEmpty());

@@ -1073,8 +1073,13 @@ QString DocumentView::linkToolTip(const QPoint &position) const {
     break;
   case mdv::LinkTarget::Kind::Place: {
     const QString name = QLatin1Char('#') + target.place;
-    // A place that isn't on the page is its name, struck through: the link
-    // goes nowhere, and that says so without a sentence to read.
+    // A bookmark, the mark of a place on this page as the box and arrow is
+    // of one outside, and then the heading at that place.
+    icon =
+        toolTipIcon(Codicon::Bookmark, tipFont, m_browser->devicePixelRatioF());
+    // A place that isn't on the page is its name, struck through, after a
+    // bookmark that isn't: the link goes nowhere, and that says what was
+    // meant and that it isn't there, without a sentence to read.
     if(!hasAnchor(target.place)) {
       line =
           QStringLiteral("<s>%1</s>")
@@ -1082,13 +1087,9 @@ QString DocumentView::linkToolTip(const QPoint &position) const {
                   font.elidedText(name, Qt::ElideRight, width).toHtmlEscaped());
       break;
     }
-    // A place that is there is the heading at it, after a bookmark: the
-    // mark of a place on this page, as the box and arrow is of one outside.
     const QString text = textAtPlace(target.place);
     line = font.elidedText(text.isEmpty() ? name : text, Qt::ElideRight, width)
                .toHtmlEscaped();
-    icon =
-        toolTipIcon(Codicon::Bookmark, tipFont, m_browser->devicePixelRatioF());
     break;
   }
   case mdv::LinkTarget::Kind::File:
