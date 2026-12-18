@@ -2699,18 +2699,18 @@ private slots:
                  .contains(QLatin1String("<s>")));
     // A file is its whole path, worked out, as a click opens it.
     const QDir folder = QFileInfo(view->filePath()).absoluteDir();
-    QCOMPARE(
-        tipAt(view, QStringLiteral("beside")),
-        QDir::toNativeSeparators(folder.filePath(QStringLiteral("other.md"))));
+    QCOMPARE(tipAt(view, QStringLiteral("beside")),
+             marked(QDir::toNativeSeparators(
+                 folder.filePath(QStringLiteral("other.md")))));
     QSignalSpy files(view, &DocumentView::openFileRequested);
     emit browserOf(view)->anchorClicked(
         QUrl(QStringLiteral("../a/./b/other.md#part")));
     QCOMPARE(files.size(), 1);
     QCOMPARE(tipAt(view, QStringLiteral("up and down")),
-             QDir::toNativeSeparators(files.at(0).at(0).toString()));
-    // A link that leaves mdv and one to a place on the page each have an
-    // icon, and not the same one. A place that isn't there has the one a
-    // place has. A file here has none.
+             marked(QDir::toNativeSeparators(files.at(0).at(0).toString())));
+    // A link that leaves mdv, one to a place on the page and one to a file
+    // each have an icon, and no two the same. A place that isn't there has
+    // the one a place has.
     const auto picture = [&](const QString &text) {
       const QString tip = view->linkToolTip(middleOf(view, text));
       const qsizetype at = tip.indexOf(QLatin1String("<img "));
@@ -2723,7 +2723,14 @@ private slots:
     if(!Codicon::family().isEmpty())
       QVERIFY(picture(QStringLiteral("the site")) !=
               picture(QStringLiteral("above")));
-    QVERIFY(picture(QStringLiteral("beside")).isEmpty());
+    if(!Codicon::family().isEmpty()) {
+      QVERIFY(picture(QStringLiteral("beside")) !=
+              picture(QStringLiteral("the site")));
+      QVERIFY(picture(QStringLiteral("beside")) !=
+              picture(QStringLiteral("above")));
+    }
+    QCOMPARE(picture(QStringLiteral("beside")),
+             picture(QStringLiteral("up and down")));
     QCOMPARE(picture(QStringLiteral("nowhere")),
              picture(QStringLiteral("above")));
     // Nothing where there is no link.
@@ -2744,8 +2751,19 @@ private slots:
     QCOMPARE(tipAt(view, QStringLiteral("two slashes")), there);
     QCOMPARE(tipAt(view, QStringLiteral("an address")), there);
     QCOMPARE(tipAt(view, QStringLiteral("backslashes")), there);
+    // One on this machine has a mark, and it is another.
     QCOMPARE(tipAt(view, QStringLiteral("this machine")),
-             QDir::toNativeSeparators(QStringLiteral("/etc/notes.md")));
+             marked(QDir::toNativeSeparators(QStringLiteral("/etc/notes.md"))));
+    const auto picture = [&](const QString &text) {
+      const QString tip = view->linkToolTip(middleOf(view, text));
+      const qsizetype at = tip.indexOf(QLatin1String("<img "));
+      return at < 0 ? QString() : tip.mid(at, tip.indexOf(u'>', at) - at);
+    };
+    if(!Codicon::family().isEmpty())
+      QVERIFY(picture(QStringLiteral("this machine")) !=
+              picture(QStringLiteral("two slashes")));
+    QCOMPARE(picture(QStringLiteral("an address")),
+             picture(QStringLiteral("two slashes")));
   }
 
   // The link's text is its author's. The tooltip is the address.

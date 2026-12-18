@@ -34,6 +34,7 @@ constexpr char16_t ZoomIn = 0xEB81;
 constexpr char16_t ZoomOut = 0xEB82;
 constexpr char16_t LinkExternal = 0xEB14;
 constexpr char16_t Bookmark = 0xEAA5;
+constexpr char16_t File = 0xEA7B;
 constexpr char16_t SymbolColor = 0xEB5C;
 constexpr char16_t Eye = 0xEA70;
 constexpr char16_t Folder = 0xEA83;

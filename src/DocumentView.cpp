@@ -1096,13 +1096,16 @@ QString DocumentView::linkToolTip(const QPoint &position) const {
     line = mdv::elidedPath(QDir::toNativeSeparators(target.path), font, width,
                            mdv::Keep::ShareAndName)
                .toHtmlEscaped();
-    // A file on another machine leaves this one as a web address does,
-    // unless the document is on that machine already.
-    if(!target.machine.isEmpty() &&
-       target.machine.compare(mdv::machineOf(m_filePath),
-                              Qt::CaseInsensitive) != 0)
-      icon = toolTipIcon(Codicon::LinkExternal, tipFont,
-                         m_browser->devicePixelRatioF());
+    // A page, the mark of a file. One on another machine leaves this one
+    // as a web address does, and has that mark, unless the document is on
+    // that machine already.
+    icon =
+        toolTipIcon(!target.machine.isEmpty() &&
+                            target.machine.compare(mdv::machineOf(m_filePath),
+                                                   Qt::CaseInsensitive) != 0
+                        ? Codicon::LinkExternal
+                        : Codicon::File,
+                    tipFont, m_browser->devicePixelRatioF());
     break;
   case mdv::LinkTarget::Kind::Internal:
   case mdv::LinkTarget::Kind::None:

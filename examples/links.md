@@ -56,8 +56,8 @@ The tooltip is a bookmark, and the heading a link goes to.
 
 ## Links to other files
 
-A link to another Markdown file opens it in a new tab. The tooltip gives the
-file's whole path, however the link was written.
+A link to another Markdown file opens it in a new tab. The tooltip is a page,
+and the file's whole path, however the link was written.
 
 - Beside this one: [elements.md](elements.md)
 - With a place in it: [front-matter.md](front-matter.md#lists)
