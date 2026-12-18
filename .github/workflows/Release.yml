@@ -158,6 +158,22 @@ jobs:
       - name: Build MSIX (Microsoft Store)
         run: make msix
 
+      # The Store runs the same kit during certification, days after the
+      # release is out. Run it here instead, where a failure stops the run
+      # before the tag job: nothing has been tagged or published yet. Only a
+      # failed required test fails the step; the rest become warnings.
+      - name: Check the MSIX (App Certification Kit)
+        shell: pwsh
+        run: scripts/msix/appcert.ps1
+
+      - name: Upload the App Certification Kit report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: appcert-report
+          path: dist/appcert-report.xml
+          if-no-files-found: ignore
+
       # Kept out of the GitHub Release on purpose (see the release job): it
       # is unsigned until the Store signs it, so nobody could install it from
       # there. The store job submits it to the Microsoft Store.

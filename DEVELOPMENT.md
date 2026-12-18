@@ -679,6 +679,12 @@ To try a package on your own machine, turn on Developer Mode and run
 under a separate test name, alongside any Store-installed mdv, and `-Remove`
 takes it away again.
 
+To run the checks the Store runs during certification, use
+`scripts\msix\appcert.ps1` after `make msix`, from an elevated prompt. It runs
+the Windows App Certification Kit (part of the Windows SDK), lists every test
+that did not pass, and fails only when a required one failed. The release
+workflow runs it on every Store package before anything is tagged.
+
 A package built with **MSYS2's Qt will not start.** A packaged app loads DLLs
 only from its own package, never from `PATH`, and MSYS2's deployment leaves out
 the compiler runtime and the many DLLs its Qt depends on (`make msix` warns
