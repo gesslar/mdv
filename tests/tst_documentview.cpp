@@ -2959,7 +2959,15 @@ private slots:
   static QPoint middleOf(DocumentView *view, const QString &text) {
     QTextCursor mid(browserOf(view)->document());
     mid.setPosition(positionOf(view, text) + static_cast<int>(text.size()) / 2);
-    return browserOf(view)->cursorRect(mid).center();
+    const QRect before = browserOf(view)->cursorRect(mid);
+    // Inside the letter there, and not on its edge: a point on the edge of
+    // a single small letter, a footnote's number, is on it with one font
+    // and beside it with another.
+    mid.movePosition(QTextCursor::NextCharacter);
+    const QRect after = browserOf(view)->cursorRect(mid);
+    return after.top() == before.top() && after.left() > before.left()
+               ? QPoint((before.left() + after.left()) / 2, before.center().y())
+               : before.center();
   }
 
   // What the tooltip at <text> says, as plain text, a line to a line.
