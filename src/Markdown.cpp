@@ -33,9 +33,10 @@ constexpr char kOwnTag = '\x01';
 void appendChunk(const MD_CHAR *text, MD_SIZE size, void *userData) {
   auto *out = static_cast<QByteArray *>(userData);
   const QByteArrayView piece(text, static_cast<qsizetype>(size));
-  static constexpr std::array<QByteArrayView, 4> own = {
+  static constexpr std::array<QByteArrayView, 5> own = {
       QByteArrayView("<blockquote>\n"), QByteArrayView("</blockquote>\n"),
-      QByteArrayView("<div class=\"admonition-"), QByteArrayView("</div>\n")};
+      QByteArrayView("<div class=\"admonition-"), QByteArrayView("</div>\n"),
+      QByteArrayView("<section class=\"footnotes\">\n<ol>\n")};
   if(std::ranges::find(own, piece) != own.cend()) {
     out->append(kOwnTag);
     out->append(piece);
@@ -336,14 +337,21 @@ QString strikeDeletedText(const QString &html) {
 //   </li></ol></section>
 // Qt's rich text has no <section>, and the notes are not part of the text:
 // they are taken out of <html> here and handed back as a list, for the view
-// to show as it likes. A section of that name the document wrote itself, in
-// HTML of its own, is not at the end of the page with nothing after it, or
-// has no notes of this shape in it, and is left where it is.
+// to show as it likes. Only the section md4c wrote is taken, which
+// appendChunk() marked: one of that name the document wrote itself, in HTML
+// of its own, is the document's text however much like md4c's it is made,
+// and stays on the page.
 QList<Footnote> takeFootnotes(QString &html) {
-  static const QLatin1String open("<section class=\"footnotes\">\n<ol>\n");
+  static const QLatin1String open("\x01<section class=\"footnotes\">\n<ol>\n");
   static const QLatin1String close("</ol>\n</section>\n");
   const qsizetype start = html.lastIndexOf(open);
-  if(start < 0 || !html.endsWith(close)) return {};
+  if(start < 0) return {};
+  // Whatever comes of it, the mark has done its work.
+  const auto unmarked = [&html, start] {
+    html.remove(start, 1);
+    return QList<Footnote>();
+  };
+  if(!html.endsWith(close)) return unmarked();
 
   static const QRegularExpression item(
       QStringLiteral("<li id=\"fn-(\\d+)\">\\n(.*?)\\n</li>\\n"),
@@ -358,7 +366,7 @@ QList<Footnote> takeFootnotes(QString &html) {
   QRegularExpressionMatchIterator it = item.globalMatchView(notes);
   while(it.hasNext()) {
     const QRegularExpressionMatch m = it.next();
-    if(m.capturedStart() != read) return {};  // something that isn't a note
+    if(m.capturedStart() != read) return unmarked();  // not a note
     read = m.capturedEnd();
     Footnote note{.number = m.capturedView(1).toInt(),
                   .id = QStringLiteral("fn-") + m.capturedView(1),
@@ -369,7 +377,7 @@ QList<Footnote> takeFootnotes(QString &html) {
     note.html.remove(back);
     footnotes.append(note);
   }
-  if(read != notes.size() || footnotes.isEmpty()) return {};
+  if(read != notes.size() || footnotes.isEmpty()) return unmarked();
   html.truncate(start);
   return footnotes;
 }

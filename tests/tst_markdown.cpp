@@ -89,13 +89,52 @@ private slots:
             .footnotes.isEmpty());
   }
 
-  // A section of that name in the document's own HTML is the document's.
+  // A section of that name in the document's own HTML is the document's,
+  // however much like md4c's it is made: it stays on the page, and is not
+  // put away behind the bar.
+  void aSectionTheDocumentWroteIsLeftAlone_data() {
+    QTest::addColumn<QString>("markdown");
+    QTest::newRow("a list of its own")
+        << QStringLiteral("Text.\n\n<section class=\"footnotes\">\n<ol>\n"
+                          "<li>mine</li>\n</ol>\n</section>\n");
+    QTest::newRow("made exactly like md4c's")
+        << QStringLiteral("Text.\n\n<section class=\"footnotes\">\n<ol>\n"
+                          "<li id=\"fn-1\">\nmine\n</li>\n</ol>\n"
+                          "</section>\n");
+    QTest::newRow("on one line")
+        << QStringLiteral("Text.\n\n<section class=\"footnotes\"><ol>"
+                          "<li id=\"fn-1\">mine</li></ol></section>\n");
+  }
   void aSectionTheDocumentWroteIsLeftAlone() {
-    const RenderResult r = renderMarkdown(QStringLiteral(
-        "Text.\n\n<section class=\"footnotes\">\n<ol>\n<li>mine</li>\n"
-        "</ol>\n</section>\n"));
+    QFETCH(QString, markdown);
+    const RenderResult r = renderMarkdown(markdown);
     QVERIFY(r.footnotes.isEmpty());
     QVERIFY(r.html.contains(QLatin1String("mine")));
+    QVERIFY(r.html.contains(QLatin1String("<section class=\"footnotes\">")));
+    QVERIFY(!r.html.contains(QChar(0x01)));
+  }
+
+  // The same in a document that has footnotes of its own as well: md4c's
+  // section is taken, and the document's is not.
+  void aSectionTheDocumentWroteIsNotTakenWithTheNotes() {
+    const RenderResult r = renderMarkdown(
+        QStringLiteral("Text.[^a]\n\n[^a]: A real note.\n\n"
+                       "<section class=\"footnotes\">\n<ol>\n"
+                       "<li id=\"fn-9\">\nmine\n</li>\n</ol>\n</section>\n"));
+    QCOMPARE(r.footnotes.size(), 1);
+    QCOMPARE(r.footnotes.at(0).html, QStringLiteral("A real note."));
+    QVERIFY(r.html.contains(QLatin1String("mine")));
+    QVERIFY(!r.html.contains(QLatin1String("A real note.")));
+    QVERIFY(!r.html.contains(QChar(0x01)));
+  }
+
+  // No page is left with the renderer's own mark in it.
+  void noMarkIsLeftInAPageWithFootnotes() {
+    const RenderResult r = renderMarkdown(
+        QStringLiteral("> Quoted.[^a]\n\nText.\n\n[^a]: Note.\n"));
+    QCOMPARE(r.footnotes.size(), 1);
+    QVERIFY(!r.html.contains(QChar(0x01)));
+    QVERIFY(!r.footnotes.at(0).html.contains(QChar(0x01)));
   }
 
   // --- Outline ---------------------------------------------------------

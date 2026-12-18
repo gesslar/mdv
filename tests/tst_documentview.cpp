@@ -2936,6 +2936,29 @@ private slots:
     QVERIFY(browserOf(view)->document()->size().height() > before + 180);
   }
 
+  // A picture in a footnote is first on the page when its bar is opened.
+  // Drawn again after that, it shows after a reload like any other.
+  void aChangedImageInAFootnoteShowsAfterAReload() {
+    const QString picture = dir() + QStringLiteral("/chart.png");
+    const auto draw = [&](int size) {
+      QImage drawn(size, size, QImage::Format_RGB32);
+      drawn.fill(Qt::red);
+      QVERIFY(drawn.save(picture));
+    };
+    draw(20);
+    const QByteArray text = "Tea.[^tea]\n\n" + longDocument(6, 6) +
+                            "\n[^tea]: A chart: ![chart](chart.png)\n";
+    DocumentView *view = open(text);
+    view->setFootnotesExpanded(true);
+    QTest::qWait(50);
+    const qreal before = browserOf(view)->document()->size().height();
+    draw(220);
+    reloadWith(view, text, false);
+    if(QTest::currentTestFailed()) return;
+    QVERIFY(view->footnotesExpanded());
+    QVERIFY(browserOf(view)->document()->size().height() > before + 180);
+  }
+
   // Taken off the page, drawn again, and put back.
   void anImageThatComesBackIsTheNewOne() {
     const QString picture = dir() + QStringLiteral("/chart.png");

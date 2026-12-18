@@ -1810,6 +1810,9 @@ void DocumentView::refreshFootnotes() {
   m_pageHtml = pageHtml(m_bodyHtml);
   m_browser->setHtml(m_pageHtml);
   QTextDocument *doc = m_browser->document();
+  // A picture in a note is first loaded when its note is first shown: its
+  // version on disk is noted now, for a reload to find it changed by.
+  noteImages(doc);
   applyHeadingSizes(doc);
   m_headingYDirty = true;
   m_propertiesLength = propertiesLength();
