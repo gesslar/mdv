@@ -248,7 +248,7 @@ private slots:
     QCOMPARE(d.size(), d.sizeHint());
     d.winId();  // created here, unless it was already
     QCOMPARE(d.windowHandle()->size(), d.size());
-#if !defined(Q_OS_WIN)
+#ifndef Q_OS_WIN
     const PreferencesDialog fresh;
     QVERIFY(!fresh.testAttribute(Qt::WA_WState_Created));
 #endif
@@ -612,7 +612,8 @@ private slots:
   void importingSomethingThatIsNotAThemeIsRefusedWithAReason() {
     const Controls c(dialog());
     const QString src = themeFile(QStringLiteral("junk.json"), "{\"a\":1}");
-    bool asked = false, warned = false;
+    bool asked = false;
+    bool warned = false;
     QString message;
     answerNextFileDialog(src, &asked);
     answerNextMessageBox(QMessageBox::Ok, &warned, &message);
@@ -1159,7 +1160,8 @@ private slots:
   void importingAFileThatIsNoGrammarSaysWhy() {
     const QString src =
         writeFile(m_dir, QStringLiteral("junk.json"), "{\"a\":1}");
-    bool asked = false, warned = false;
+    bool asked = false;
+    bool warned = false;
     QString message;
     answerNextFileDialog(src, &asked);
     answerNextMessageBox(QMessageBox::Ok, &warned, &message);
@@ -1176,7 +1178,8 @@ private slots:
     writeFile(UserGrammars::dir(), name, grammarJson("Old"));
     const QString src = writeFile(m_dir, name, grammarJson("New"));
     reopen();
-    bool asked = false, confirm = false;
+    bool asked = false;
+    bool confirm = false;
     answerNextFileDialog(src, &asked);
     answerNextMessageBox(QMessageBox::No, &confirm);
     pushButton(dialog(), QStringLiteral("Import..."))->click();

@@ -66,7 +66,7 @@ inline void prepareEnvironment(const char *appName) {
   qputenv("XDG_CONFIG_HOME", (root + QStringLiteral("/config")).toUtf8());
   qputenv("XDG_DATA_HOME", (root + QStringLiteral("/data")).toUtf8());
   qputenv("XDG_CACHE_HOME", (root + QStringLiteral("/cache")).toUtf8());
-#if !defined(Q_OS_LINUX)
+#ifndef Q_OS_LINUX
   // No XDG off Linux; Qt's test mode moves the standard paths to a "qttest"
   // location instead. That location is fixed per user, not per run — the
   // per-process organization name below is what keeps runs apart there, and
@@ -91,7 +91,7 @@ inline void prepareEnvironment(const char *appName) {
 // they are not removed with it. Delete this run's own folders; on Linux there
 // is nothing to do. Only ever removes a folder named after this process.
 inline void removeLeftovers() {
-#if !defined(Q_OS_LINUX)
+#ifndef Q_OS_LINUX
   const QString org = QCoreApplication::organizationName();
   if(!org.startsWith(QStringLiteral("mdv-tests-"))) return;
   for(const auto where :
@@ -121,6 +121,12 @@ public:
 };
 inline void setAnimations(bool on) { TestStyle::animations = on; }
 
+// Gives the application the style above. The application owns it from here
+// and deletes it, which the analyzer can't see into Qt to know.
+// NOLINTBEGIN(clang-analyzer-cplusplus.NewDeleteLeaks)
+inline void useTestStyle() { QApplication::setStyle(new TestStyle); }
+// NOLINTEND(clang-analyzer-cplusplus.NewDeleteLeaks)
+
 // Wipe persisted state between test cases: all settings, all imported themes
 // and grammars, and the active theme back to the default.
 inline void resetState() {
@@ -145,7 +151,7 @@ inline void resetState() {
 // added constructors taking QPointF and deprecated the QPoint ones; earlier
 // versions only have QPoint. Passing dragPos(p) compiles cleanly on both.
 #if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
-inline QPointF dragPos(const QPoint &p) { return QPointF(p); }
+inline QPointF dragPos(const QPoint &p) { return {p}; }
 #else
 inline QPoint dragPos(const QPoint &p) { return p; }
 #endif
@@ -207,7 +213,7 @@ inline void answerNextMessageBox(QMessageBox::StandardButton button,
 // Arm it *before* the action that opens the dialog, because that action
 // blocks until the dialog closes.
 template <typename T, typename F>
-inline void onNextModal(F act, bool *seen = nullptr) {
+inline void onNextModal(const F &act, bool *seen = nullptr) {
   auto *timer = new QTimer(qApp);
   timer->setInterval(10);
   auto *ticks = new int(0);
@@ -265,7 +271,7 @@ inline void showSized(QWidget *w, int width = 900, int height = 600) {
   int main(int argc, char **argv) {                                            \
     mdvtest::prepareEnvironment(#TestClass);                                   \
     QApplication app(argc, argv);                                              \
-    QApplication::setStyle(new mdvtest::TestStyle);                            \
+    mdvtest::useTestStyle();                                                   \
     TestClass tc;                                                              \
     const int result = QTest::qExec(&tc, argc, argv);                          \
     mdvtest::removeLeftovers();                                                \

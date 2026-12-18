@@ -40,8 +40,8 @@ private slots:
   void followsAPlace() {
     QFETCH(QString, before);
     QFETCH(QString, after);
-    const int from = int(before.indexOf(u'|'));
-    const int to = int(after.indexOf(u'|'));
+    const int from = static_cast<int>(before.indexOf(u'|'));
+    const int to = static_cast<int>(after.indexOf(u'|'));
     const auto found =
         LineMap(before.remove(u'|'), after.remove(u'|')).find(from);
     QCOMPARE(found.value_or(-1), to);

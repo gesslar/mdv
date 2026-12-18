@@ -5,6 +5,7 @@
 #include <QRandomGenerator>
 #include <QTextBlock>
 #include <QTextDocument>
+#include <array>
 
 #include "ContentTheme.h"
 #include "Markdown.h"
@@ -197,11 +198,11 @@ private slots:
     QTest::addColumn<QString>("nothing");
     QTest::addColumn<bool>("before");
     QTest::addColumn<bool>("after");
-    const std::pair<const char *, const char *> kinds[] = {
+    const auto kinds = std::to_array<std::pair<const char *, const char *>>({
         {"anchors", "<a name=\"%1\"></a>"},
         {"divs", "<div id=\"%1\"></div>"},
         {"comments", "<!-- %1 -->"},
-    };
+    });
     for(const auto &[name, html] : kinds) {
       const QString nothing = QString::fromLatin1(html);
       QTest::addRow("%s before", name) << nothing << true << false;
@@ -254,7 +255,7 @@ private slots:
   void anyEditGivesTheFreshPage() {
     QRandomGenerator random(20261213);
     const auto upTo = [&](qsizetype n) {
-      return int(random.bounded(int(n)));
+      return random.bounded(static_cast<int>(n));
     };
     QStringList blocks = everything(8);
     const QStringList spare = everything(40).mid(80) +

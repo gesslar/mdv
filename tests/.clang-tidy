@@ -1,0 +1,15 @@
+# clang-tidy for the tests: everything the project's .clang-tidy says, less
+# what doesn't suit a test.
+InheritParentConfig: true
+Checks: >
+  -readability-convert-member-functions-to-static,
+  -modernize-raw-string-literal
+
+# readability-convert-member-functions-to-static is off because a Qt test is
+# a slot of its test class whether or not it uses the object: that is how the
+# test runner finds it.
+#
+# modernize-raw-string-literal is off because Qt's moc reads each test file
+# to find its test class, and loses its place in some raw strings: one whose
+# text ends in a quote, R"({"a":")", leaves it finding no class at all, and
+# the test doesn't link. Written with escapes, every string is one it reads.

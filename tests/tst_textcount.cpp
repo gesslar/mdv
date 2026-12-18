@@ -2,7 +2,7 @@
 // reader sees them, and code points where those differ.
 
 #include <QElapsedTimer>
-#include <QtTest>
+#include <QTest>
 
 #include "TestSupport.h"
 #include "TextCount.h"

@@ -3,6 +3,7 @@
 // reload, find, and the code-block copy button.
 
 #include <algorithm>
+#include <array>
 #include <functional>
 
 #include <QClipboard>
@@ -59,6 +60,13 @@ class TestDocumentView : public QObject {
 
   QString m_dir;
   int m_serial = 0;
+
+  // What is selected in a view, counted. With nothing selected every count
+  // is -1, which no test expects.
+  static mdv::TextCount selected(const DocumentView *view) {
+    return view->selectionCount().value_or(
+        mdv::TextCount{.words = -1, .characters = -1, .codePoints = -1});
+  }
 
   // A fresh directory per test case, so files never leak between cases.
   QString dir() const { return m_dir; }
@@ -327,8 +335,11 @@ private slots:
     DocumentView *view = open("| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n");
     QTextTable *table = nullptr;
     for(QTextFrame *f : browserOf(view)->document()->rootFrame()->childFrames())
-      if((table = qobject_cast<QTextTable *>(f))) break;
-    QVERIFY(table);
+      if(auto *found = qobject_cast<QTextTable *>(f)) {
+        table = found;
+        break;
+      }
+    if(table == nullptr) QFAIL("the page has no table");
     QCOMPARE(table->rows(), 3);
     QCOMPARE(table->columns(), 2);
     QCOMPARE(table->cellAt(2, 1).firstCursorPosition().block().text(),
@@ -2168,7 +2179,7 @@ private slots:
     view->setPropertiesExpanded(true);
     QVERIFY(findReadoutOf(view) != none);
     QCOMPARE(browserOf(view)->extraSelections().size(), 1);
-    QCOMPARE(browserOf(view)->extraSelections()[0].cursor.selectedText(),
+    QCOMPARE(browserOf(view)->extraSelections().at(0).cursor.selectedText(),
              QStringLiteral("Harbour"));
   }
 
@@ -2288,11 +2299,11 @@ private slots:
     // The reload debounce is the view's own 120 ms single-shot timer; it is
     // "pending" whenever a reload (or a retry) is queued.
     auto reloadPending = [&] {
-      for(const QTimer *t : view->findChildren<QTimer *>())
-        if(t->parent() == view && t->isSingleShot() && t->isActive() &&
-           t->interval() == 120)
-          return true;
-      return false;
+      return std::ranges::any_of(
+          view->findChildren<QTimer *>(), [&](const QTimer *t) {
+            return t->parent() == view && t->isSingleShot() && t->isActive() &&
+                   t->interval() == 120;
+          });
     };
 
     QVERIFY(QFile::setPermissions(path, QFileDevice::Permissions()));
@@ -2366,7 +2377,9 @@ private slots:
     DocumentView *view = open("# Start\n");
     QTest::qWait(50);
     int updates = 0;
-    connect(view, &DocumentView::headingsChanged, this, [&] {
+    // Ends the connection with this test, as the variable it writes to ends.
+    const QObject scope;
+    connect(view, &DocumentView::headingsChanged, &scope, [&] {
       ++updates;
     });
     int writes = 0;
@@ -2396,7 +2409,9 @@ private slots:
     DocumentView *view = open("# Start\n");
     QTest::qWait(50);
     bool blank = false;
-    connect(view, &DocumentView::headingsChanged, this, [&] {
+    // Ends the connection with this test, as the variable it writes to ends.
+    const QObject scope;
+    connect(view, &DocumentView::headingsChanged, &scope, [&] {
       blank |= browserOf(view)->toPlainText().trimmed().isEmpty();
     });
     for(int i = 0; i < 4; ++i) {
@@ -2529,13 +2544,13 @@ private slots:
   void aChangedImageShowsAfterAReload_data() {
     QTest::addColumn<QByteArray>("image");
     QTest::addColumn<bool>("textToo");
-    const std::pair<const char *, QByteArray> images[] = {
+    const auto images = std::to_array<std::pair<const char *, QByteArray>>({
         {"markdown", "![chart](my%20chart.png)"},
         {"double quotes", "<img src=\"my chart.png\">"},
         {"single quotes", "<img src='my chart.png'>"},
         {"no quotes", "<img alt=x src=my%20chart.png>"},
         {"in a table", "| a |\n| - |\n| ![chart](my%20chart.png) |"},
-    };
+    });
     for(const auto &[name, image] : images) {
       QTest::addRow("%s", name) << image << false;
       QTest::addRow("%s, and the text elsewhere", name) << image << true;
@@ -2589,7 +2604,7 @@ private slots:
   QString copyLinkAt(DocumentView *view, const QString &text) {
     QTextBrowser *b = browserOf(view);
     QTextCursor mid(b->document());
-    mid.setPosition(positionOf(view, text) + int(text.size()) / 2);
+    mid.setPosition(positionOf(view, text) + static_cast<int>(text.size()) / 2);
     QString copied = QStringLiteral("<no menu>");
     QTimer::singleShot(100, this, [&copied] {
       auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
@@ -2651,12 +2666,13 @@ private slots:
   // renaming a new version over it, which is how most programs save.
   static bool isHeldOpen(const QString &path, bool *known) {
     *known = true;
-#if defined(Q_OS_LINUX)
+#ifdef Q_OS_LINUX
     const QString wanted = QFileInfo(path).canonicalFilePath();
     const QDir fds(QStringLiteral("/proc/self/fd"));
-    for(const QString &fd : fds.entryList(QDir::Files | QDir::System))
-      if(QFile::symLinkTarget(fds.filePath(fd)) == wanted) return true;
-    return false;
+    return std::ranges::any_of(
+        fds.entryList(QDir::Files | QDir::System), [&](const QString &fd) {
+          return QFile::symLinkTarget(fds.filePath(fd)) == wanted;
+        });
 #elif defined(Q_OS_WIN)
     const QString aside = path + QStringLiteral(".aside");
     if(!QFile::rename(path, aside)) return true;
@@ -3862,23 +3878,23 @@ private slots:
 
     QVERIFY(select(QStringLiteral("abcdefghij")));
     QTRY_VERIFY(view->selectionCount().has_value());
-    QCOMPARE(view->selectionCount()->characters, 10);
-    QCOMPARE(view->selectionCount()->words, 1);
-    QCOMPARE(view->selectionCount()->codePoints, 10);
-    QVERIFY(changed.size() >= 1);
+    QCOMPARE(selected(view).characters, 10);
+    QCOMPARE(selected(view).words, 1);
+    QCOMPARE(selected(view).codePoints, 10);
+    QVERIFY(!changed.empty());
 
     QVERIFY(select(QString::fromUtf8("\xF0\x9F\x87\xA8\xF0\x9F\x87\xA6")));
-    QTRY_COMPARE(view->selectionCount()->codePoints, 2);
-    QCOMPARE(view->selectionCount()->characters, 1);
+    QTRY_COMPARE(selected(view).codePoints, 2);
+    QCOMPARE(selected(view).characters, 1);
 
     QVERIFY(select(QStringLiteral("text here")));
-    QTRY_COMPARE(view->selectionCount()->words, 2);
-    QCOMPARE(view->selectionCount()->characters, 9);
+    QTRY_COMPARE(selected(view).words, 2);
+    QCOMPARE(selected(view).characters, 9);
 
     // Over the end of a line: the break isn't a character.
     b->selectAll();
-    QTRY_COMPARE(view->selectionCount()->words, 6);
-    QCOMPARE(view->selectionCount()->characters, 15 + 10 + 10);
+    QTRY_COMPARE(selected(view).words, 6);
+    QCOMPARE(selected(view).characters, 15 + 10 + 10);
 
     QTextCursor none = b->textCursor();
     none.clearSelection();
@@ -3897,12 +3913,12 @@ private slots:
     QTRY_COMPARE(view->documentCount().characters, 13);
     b->selectAll();
     QTRY_VERIFY(view->selectionCount().has_value());
-    QCOMPARE(view->selectionCount()->characters, 13);
+    QCOMPARE(selected(view).characters, 13);
 
     DocumentView *code = open("```\nabc  \n```\n", QStringLiteral("code.md"));
     browserOf(code)->selectAll();
     QTRY_VERIFY(code->selectionCount().has_value());
-    QCOMPARE(code->selectionCount()->characters, 5);
+    QCOMPARE(selected(code).characters, 5);
   }
 
   // Selecting a callout's title doesn't count the icon in front of it, or
@@ -3913,30 +3929,30 @@ private slots:
     QTextBrowser *b = browserOf(view);
     b->selectAll();
     QTRY_VERIFY(view->selectionCount().has_value());
-    QCOMPARE(view->selectionCount()->words, 4);
-    QCOMPARE(view->selectionCount()->characters, 4 + 13);
-    QCOMPARE(view->selectionCount()->codePoints, 4 + 13);
+    QCOMPARE(selected(view).words, 4);
+    QCOMPARE(selected(view).characters, 4 + 13);
+    QCOMPARE(selected(view).codePoints, 4 + 13);
 
     // Started just after the icon, the selection has the space and not the
     // icon: the space still isn't counted. One character further in, there
     // is no space to leave out.
     const int title =
         b->document()->find(QStringLiteral("Note")).selectionStart();
-    const auto selected = [&](int from, int to) {
+    const auto select = [&](int from, int to) {
       QTextCursor cursor(b->document());
       cursor.setPosition(from);
       cursor.setPosition(to, QTextCursor::KeepAnchor);
       b->setTextCursor(cursor);
     };
-    selected(title - 1, title + 4);
-    QTRY_COMPARE(view->selectionCount()->characters, 4);
-    selected(title, title + 4);
-    QTRY_COMPARE(view->selectionCount()->characters, 4);
-    selected(title + 1, title + 4);
-    QTRY_COMPARE(view->selectionCount()->characters, 3);
+    select(title - 1, title + 4);
+    QTRY_COMPARE(selected(view).characters, 4);
+    select(title, title + 4);
+    QTRY_COMPARE(selected(view).characters, 4);
+    select(title + 1, title + 4);
+    QTRY_COMPARE(selected(view).characters, 3);
     // The space alone is nothing.
-    selected(title - 1, title);
-    QTRY_COMPARE(view->selectionCount()->characters, 0);
+    select(title - 1, title);
+    QTRY_COMPARE(selected(view).characters, 0);
   }
 
   // The count follows the file when it changes on disk, and a page read
