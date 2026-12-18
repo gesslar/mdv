@@ -2684,8 +2684,13 @@ private slots:
     // A place on the page is the heading there, and has no icon.
     QCOMPARE(tipAt(view, QStringLiteral("above")),
              QStringLiteral("On this page: Install it"));
+    // A place that isn't there is its name, struck through.
     QCOMPARE(tipAt(view, QStringLiteral("nowhere")),
-             QStringLiteral("Not on this page: #no-such-place"));
+             QStringLiteral("#no-such-place"));
+    QVERIFY(view->linkToolTip(middleOf(view, QStringLiteral("nowhere")))
+                .contains(QLatin1String("<s>#no-such-place</s>")));
+    QVERIFY(!view->linkToolTip(middleOf(view, QStringLiteral("above")))
+                 .contains(QLatin1String("<s>")));
     // A file is its whole path, worked out, as a click opens it.
     const QDir folder = QFileInfo(view->filePath()).absoluteDir();
     QCOMPARE(

@@ -51,8 +51,8 @@ The tooltip gives the heading a link goes to.
 
 - [Up to "A long address"](#a-long-address)
 - [Down to "Links to other files"](#links-to-other-files)
-- [To a place that isn't here](#no-such-heading), which goes nowhere, and
-  says so.
+- [To a place that isn't here](#no-such-heading), which goes nowhere: its
+  tooltip is the name it asks for, struck through.
 
 ## Links to other files
 

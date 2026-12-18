@@ -1072,13 +1072,21 @@ QString DocumentView::linkToolTip(const QPoint &position) const {
                        m_browser->devicePixelRatioF());
     break;
   case mdv::LinkTarget::Kind::Place: {
+    const QString name = QLatin1Char('#') + target.place;
+    // A place that isn't on the page is its name, struck through: the link
+    // goes nowhere, and that says so without a sentence to read.
+    if(!hasAnchor(target.place)) {
+      line =
+          QStringLiteral("<s>%1</s>")
+              .arg(
+                  font.elidedText(name, Qt::ElideRight, width).toHtmlEscaped());
+      break;
+    }
     const QString text = textAtPlace(target.place);
-    const QString says =
-        hasAnchor(target.place)
-            ? tr("On this page: %1")
-                  .arg(text.isEmpty() ? QLatin1Char('#') + target.place : text)
-            : tr("Not on this page: #%1").arg(target.place);
-    line = font.elidedText(says, Qt::ElideRight, width).toHtmlEscaped();
+    line = font.elidedText(
+                   tr("On this page: %1").arg(text.isEmpty() ? name : text),
+                   Qt::ElideRight, width)
+               .toHtmlEscaped();
     break;
   }
   case mdv::LinkTarget::Kind::File:
