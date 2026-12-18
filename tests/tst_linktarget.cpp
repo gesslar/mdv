@@ -30,6 +30,59 @@ class TestLinkTarget : public QObject {
   }
 
 private slots:
+  // A share is on another machine however its two slashes are written, and
+  // however they are spelled: mdv does not so much as ask after such a file,
+  // which would sign the reader in to whoever's machine it is.
+  void aShareIsAnotherMachineHoweverItsSlashesLean_data() {
+    QTest::addColumn<QString>("source");
+    QTest::addColumn<bool>("another");
+    const auto row = [](const char *source, bool another) {
+      QTest::newRow(source) << QString::fromLatin1(source) << another;
+    };
+    row("//server/share/pic.png", true);
+    row("\\\\server\\share\\pic.png", true);
+    row("/\\server/share/pic.png", true);
+    row("\\/server/share/pic.png", true);
+    row("/%5Cserver/share/pic.png", true);
+    row("%5C/server/share/pic.png", true);
+    row("%5C%5Cserver/share/pic.png", true);
+    row("file://server/share/pic.png", true);
+    row("file:////server/share/pic.png", true);
+    row("file:///%5Cserver/share/pic.png", true);
+    row("pics/pic.png", false);
+    row("/home/reader/pic.png", false);
+    row("file:///home/reader/pic.png", false);
+  }
+  void aShareIsAnotherMachineHoweverItsSlashesLean() {
+    QFETCH(QString, source);
+    QFETCH(bool, another);
+    QCOMPARE(mdv::namesAnotherMachine(source), another);
+  }
+
+  // And a link to one says so, whichever way its slashes lean.
+  void aLinkToAShareWithMixedSlashesKnowsItsMachine() {
+    for(const char *link : {"/%5Cserver/share/a.md", "%5C/server/share/a.md",
+                            "%5C%5Cserver%5Cshare%5Ca.md"}) {
+      const LinkTarget target = mdv::linkTarget(
+          QUrl(QString::fromLatin1(link)), QStringLiteral("/docs/page.md"));
+      QCOMPARE(target.kind, LinkTarget::Kind::File);
+      QCOMPARE(target.path, QStringLiteral("//server/share/a.md"));
+      QCOMPARE(target.machine, QStringLiteral("server"));
+    }
+  }
+
+  // A numbered address of the long kind keeps its brackets, without which
+  // its port is one more of its colons.
+  void aNumberedAddressKeepsItsBrackets() {
+    QCOMPARE(
+        mdv::shownAddress(QUrl(QStringLiteral("https://[::1]:8080/guide"))),
+        QStringLiteral("https://[::1]:8080/guide"));
+    QCOMPARE(mdv::shownAddress(QUrl(QStringLiteral("http://[2001:db8::2]/"))),
+             QStringLiteral("http://[2001:db8::2]/"));
+    QCOMPARE(mdv::shownAddress(QUrl(QStringLiteral("http://192.0.2.7:81/a"))),
+             QStringLiteral("http://192.0.2.7:81/a"));
+  }
+
   // --- Where a link goes -------------------------------------------------
 
   void aLinkIsOneOfFiveKinds_data() {
@@ -146,6 +199,11 @@ private slots:
     QCOMPARE(mdv::machineOf(QStringLiteral("\\\\server\\share\\a.md")),
              QStringLiteral("server"));
     QCOMPARE(mdv::machineOf(QStringLiteral("/home/reader/a.md")), QString());
+    // Windows reads two slashes of different kinds as a share's as well.
+    QCOMPARE(mdv::machineOf(QStringLiteral("/\\server/share/a.md")),
+             QStringLiteral("server"));
+    QCOMPARE(mdv::machineOf(QStringLiteral("\\/server/share/a.md")),
+             QStringLiteral("server"));
     QCOMPARE(mdv::machineOf(QStringLiteral("C:/Users/reader/a.md")), QString());
     QCOMPARE(mdv::rootOf(QStringLiteral("//server/share/a/b.md")),
              QStringLiteral("//server/share"));

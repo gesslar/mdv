@@ -40,10 +40,13 @@ QString canonicalPath(const QString &path) {
 
 namespace {
 
-// Whether <path> starts as a share does, with slashes either way.
+// Whether <path> starts as a share does: two slashes, each of them either
+// way. Windows takes "/\\server" and "\\/server" for "\\\\server" too.
 bool isShare(const QString &path) {
-  return path.startsWith(QLatin1String("//")) ||
-         path.startsWith(QLatin1String("\\\\"));
+  const auto slash = [](QChar c) {
+    return c == QLatin1Char('/') || c == QLatin1Char('\\');
+  };
+  return path.size() >= 2 && slash(path.at(0)) && slash(path.at(1));
 }
 
 }  // namespace
