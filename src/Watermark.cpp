@@ -1,6 +1,7 @@
 #include "Watermark.h"
 
 #include <algorithm>
+#include <array>
 
 #include <QAction>
 #include <QFont>
@@ -59,19 +60,17 @@ QStringList Watermark::keyCaps(const QKeySequence &shortcut) {
   const QKeyCombination keys = shortcut[0];
   QStringList caps;
 #ifdef Q_OS_MACOS
-  constexpr Qt::KeyboardModifier kOrder[] = {Qt::MetaModifier, Qt::AltModifier,
-                                             Qt::ShiftModifier,
-                                             Qt::ControlModifier};
+  constexpr std::array kOrder = {Qt::MetaModifier, Qt::AltModifier,
+                                 Qt::ShiftModifier, Qt::ControlModifier};
 #else
-  constexpr Qt::KeyboardModifier kOrder[] = {
-      Qt::MetaModifier, Qt::ControlModifier, Qt::AltModifier,
-      Qt::ShiftModifier};
+  constexpr std::array kOrder = {Qt::MetaModifier, Qt::ControlModifier,
+                                 Qt::AltModifier, Qt::ShiftModifier};
 #endif
   for(const Qt::KeyboardModifier modifier : kOrder) {
     if(!keys.keyboardModifiers().testFlag(modifier)) continue;
     // A modifier on its own comes out as "Ctrl+", or "⌘" on macOS.
-    QString name =
-        QKeySequence(int(modifier)).toString(QKeySequence::NativeText);
+    QString name = QKeySequence(static_cast<int>(modifier))
+                       .toString(QKeySequence::NativeText);
     if(name.size() > 1 && name.endsWith(QLatin1Char('+'))) name.chop(1);
     caps.append(name);
   }
@@ -123,7 +122,7 @@ void Watermark::paintEvent(QPaintEvent *) {
   QList<QStringList> caps;
   for(const Hint &hint : hints) {
     caps.append(keyCaps(hint.action->shortcut()));
-    qreal width = plusWidth * qreal(caps.last().size() - 1);
+    qreal width = plusWidth * static_cast<qreal>(caps.last().size() - 1);
     for(const QString &cap : std::as_const(caps.last())) width += capWidth(cap);
     keysWidth = std::max(keysWidth, width);
     textWidth = std::max(textWidth, text.horizontalAdvance(hint.text));
@@ -131,13 +130,13 @@ void Watermark::paintEvent(QPaintEvent *) {
   const qreal gap = 36;
   const qreal margin = 24;
   const qreal rowsWidth = textWidth + gap + keysWidth;
-  const qreal rowsHeight = rowHeight * qreal(hints.size());
+  const qreal rowsHeight = rowHeight * static_cast<qreal>(hints.size());
 
   // Give up what doesn't fit, the logo first: a split can be a narrow strip.
   const bool showRows = !hints.isEmpty() && rowsWidth + 2 * margin <= width() &&
                         rowsHeight + 2 * margin <= height();
   const qreal below = showRows ? rowsHeight + 2 * margin : 0;
-  const int logo = int(
+  const int logo = static_cast<int>(
       std::min({200.0, width() - 2 * margin, height() - 2 * margin - below}));
   const bool showLogo = logo >= 72;
 

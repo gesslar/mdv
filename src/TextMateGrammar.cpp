@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <optional>
+#include <ranges>
 #include <utility>
 #include <vector>
 
@@ -25,7 +26,7 @@
 
 namespace {
 
-using Theme = KSyntaxHighlighting::Theme;
+using KSyntaxHighlighting::Theme;
 using Style = TextMateGrammar::Style;
 using MaybeStyle = std::optional<Style>;
 
@@ -102,10 +103,10 @@ MaybeStyle styleForScope(const QString &scope) {
 
   // A name may hold several scopes; the last is the most specific.
   const QStringList scopes = scope.split(u' ', Qt::SkipEmptyParts);
-  for(auto it = scopes.crbegin(); it != scopes.crend(); ++it) {
+  for(const auto &scope : std::views::reverse(scopes)) {
     for(const auto &[prefix, style] : styles) {
-      if(it->startsWith(prefix) &&
-         (it->size() == prefix.size() || it->at(prefix.size()) == u'.'))
+      if(scope.startsWith(prefix) &&
+         (scope.size() == prefix.size() || scope.at(prefix.size()) == u'.'))
         return style;
     }
   }
@@ -178,7 +179,8 @@ Selector parseSelector(const QString &text) {
   // The whole selector goes, since a group can hold commas of its own.
   if(text.contains(u'(') || text.contains(u')') || text.contains(u'|'))
     return out;
-  for(const QString &piece : text.split(u',', Qt::SkipEmptyParts)) {
+  for(const auto all = text.split(u',', Qt::SkipEmptyParts);
+      const QString &piece : all) {
     QString rest = piece.trimmed();
     SelectorPart part;
     if(rest.size() > 1 && rest.at(1) == u':' &&
@@ -188,7 +190,8 @@ Selector parseSelector(const QString &text) {
     }
     QStringList *into = &part.path;
     static const QRegularExpression space(QStringLiteral("\\s+"));
-    for(QString token : rest.split(space, Qt::SkipEmptyParts)) {
+    for(const auto all = rest.split(space, Qt::SkipEmptyParts);
+        QString token : all) {
       if(token.startsWith(u'-')) {
         part.excluded.append(QStringList());
         into = &part.excluded.last();
@@ -227,10 +230,9 @@ std::optional<bool> selectorMatches(const Selector &selector,
   for(const SelectorPart &part : selector) {
     if(!pathMatches(part.path, scopes)) continue;
     const bool excluded =
-        std::any_of(part.excluded.cbegin(), part.excluded.cend(),
-                    [&](const QStringList &path) {
-                      return !path.isEmpty() && pathMatches(path, scopes);
-                    });
+        std::ranges::any_of(part.excluded, [&](const QStringList &path) {
+          return !path.isEmpty() && pathMatches(path, scopes);
+        });
     if(!excluded) first = first.value_or(false) || part.first;
   }
   return first;
@@ -246,9 +248,10 @@ struct Line {
 
   QRegularExpressionMatch search(const TextMateRegex &re, qsizetype from,
                                  qsizetype anchor) {
-    if(const auto it = found.constFind(&re); it != found.cend()) {
-      if(!it->hasMatch() || it->capturedStart() >= from) return *it;
-    }
+    if(const auto it = found.constFind(&re);
+       (it != found.cend()) && (!it->hasMatch() || it->capturedStart() >= from))
+      return *it;
+
     const QRegularExpressionMatch m =
         re.expression(first, from == anchor).match(text, from);
     if(!re.usesAnchor()) found.insert(&re, m);
@@ -290,7 +293,8 @@ public:
       if(selector.isEmpty() || !it->isObject()) continue;
       const QJsonObject group{
           {QLatin1String("patterns"), QJsonArray{it->toObject()}}};
-      m_injections.push_back({selector, addRule(group, m_base->repository)});
+      m_injections.push_back(
+          {.selector = selector, .rule = addRule(group, m_base->repository)});
     }
     // Grammars of their own.
     for(const QJsonObject &injection : injections) {
@@ -301,7 +305,8 @@ public:
       const Selector selector = parseSelector(
           injection.value(QLatin1String("injectionSelector")).toString());
       if(selector.isEmpty()) continue;
-      m_injections.push_back({selector, addGrammar(injection)});
+      m_injections.push_back(
+          {.selector = selector, .rule = addGrammar(injection)});
     }
   }
 
@@ -496,7 +501,7 @@ Rule *TextMateGrammar::Private::included(const QString &include,
 const QList<Rule *> &TextMateGrammar::Private::childrenOf(Rule *rule) {
   if(!rule->children) {
     QList<Rule *> children;
-    for(const QJsonValue value : std::as_const(rule->patterns)) {
+    for(const auto &value : std::as_const(rule->patterns)) {
       const QJsonObject json = value.toObject();
       if(json.value(QLatin1String("disabled")).toVariant().toBool()) continue;
       const QJsonValue include = json.value(QLatin1String("include"));
@@ -670,10 +675,9 @@ void TextMateGrammar::Private::readFrom(Run &run, Line &line, qsizetype pos,
         }
       } else {
         // The same rule already began right here, perhaps with others since.
-        const bool again =
-            std::any_of(stack.cbegin(), stack.cend(), [&](const Frame &frame) {
-              return frame.rule == winner && frame.enteredAt == pos;
-            });
+        const bool again = std::ranges::any_of(stack, [&](const Frame &frame) {
+          return frame.rule == winner && frame.enteredAt == pos;
+        });
         if(!advanced && (again || top.rule == winner)) break;
         stack.append(Frame{.rule = winner,
                            .style = style,

@@ -126,7 +126,7 @@ QString ContentTheme::spacing(const QString &key) const {
   return m_spacing.value(key);
 }
 
-QString ContentTheme::fontValue(const QString &key) const {
+QString ContentTheme::fontValue(const QString &key) {
   // Placeholder keys arrive as "fonts.prose" or "fonts.prose.size".
   // QSettings treats '/' as a group separator, so we only convert the
   // *first* dot (the section/key boundary) — leaving any further dots
@@ -135,7 +135,7 @@ QString ContentTheme::fontValue(const QString &key) const {
   // where PreferencesDialog::saveToSettings actually writes it.
   // Blindly replacing every dot would mis-route it to a non-existent
   // "fonts/prose/size" subgroup.
-  const int firstDot = key.indexOf(QLatin1Char('.'));
+  const qsizetype firstDot = key.indexOf(QLatin1Char('.'));
   const QString settingsKey =
       (firstDot < 0) ? key
                      : QStringLiteral("%1/%2").arg(key.left(firstDot),
@@ -157,7 +157,7 @@ QString ContentTheme::fontValue(const QString &key) const {
   if(key == "fonts.mono") {
     // Windows and macOS have no font called "monospace", and Qt would fall
     // back to a proportional one, so name one that ships with the system.
-#if defined(Q_OS_WIN)
+#ifdef Q_OS_WIN
     return QStringLiteral("Consolas");
 #elif defined(Q_OS_MACOS)
     return QStringLiteral("Menlo");
@@ -221,7 +221,7 @@ QString ContentTheme::qss() const {
     out.append(tpl.mid(pos, m.capturedStart() - pos));
     // "@{a|b}" is a, or b where the theme doesn't set a.
     QString value;
-    for(const QString &key : m.captured(1).split(u'|')) {
+    for(const auto all = m.captured(1).split(u'|'); const QString &key : all) {
       value = resolveKey(key.trimmed());
       if(!value.isEmpty()) break;
     }
@@ -257,7 +257,7 @@ bool ContentTheme::forgetMissingThemes() {
 
   QSettings s;
   bool changed = false;
-  for(const QString &key : themeSettingKeys()) {
+  for(const auto all = themeSettingKeys(); const QString &key : all) {
     const QString id = s.value(key).toString();
     if(id.isEmpty() || isBundled(id) || QFile::exists(userThemePath(id)))
       continue;

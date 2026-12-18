@@ -226,16 +226,29 @@ format-check:
 theme-check:
 	python3 scripts/theme-contrast.py resources/themes/*.content.json
 
+# Both fail on any message, so that CI (the "Lint" job in Quality.yml) keeps
+# the tree clean. .clang-tidy makes clang-tidy's warnings errors; clazy has no
+# such switch, so its output is searched.
+#
+# run-clang-tidy (in the same package as clang-tidy) checks the files in
+# parallel. It takes each file as a pattern to find in the compile DB.
 tidy: build
-	clang-tidy -p $(DEV_DIR) $(LINT_CPP)
+	run-clang-tidy -quiet -p $(DEV_DIR) $(LINT_CPP)
 
 # clazy ships clazy-standalone, a LibTooling driver that reads the same compile
 # DB. level1 is the sane default tier (level0 = safest, level2 = noisier).
 # No-ops with a hint if clazy isn't installed.
 clazy: build
-	@command -v clazy-standalone >/dev/null 2>&1 \
-	  && clazy-standalone -p $(DEV_DIR) -checks=level1 $(LINT_CPP) \
-	  || echo "clazy-standalone not found — install clazy for Qt-specific checks"
+	@if ! command -v clazy-standalone >/dev/null 2>&1; then \
+	  echo "clazy-standalone not found — install clazy for Qt-specific checks"; \
+	  exit 0; \
+	fi; \
+	out=$$(clazy-standalone -p $(DEV_DIR) -checks=level1 $(LINT_CPP) 2>&1); \
+	status=$$?; \
+	printf '%s\n' "$$out"; \
+	if [ $$status -ne 0 ] || printf '%s' "$$out" | grep -q 'warning:'; then \
+	  echo "clazy: messages above"; exit 1; \
+	fi
 
 lint: format-check theme-check tidy clazy
 

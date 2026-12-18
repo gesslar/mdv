@@ -478,7 +478,8 @@ void PreferencesDialog::reload() {
   // in a previous session (or in this one) are reflected, then select the
   // persisted choices.
   QStringList saved;
-  for(const QString &key : ContentTheme::themeSettingKeys())
+  for(const auto all = ContentTheme::themeSettingKeys();
+      const QString &key : all)
     saved << s.value(key, ContentTheme::defaultThemeFor(key)).toString();
   showThemes(saved);
   updateThemeMode();
@@ -544,7 +545,8 @@ void PreferencesDialog::saveThemeSelection() {
   // is taken as it is.
   const bool sameFolder = m_folder == UserContent::dir();
   const QStringList keys = ContentTheme::themeSettingKeys();
-  QComboBox *const pickers[] = {m_themeCombo, m_lightCombo, m_darkCombo};
+  const std::array<QComboBox *, 3> pickers = {m_themeCombo, m_lightCombo,
+                                              m_darkCombo};
   for(int i = 0; i < 3; ++i) {
     if(sameFolder && !m_missingTheme[i].isEmpty()) continue;
     s.setValue(keys[i], pickers[i]->currentData().toString());
@@ -600,7 +602,8 @@ void PreferencesDialog::populateThemeCombo(const QString &selectId) {
   // updateThemeButtons() mid-rebuild; we call it explicitly at the end.
   const QSignalBlocker blocker(m_themeCombo);
   m_themeCombo->clear();
-  for(const QString &id : ContentTheme::availableThemes(m_folder)) {
+  for(const auto all = ContentTheme::availableThemes(m_folder);
+      const QString &id : all) {
     m_themeCombo->addItem(ContentTheme::displayNameFor(id, m_folder), id);
   }
   // findData == -1 (theme was deleted) leaves the combo on index 0, the
@@ -616,7 +619,8 @@ void PreferencesDialog::populateTypedCombo(QComboBox *combo,
                                            const QString &selectId) {
   const QSignalBlocker blocker(combo);
   combo->clear();
-  for(const QString &id : ContentTheme::availableThemes(m_folder)) {
+  for(const auto all = ContentTheme::availableThemes(m_folder);
+      const QString &id : all) {
     if(ContentTheme::typeFor(id, m_folder) == type) {
       combo->addItem(ContentTheme::displayNameFor(id, m_folder), id);
     }
@@ -710,12 +714,13 @@ void PreferencesDialog::deleteThemeFromCombo(QComboBox *combo) {
   // setting that really stored the deleted theme is rewritten; nothing else
   // in the dialog is committed. If the box shows a folder that isn't in use
   // yet, the saved choice is a theme in another folder, and still there.
-  QComboBox *const pickers[] = {m_themeCombo, m_lightCombo, m_darkCombo};
+  const std::array<QComboBox *, 3> pickers = {m_themeCombo, m_lightCombo,
+                                              m_darkCombo};
   const QStringList keys = ContentTheme::themeSettingKeys();
   QSettings s;
   const bool inUse = m_folder == UserContent::dir();
   bool storedChoiceChanged = false;
-  QString selection[3];
+  std::array<QString, 3> selection;
   for(int i = 0; i < 3; ++i) {
     const QString fallback = ContentTheme::defaultThemeFor(keys[i]);
     if(inUse && s.value(keys[i]).toString() == id) {
@@ -756,7 +761,7 @@ void PreferencesDialog::refreshThemeFromCombo(QComboBox *combo,
 void PreferencesDialog::showThemes(const QStringList &wanted) {
   const QStringList available = ContentTheme::availableThemes(m_folder);
   const QStringList keys = ContentTheme::themeSettingKeys();
-  QString selection[3];
+  std::array<QString, 3> selection;
   for(int i = 0; i < 3; ++i) {
     const bool found = available.contains(wanted[i]);
     selection[i] = found ? wanted[i] : ContentTheme::defaultThemeFor(keys[i]);
@@ -769,7 +774,8 @@ void PreferencesDialog::showThemes(const QStringList &wanted) {
 
 void PreferencesDialog::showLanguages() {
   m_languages->setRowCount(0);
-  for(const UserGrammars::File &file : UserGrammars::files(m_folder)) {
+  for(const auto all = UserGrammars::files(m_folder);
+      const UserGrammars::File &file : all) {
     const int row = m_languages->rowCount();
     m_languages->insertRow(row);
     const bool usable = file.problem.isEmpty();
@@ -864,7 +870,8 @@ void PreferencesDialog::useTypedContentFolder() {
   // Each picker keeps its selection if the new folder has that theme too. One
   // standing in for a theme the last folder didn't have tries for that theme
   // again, so going back to the old folder brings it back.
-  QComboBox *const pickers[] = {m_themeCombo, m_lightCombo, m_darkCombo};
+  const std::array<QComboBox *, 3> pickers = {m_themeCombo, m_lightCombo,
+                                              m_darkCombo};
   QStringList wanted;
   for(int i = 0; i < 3; ++i)
     wanted << (m_missingTheme[i].isEmpty()

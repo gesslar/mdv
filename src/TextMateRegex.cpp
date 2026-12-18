@@ -258,14 +258,14 @@ private:
       const QString codes = braces();
       if(!codes.contains(u' ')) break;
       QString members;
-      for(const QString &code : codes.split(u' ', Qt::SkipEmptyParts))
+      for(const auto all = codes.split(u' ', Qt::SkipEmptyParts);
+          const QString &code : all)
         members += QStringLiteral("\\x{%1}").arg(code);
       return members;
     }
     case u'p': {
       const QString name = braces();
-      const QString members =
-          property(name.startsWith(u'^') ? name.mid(1) : name);
+      QString members = property(name.startsWith(u'^') ? name.mid(1) : name);
       if(members.isEmpty()) break;
       if(!name.startsWith(u'^')) return members;
       if(members.startsWith(u'\\')) return u"\\P" + members.mid(2);

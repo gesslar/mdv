@@ -104,7 +104,7 @@ struct Item {
 QList<Item> itemsOf(const QTextFrame *frame) {
   QList<Item> items;
   for(auto it = frame->begin(); it != frame->end(); ++it)
-    items << Item{it.currentBlock(), it.currentFrame()};
+    items << Item{.block = it.currentBlock(), .frame = it.currentFrame()};
   return items;
 }
 
@@ -167,7 +167,7 @@ bool sameFrame(const QTextFrame *a, const QTextFrame *b) {
   }
   const QList<Item> in = itemsOf(a);
   const QList<Item> on = itemsOf(b);
-  return std::equal(in.begin(), in.end(), on.begin(), on.end(), sameItem);
+  return std::ranges::equal(in, on, sameItem);
 }
 
 bool sameItem(const Item &a, const Item &b) {

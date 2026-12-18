@@ -68,7 +68,7 @@ public:
 
   QSize sizeHint() const override {
     const int s = iconSize().width() + 6;
-    return QSize(s, s);
+    return {s, s};
   }
 
   void setGlyph(char16_t cp) {
@@ -412,7 +412,7 @@ void EditorGroup::installTabButton(int index, DocumentView *doc) {
 
   // One handler serves both roles: a pinned tab's button unpins, otherwise it
   // closes. refreshTabButton() sets the icon/tooltip to match the live role.
-  connect(btn, &QAbstractButton::clicked, this, [this, doc]() {
+  connect(btn, &QAbstractButton::clicked, this, [this, doc] {
     if(doc->isPinned()) {
       doc->setPinned(false);
     } else {
@@ -476,7 +476,7 @@ void EditorGroup::dragEnterEvent(QDragEnterEvent *e) {
   // don't show the split-zone overlay for OS drops; the entire group
   // is the drop target.
   if(e->mimeData()->hasUrls()) {
-    for(const QUrl &url : e->mimeData()->urls()) {
+    for(const auto all = e->mimeData()->urls(); const QUrl &url : all) {
       if(url.isLocalFile()) {
         acceptFileDrop(e);
         return;
@@ -526,7 +526,7 @@ void EditorGroup::dropEvent(QDropEvent *e) {
   if(e->mimeData()->hasUrls() &&
      !e->mimeData()->hasFormat(TabBar::mimeType())) {
     QStringList paths;
-    for(const QUrl &url : e->mimeData()->urls()) {
+    for(const auto all = e->mimeData()->urls(); const QUrl &url : all) {
       if(url.isLocalFile()) paths << url.toLocalFile();
     }
     if(!paths.isEmpty() && acceptFileDrop(e)) {
@@ -611,19 +611,19 @@ QRect EditorGroup::zoneRect(DropZone z) const {
   const int h = body.height();
   switch(z) {
   case ZoneLeft:
-    return QRect(body.left(), body.top(), w / 2, h);
+    return {body.left(), body.top(), w / 2, h};
   case ZoneRight:
-    return QRect(body.left() + w / 2, body.top(), w - w / 2, h);
+    return {body.left() + w / 2, body.top(), w - w / 2, h};
   case ZoneTop:
-    return QRect(body.left(), body.top(), w, h / 2);
+    return {body.left(), body.top(), w, h / 2};
   case ZoneBottom:
-    return QRect(body.left(), body.top() + h / 2, w, h - h / 2);
+    return {body.left(), body.top() + h / 2, w, h - h / 2};
   case ZoneTab:
     // Inset slightly so the indicator reads as "land in this group"
     // rather than "occupy the whole group."
     return body.adjusted(w / 10, h / 10, -w / 10, -h / 10);
   default:
-    return QRect();
+    return {};
   }
 }
 
@@ -715,19 +715,19 @@ void EditorGroup::populateTabContextMenu(QMenu *menu, DocumentView *doc) {
   };
 
   auto *splitRightAction = menu->addAction(tr("Split &Right"));
-  connect(splitRightAction, &QAction::triggered, this, [splitOpen]() {
+  connect(splitRightAction, &QAction::triggered, this, [splitOpen] {
     splitOpen(EditorArea::Right);
   });
 
   auto *splitDownAction = menu->addAction(tr("Split &Down"));
-  connect(splitDownAction, &QAction::triggered, this, [splitOpen]() {
+  connect(splitDownAction, &QAction::triggered, this, [splitOpen] {
     splitOpen(EditorArea::Bottom);
   });
 
   menu->addSeparator();
 
   auto *closeAction = menu->addAction(tr("&Close"));
-  connect(closeAction, &QAction::triggered, this, [this, index]() {
+  connect(closeAction, &QAction::triggered, this, [this, index] {
     closeTab(index);
   });
 
@@ -744,13 +744,13 @@ void EditorGroup::populateTabContextMenu(QMenu *menu, DocumentView *doc) {
 
   auto *closeOthersAction = menu->addAction(tr("Close &Others"));
   closeOthersAction->setEnabled(unpinnedOther);
-  connect(closeOthersAction, &QAction::triggered, this, [this, index]() {
+  connect(closeOthersAction, &QAction::triggered, this, [this, index] {
     closeOthers(index);
   });
 
   auto *closeRightAction = menu->addAction(tr("Close to the &Right"));
   closeRightAction->setEnabled(unpinnedRight);
-  connect(closeRightAction, &QAction::triggered, this, [this, index]() {
+  connect(closeRightAction, &QAction::triggered, this, [this, index] {
     closeToRight(index);
   });
 
@@ -758,7 +758,7 @@ void EditorGroup::populateTabContextMenu(QMenu *menu, DocumentView *doc) {
   // is left (unless it's the last one). Greyed when all tabs are pinned.
   auto *closeGroupAction = menu->addAction(tr("Close &Group"));
   closeGroupAction->setEnabled(hasUnpinnedTabs());
-  connect(closeGroupAction, &QAction::triggered, this, [this]() {
+  connect(closeGroupAction, &QAction::triggered, this, [this] {
     closeAll();
   });
 }

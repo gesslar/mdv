@@ -47,7 +47,7 @@ int main(int argc, char *argv[]) {
   // NOT drive the dock/taskbar icon — that comes from a .desktop file whose
   // basename matches the app_id set below (see
   // resources/dev.gesslar.mdv.desktop).
-  app.setWindowIcon(QIcon(QStringLiteral(":/icons/mdv.png")));
+  Application::setWindowIcon(QIcon(QStringLiteral(":/icons/mdv.png")));
   QGuiApplication::setDesktopFileName(QStringLiteral("dev.gesslar.mdv"));
 
 #ifndef Q_OS_MACOS
@@ -85,5 +85,5 @@ int main(int argc, char *argv[]) {
   // Nothing to fill the screen with.
   if(!shown) window.setFullScreen(false);
 
-  return app.exec();
+  return Application::exec();
 }

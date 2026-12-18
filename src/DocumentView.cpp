@@ -140,7 +140,7 @@ protected:
       return c.unicode() >= 0xE000 && c.unicode() <= 0xF8FF;
     };
     QString text = data->text();
-    if(std::none_of(text.cbegin(), text.cend(), isPrivate)) return data;
+    if(std::ranges::none_of(text, isPrivate)) return data;
 
     // Whether each private-use character selected is an icon, in the order
     // they come, which is the order they have in the text.
@@ -702,7 +702,7 @@ int DocumentView::zoomPercent() const {
                 m_baseFontSize);
 }
 
-void DocumentView::applyTabWidth(QTextDocument *doc) const {
+void DocumentView::applyTabWidth(QTextDocument *doc) {
   // Tabs in code are kept as tabs (so copied code stays runnable), which
   // makes their width ours to choose. Qt's default tab stop is a fixed 80 px
   // whatever the font; four columns of the code font is what the same code
@@ -808,7 +808,9 @@ void DocumentView::applyHeadingSizes(QTextDocument *doc) const {
         fmt.setAnchor(true);
         fmt.setAnchorNames(names);
       }
-      spans.append({frag.position(), frag.length(), fmt});
+      spans.append({.position = frag.position(),
+                    .length = frag.length(),
+                    .format = fmt});
     }
     for(const Span &span : spans) {
       cur.setPosition(span.position);
@@ -1039,7 +1041,7 @@ QString DocumentView::currentHeadingId() const {
   const qreal probe =
       value + m_browser->document()->documentMargin() + 1.0 + line;
   QString current;
-  for(const auto &[id, y] : m_headingY) {
+  for(const auto &[id, y] : std::as_const(m_headingY)) {
     if(y > probe) break;
     current = id;
   }
@@ -1215,7 +1217,7 @@ void DocumentView::noteImages(const QTextDocument *page) {
   // From the page itself, which has every image it shows, however the HTML
   // spelled it. Those already noted stay: the page still has them, even if
   // they aren't on it just now.
-  for(const QTextFormat &format : page->allFormats()) {
+  for(const auto all = page->allFormats(); const QTextFormat &format : all) {
     for(int property :
         {QTextFormat::ImageName, QTextFormat::BackgroundImageUrl}) {
       const QString name = format.stringProperty(property);
@@ -1528,7 +1530,7 @@ bool DocumentView::tryApplyAnchor() {
   // margin we overshoot by it on every restore; it's only visible at the very
   // top, where it scrolls the top margin out of view (restoring anchor 0 would
   // otherwise land at documentMargin instead of 0).
-  const int target = int(rect.y() - doc->documentMargin());
+  const int target = static_cast<int>(rect.y() - doc->documentMargin());
   m_browser->verticalScrollBar()->setValue(target);
 
   // Do not clear m_pendingAnchor or disconnect here — the timer manages
@@ -1675,7 +1677,7 @@ void DocumentView::scheduleReload() {
   // that it can still be scrolled while it keeps changing.
   if(m_sinceRedraw.isValid())
     wait = std::max(wait, 2 * m_redrawTook - m_sinceRedraw.elapsed());
-  m_reloadTimer->start(int(wait));
+  m_reloadTimer->start(static_cast<int>(wait));
 }
 
 void DocumentView::onDirectoryChanged(const QString &) {
@@ -1815,7 +1817,8 @@ void DocumentView::redraw(const std::function<void()> &restyle) {
     // Most of it, so that a stray line like it doesn't pull the reader away.
     if(left * 2 > m_lostPlace->lines.size()) {
       found = true;
-      const Place lost = *std::exchange(m_lostPlace, std::nullopt);
+      const Place lost = std::move(*m_lostPlace);
+      m_lostPlace.reset();
       restorePlace(lost, back);
     }
   }
@@ -1868,7 +1871,8 @@ DocumentView::Place DocumentView::currentPlace() const {
       const QTextLine line = layout->lineAt(i);
       const qreal y = rect.y() + line.y();
       if(y + line.height() <= top || y >= bottom) continue;
-      place.lines.append({b.position() + line.textStart(), y - top});
+      place.lines.append(
+          {.position = b.position() + line.textStart(), .y = y - top});
     }
   }
   return place;
@@ -1891,8 +1895,9 @@ DocumentView::survivor(const Place &place, const mdv::LineMap &map) {
   for(const Place::Line &line : place.lines) {
     const auto now = map.find(line.position);
     if(!now) continue;
-    if(telling(line.position)) return Place::Line{*now, line.y};
-    if(!fallback) fallback = Place::Line{*now, line.y};
+    if(telling(line.position))
+      return Place::Line{.position = *now, .y = line.y};
+    if(!fallback) fallback = Place::Line{.position = *now, .y = line.y};
   }
   return fallback;
 }
@@ -1904,8 +1909,9 @@ void DocumentView::restorePlace(const Place &place, const mdv::LineMap &map) {
 
   const std::optional<Place::Line> line = survivor(place, map);
   const Place::Line at = line.value_or(Place::Line{
-      place.lines.isEmpty() ? 0 : map.nearest(place.lines.first().position),
-      0});
+      .position =
+          place.lines.isEmpty() ? 0 : map.nearest(place.lines.first().position),
+      .y = 0});
 
   // Finish the layout and give the scrollbar its real range now, so the
   // position isn't clamped to an estimate (see resyncScrollRange) and the page
@@ -2132,9 +2138,9 @@ namespace {
 QRectF paintedTableRect(const QTextDocument *doc, QTextTable *table) {
   const QRectF outer = doc->documentLayout()->frameBoundingRect(table);
   const QTextFrameFormat fmt = table->frameFormat();
-  return QRectF(outer.x() - fmt.leftMargin(), outer.y() - fmt.topMargin(),
-                outer.width() - fmt.leftMargin() - fmt.rightMargin(),
-                outer.height() - fmt.topMargin() - fmt.bottomMargin());
+  return {outer.x() - fmt.leftMargin(), outer.y() - fmt.topMargin(),
+          outer.width() - fmt.leftMargin() - fmt.rightMargin(),
+          outer.height() - fmt.topMargin() - fmt.bottomMargin()};
 }
 
 }  // namespace
@@ -2162,7 +2168,7 @@ bool DocumentView::isOnPropertiesBar(const QPoint &viewportPos) const {
 
 QTextTable *DocumentView::codeBlockAt(QTextFrame *frame,
                                       const QPointF &docPos) const {
-  for(QTextFrame *child : frame->childFrames()) {
+  for(const auto all = frame->childFrames(); QTextFrame *child : all) {
     // Deepest match first: a code block inside a blockquote is a table nested
     // in the blockquote's own wrapper table.
     if(QTextTable *nested = codeBlockAt(child, docPos)) return nested;

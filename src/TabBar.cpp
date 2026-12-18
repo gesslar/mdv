@@ -51,7 +51,8 @@ const char *TabBar::mimeType() { return "application/x-mdv-tab"; }
 QByteArray TabBar::dragPayload(int index) const {
   QByteArray payload;
   QDataStream ds(&payload, QIODevice::WriteOnly);
-  ds << processToken() << quintptr(this) << qint32(index);
+  ds << processToken() << reinterpret_cast<quintptr>(this)
+     << static_cast<qint32>(index);
   return payload;
 }
 
@@ -65,7 +66,9 @@ EditorGroup *TabBar::draggedGroup(const QMimeData *mime, int *index) {
   ds >> token >> ptr >> idx;
   if(ds.status() != QDataStream::Ok || !ds.atEnd()) return nullptr;
   if(token != processToken()) return nullptr;
-  // Compared as an address only, until it is known to be one of ours.
+  // Compared as an address only, until it is known to be one of ours. It
+  // came through a drag as a number.
+  // NOLINTNEXTLINE(performance-no-int-to-ptr)
   const auto *bar = reinterpret_cast<const TabBar *>(ptr);
   if(!liveBars().contains(bar)) return nullptr;
   auto *group = qobject_cast<EditorGroup *>(bar->parentWidget());

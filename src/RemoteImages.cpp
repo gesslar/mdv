@@ -20,6 +20,8 @@ bool isShare(QString path) {
 bool namesAnotherMachine(const QString &source) {
   // As written, and with "%5C" read as the backslash it stands for, which is
   // how Markdown hands one on.
+  // A loop that returns from three places reads better as one.
+  // NOLINTNEXTLINE(readability-use-anyofallof)
   for(const QString &spelled :
       {source.trimmed(),
        QUrl::fromPercentEncoding(source.trimmed().toUtf8())}) {
@@ -46,7 +48,7 @@ public:
 
   QSizeF intrinsicSize(QTextDocument *doc, int position,
                        const QTextFormat &format) override {
-    if(refused(format)) return QSizeF(0, 0);
+    if(refused(format)) return {0, 0};
     return m_qt->intrinsicSize(doc, position, format);
   }
 
