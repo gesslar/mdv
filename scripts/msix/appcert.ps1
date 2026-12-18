@@ -7,9 +7,11 @@
       powershell -ExecutionPolicy Bypass -File scripts\msix\appcert.ps1 -Package <file.msix> -Report <report.xml>
 
   The kit marks each test as required or optional. A required test that fails
-  makes this exit 1. Anything else that is not a pass (a failed optional test,
-  a warning) is listed and does not fail the run. The kit's full report is
-  left at -Report (default: dist\appcert-report.xml).
+  makes this exit 1 and, on GitHub, is an error annotation. Anything else that
+  is not a pass (a failed optional test, a warning) is only listed in the
+  output: some of those fire on every Qt app (plain strings such as "cmd" or
+  "reg" inside the DLLs), so annotating them would mark every release. The
+  kit's full report is left at -Report (default: dist\appcert-report.xml).
 
   appcert.exe comes with the Windows SDK ("Windows App Certification Kit") and
   needs an elevated prompt.
@@ -41,7 +43,7 @@ if (-not (Test-Path $appcert)) {
     throw "appcert.exe not found. Install the Windows SDK (winget install Microsoft.WindowsSDK.10.0.26100)."
 }
 
-# Annotations on GitHub, plain lines elsewhere.
+# An annotation on GitHub, a plain line elsewhere.
 function Say($level, $title, $text) {
     if ($env:GITHUB_ACTIONS) { "::${level} title=$title::$text" } else { "${level}: $title. $text" }
 }
@@ -73,8 +75,6 @@ foreach ($test in $tests) {
     if ($result -eq 'FAIL' -and $kind -eq 'required') {
         $blocking++
         Say 'error' "App Certification Kit: $($test.NAME)" 'A required test failed; the Store would reject this package.'
-    } else {
-        Say 'warning' "App Certification Kit: $($test.NAME)" "$result ($kind); see the step's log."
     }
 }
 

@@ -161,7 +161,7 @@ jobs:
       # The Store runs the same kit during certification, days after the
       # release is out. Run it here instead, where a failure stops the run
       # before the tag job: nothing has been tagged or published yet. Only a
-      # failed required test fails the step; the rest become warnings.
+      # failed required test fails the step; the rest is only in the step's log.
       - name: Check the MSIX (App Certification Kit)
         shell: pwsh
         run: scripts/msix/appcert.ps1
