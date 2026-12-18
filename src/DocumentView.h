@@ -126,6 +126,11 @@ public:
   // counts mdv's own icons. Both are worked out a moment after the page or
   // the selection changes, and countsChanged() says when.
   mdv::TextCount documentCount() const { return m_documentCount; }
+
+  // What the tooltip of the link at <position> in the page says, as rich
+  // text: where a click there goes. Empty where there is no link, or the
+  // link is one of mdv's own controls.
+  QString linkToolTip(const QPoint &position) const;
   std::optional<mdv::TextCount> selectionCount() const {
     return m_selectionCount;
   }
@@ -401,6 +406,10 @@ private:
   // Whether the rendered document has a link target with this name (a
   // heading id, or a raw <a name>).
   bool hasAnchor(const QString &name) const;
+  // The text of the block that the place <name> is in: a heading's, mostly.
+  QString textAtPlace(const QString &name) const;
+  // The link whose tooltip is showing, so that it goes when the pointer does.
+  QString m_tipLink;
   void armWatch();
 
   // Re-render the file in place, preserving zoom (the font is left untouched)

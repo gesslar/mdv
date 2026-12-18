@@ -19,6 +19,7 @@
 #include <QFont>
 #include <QFontMetricsF>
 #include <QGuiApplication>
+#include <QHelpEvent>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QMenu>
@@ -46,6 +47,7 @@
 #include <QTextTable>
 #include <QTimer>
 #include <QToolButton>
+#include <QToolTip>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QVBoxLayout>
@@ -60,6 +62,7 @@
 #include "FindBar.h"
 #include "JumpScrollBar.h"
 #include "LineMap.h"
+#include "LinkTarget.h"
 #include "Markdown.h"
 #include "OutlinePanel.h"
 #include "OverlayScrollBar.h"
@@ -868,8 +871,29 @@ bool DocumentView::eventFilter(QObject *watched, QEvent *event) {
   // the block; leaving the viewport or the button re-checks where the pointer
   // went (onto the button counts as still over its block).
   if(watched == m_browser->viewport() && event->type() == QEvent::MouseMove) {
-    updateCopyButton(static_cast<QMouseEvent *>(event)->position().toPoint());
+    const QPoint at = static_cast<QMouseEvent *>(event)->position().toPoint();
+    updateCopyButton(at);
+    // A link's tooltip goes as the pointer leaves the link, and not a
+    // moment later over something it doesn't describe.
+    if(!m_tipLink.isEmpty() && m_browser->anchorAt(at) != m_tipLink) {
+      QToolTip::hideText();
+      m_tipLink.clear();
+    }
     return false;
+  }
+  // Where a link goes, before it is followed.
+  if(watched == m_browser->viewport() && event->type() == QEvent::ToolTip) {
+    auto *help = static_cast<QHelpEvent *>(event);
+    const QString tip = linkToolTip(help->pos());
+    if(tip.isEmpty()) {
+      QToolTip::hideText();
+      m_tipLink.clear();
+      event->ignore();
+    } else {
+      QToolTip::showText(help->globalPos(), tip, m_browser->viewport());
+      m_tipLink = m_browser->anchorAt(help->pos());
+    }
+    return true;
   }
   if((watched == m_browser->viewport() || watched == m_copyButton) &&
      event->type() == QEvent::Leave) {
@@ -924,45 +948,97 @@ void DocumentView::onAnchorClicked(const QUrl &url) {
     return;
   }
 
-  const QString scheme = url.scheme();
-
-#ifdef Q_OS_WIN
-  // A plain Windows path in a link — [notes](C:/docs/notes.md) — parses as a
-  // URL whose "scheme" is the drive letter. No real URL scheme is one letter
-  // long, so treat that as the local file it is instead of handing "c:" to
-  // the system as an unknown protocol.
-  if(scheme.size() == 1 && scheme.at(0).isLetter()) {
-    emit openFileRequested(
-        QDir::cleanPath(scheme.toUpper() + QLatin1Char(':') + url.path()));
-    return;
+  // The tooltip says where a link goes from the same answer.
+  const mdv::LinkTarget target = mdv::linkTarget(url, m_filePath);
+  switch(target.kind) {
+  case mdv::LinkTarget::Kind::Outside:
+    QDesktopServices::openUrl(target.url);
+    break;
+  case mdv::LinkTarget::Kind::Place:
+    // Only jump if the place exists: asked for a name it can't find,
+    // QTextBrowser::scrollToAnchor scrolls to the top.
+    if(hasAnchor(target.place)) jumpToAnchor(target.place);
+    break;
+  case mdv::LinkTarget::Kind::File:
+    emit openFileRequested(target.path);
+    break;
+  case mdv::LinkTarget::Kind::Internal:
+  case mdv::LinkTarget::Kind::None:
+    break;
   }
-#endif
+}
 
-  // External: any non-file scheme (http/https/mailto/…) → system handler.
-  if(!scheme.isEmpty() && scheme != QLatin1String("file")) {
-    QDesktopServices::openUrl(url);
-    return;
+QString DocumentView::textAtPlace(const QString &name) const {
+  if(name.isEmpty()) return {};
+  const QTextDocument *doc = m_browser->document();
+  for(QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
+    for(auto it = b.begin(); !it.atEnd(); ++it) {
+      const QTextCharFormat f = it.fragment().charFormat();
+      if(!f.isAnchor() || !f.anchorNames().contains(name)) continue;
+      // Without mdv's icons, which are letters of a font of their own.
+      QString text;
+      for(const QChar c : b.text())
+        if(c.category() != QChar::Other_PrivateUse) text += c;
+      return text.simplified();
+    }
   }
+  return {};
+}
 
-  // In-document anchor (#heading). Only jump if the target exists: asked for
-  // a name it can't find, QTextBrowser::scrollToAnchor scrolls to the top.
-  if(url.path().isEmpty() && url.hasFragment()) {
-    if(hasAnchor(url.fragment())) jumpToAnchor(url.fragment());
-    return;
+QString DocumentView::linkToolTip(const QPoint &position) const {
+  const QString link = m_browser->anchorAt(position);
+  if(link.isEmpty()) return {};
+  const QFontMetrics font(QToolTip::font());
+  // One line, no wider than the page and no longer than is read at a glance.
+  const int width = std::min(m_browser->viewport()->width() - 24,
+                             90 * font.averageCharWidth());
+  const mdv::LinkTarget target = mdv::linkTarget(QUrl(link), m_filePath);
+  QString line;
+  switch(target.kind) {
+  case mdv::LinkTarget::Kind::Outside:
+    line = mdv::elidedAddress(target.url, font, width).toHtmlEscaped();
+    // The mark of a link that leaves mdv, where the icon font is there.
+    if(const QString family = Codicon::family(); !family.isEmpty())
+      line = QStringLiteral("<span style=\"font-family:'%1'\">%2</span>&nbsp;")
+                 .arg(family, QChar(Codicon::LinkExternal)) +
+             line;
+    break;
+  case mdv::LinkTarget::Kind::Place: {
+    const QString text = textAtPlace(target.place);
+    const QString says =
+        hasAnchor(target.place)
+            ? tr("On this page: %1")
+                  .arg(text.isEmpty() ? QLatin1Char('#') + target.place : text)
+            : tr("Not on this page: #%1").arg(target.place);
+    line = font.elidedText(says, Qt::ElideRight, width).toHtmlEscaped();
+    break;
   }
-
-  // Local file: resolve relative to this document's directory and open it as
-  // a new tab. Any #fragment is dropped — we just open the target file.
-  const QString rawPath =
-      (scheme == QLatin1String("file")) ? url.toLocalFile() : url.path();
-  if(rawPath.isEmpty()) return;
-
-  const QString base = QFileInfo(m_filePath).absolutePath();
-  const QString resolved =
-      QDir::isAbsolutePath(rawPath)
-          ? QDir::cleanPath(rawPath)
-          : QDir::cleanPath(base + QLatin1Char('/') + rawPath);
-  emit openFileRequested(resolved);
+  case mdv::LinkTarget::Kind::File:
+    line = mdv::elidedPath(QDir::toNativeSeparators(target.path), font, width)
+               .toHtmlEscaped();
+    break;
+  case mdv::LinkTarget::Kind::Internal:
+  case mdv::LinkTarget::Kind::None:
+    return {};
+  }
+  // Divisions, which have no space between them as paragraphs do, and each
+  // one line: left to itself a tooltip wraps where it likes.
+  const QString oneLine =
+      QStringLiteral("<div style=\"white-space:pre\">%1</div>");
+  QString tip = oneLine.arg(line);
+  // What the document's author says of the link, under where it goes.
+  const QPointF inPage(position.x() + m_browser->horizontalScrollBar()->value(),
+                       position.y() + m_browser->verticalScrollBar()->value());
+  const QString title = m_browser->document()
+                            ->documentLayout()
+                            ->formatAt(inPage)
+                            .toCharFormat()
+                            .toolTip();
+  if(!title.isEmpty())
+    tip +=
+        oneLine.arg(font.elidedText(title.simplified(), Qt::ElideRight, width)
+                        .toHtmlEscaped());
+  return tip;
 }
 
 bool DocumentView::hasAnchor(const QString &name) const {

@@ -11,16 +11,19 @@
 #include <QElapsedTimer>
 #include <QFileSystemWatcher>
 #include <QFontInfo>
+#include <QHelpEvent>
 #include <QImage>
 #include <QMenu>
 #include <QMessageBox>
 #include <QSaveFile>
 #include <QSignalSpy>
 #include <QStyleOptionSlider>
+#include <QTextDocumentFragment>
 #include <QTextFragment>
 #include <QTextList>
 #include <QTextObjectInterface>
 #include <QTimer>
+#include <QToolTip>
 #include <QUrl>
 
 #include <QTreeWidgetItemIterator>
@@ -2637,6 +2640,152 @@ private slots:
     QVERIFY(vbarOf(view)->value() > 500);
     QCOMPARE(copyLinkAt(view, QStringLiteral("last link")),
              QStringLiteral("https://example.com/last"));
+  }
+
+  // --- A link's tooltip: where it goes (#213) ----------------------------
+
+  // The middle of <text> in the page, as a point in the viewport.
+  static QPoint middleOf(DocumentView *view, const QString &text) {
+    QTextCursor mid(browserOf(view)->document());
+    mid.setPosition(positionOf(view, text) + static_cast<int>(text.size()) / 2);
+    return browserOf(view)->cursorRect(mid).center();
+  }
+
+  // What the tooltip at <text> says, as plain text, a line to a line.
+  static QString tipAt(DocumentView *view, const QString &text) {
+    return QTextDocumentFragment::fromHtml(
+               view->linkToolTip(middleOf(view, text)))
+        .toPlainText();
+  }
+
+  // <address> as the tooltip of a link that leaves mdv has it: after the
+  // icon, where the icon font is there.
+  static QString outside(const QString &address) {
+    return Codicon::family().isEmpty() ? address
+                                       : QString(QChar(Codicon::LinkExternal)) +
+                                             QLatin1Char(' ') + address;
+  }
+
+  void aLinksToolTipSaysWhereItGoes() {
+    DocumentView *view = open("# Install it\n\n"
+                              "[the site](https://example.com/guide)\n\n"
+                              "[mail](mailto:someone@example.com)\n\n"
+                              "[above](#install-it)\n\n"
+                              "[nowhere](#no-such-place)\n\n"
+                              "[beside](other.md)\n\n"
+                              "[up and down](../a/./b/other.md#part)\n\n"
+                              "plain words\n");
+    QCOMPARE(tipAt(view, QStringLiteral("the site")),
+             outside(QStringLiteral("https://example.com/guide")));
+    QCOMPARE(tipAt(view, QStringLiteral("mail")),
+             outside(QStringLiteral("mailto:someone@example.com")));
+    // A place on the page is the heading there, and has no icon.
+    QCOMPARE(tipAt(view, QStringLiteral("above")),
+             QStringLiteral("On this page: Install it"));
+    QCOMPARE(tipAt(view, QStringLiteral("nowhere")),
+             QStringLiteral("Not on this page: #no-such-place"));
+    // A file is its whole path, worked out, as a click opens it.
+    const QDir folder = QFileInfo(view->filePath()).absoluteDir();
+    QCOMPARE(
+        tipAt(view, QStringLiteral("beside")),
+        QDir::toNativeSeparators(folder.filePath(QStringLiteral("other.md"))));
+    QSignalSpy files(view, &DocumentView::openFileRequested);
+    emit browserOf(view)->anchorClicked(
+        QUrl(QStringLiteral("../a/./b/other.md#part")));
+    QCOMPARE(files.size(), 1);
+    QCOMPARE(tipAt(view, QStringLiteral("up and down")),
+             QDir::toNativeSeparators(files.at(0).at(0).toString()));
+    // Nothing where there is no link.
+    QVERIFY(view->linkToolTip(middleOf(view, QStringLiteral("plain words")))
+                .isEmpty());
+  }
+
+  // The link's text is its author's. The tooltip is the address.
+  void aToolTipShowsAnAddressThatIsNotWhatItLooksLike() {
+    DocumentView *view =
+        open("[https://example.com/sign-in](https://example.net/sign-in)\n\n"
+             "[before the at](https://example.com@example.net/verify)\n\n"
+             "[borrowed](https://ex\xD0\xB0mple.com/)\n\n"
+             "[its own script](https://b\xC3\xBC"
+             "cher.example/)\n");
+    QCOMPARE(tipAt(view, QStringLiteral("https://example.com/sign-in")),
+             outside(QStringLiteral("https://example.net/sign-in")));
+    QCOMPARE(tipAt(view, QStringLiteral("before the at")),
+             outside(QStringLiteral("https://example.net/verify")));
+    QCOMPARE(tipAt(view, QStringLiteral("borrowed")),
+             outside(QStringLiteral("https://xn--exmple-4nf.com/")));
+    QCOMPARE(tipAt(view, QStringLiteral("its own script")),
+             outside(QString::fromUtf8("https://b\xC3\xBC"
+                                       "cher.example/")));
+  }
+
+  // What the author says of a link goes under where it goes, never over it
+  // or in its place.
+  void aLinksOwnTitleGoesUnderItsAddress() {
+    DocumentView *view = open(
+        "[titled](https://example.net/ \"https://example.com/ is safe\")\n");
+    QCOMPARE(tipAt(view, QStringLiteral("titled")),
+             outside(QStringLiteral("https://example.net/")) +
+                 QStringLiteral("\nhttps://example.com/ is safe"));
+  }
+
+  void aLongAddressInAToolTipKeepsItsHost() {
+    const QByteArray address =
+        "https://docs.example.com/library/guides/operating-systems/linux/"
+        "fedora/workstation/installing/signal-desktop/from-the-official-"
+        "repository/install-signal-desktop.html";
+    DocumentView *view =
+        open("[long](" + address + ")\n", QStringLiteral("doc.md"), 420, 400);
+    const QString tip = tipAt(view, QStringLiteral("long"));
+    QVERIFY2(tip.contains(QStringLiteral("https://docs.example.com/\u2026/")),
+             qPrintable(tip));
+    QVERIFY2(tip.endsWith(QLatin1String("install-signal-desktop.html")),
+             qPrintable(tip));
+    QVERIFY(QFontMetrics(QToolTip::font()).horizontalAdvance(tip) <=
+            browserOf(view)->viewport()->width());
+  }
+
+  // On a scrolled page the tooltip is of the link under the pointer, title
+  // and all.
+  void aToolTipIsForTheLinkUnderThePointerOnAScrolledPage() {
+    DocumentView *view =
+        open("[first link](https://example.com/first \"one\")\n\n" +
+             longDocument(12, 8) +
+             "\n[last link](https://example.com/last \"two\")\n");
+    QCOMPARE(tipAt(view, QStringLiteral("first link")),
+             outside(QStringLiteral("https://example.com/first")) +
+                 QStringLiteral("\none"));
+    vbarOf(view)->setValue(vbarOf(view)->maximum());
+    QVERIFY(vbarOf(view)->value() > 500);
+    QCOMPARE(tipAt(view, QStringLiteral("last link")),
+             outside(QStringLiteral("https://example.com/last")) +
+                 QStringLiteral("\ntwo"));
+  }
+
+  // The tooltip comes when the pointer rests on a link, and goes when the
+  // pointer leaves the link, not a moment after.
+  void aToolTipShowsOnALinkAndGoesWithThePointer() {
+    DocumentView *view =
+        open("[the site](https://example.com/guide)\n\nplain words\n");
+    QWidget *page = browserOf(view)->viewport();
+    const auto rest = [&](const QString &text) {
+      const QPoint at = middleOf(view, text);
+      QHelpEvent help(QEvent::ToolTip, at, page->mapToGlobal(at));
+      QApplication::sendEvent(page, &help);
+    };
+    rest(QStringLiteral("the site"));
+    QTRY_VERIFY(QToolTip::isVisible());
+    QVERIFY(
+        QToolTip::text().contains(QLatin1String("https://example.com/guide")));
+    // Along the link it stays.
+    hover(view, middleOf(view, QStringLiteral("the site")) + QPoint(3, 0));
+    QVERIFY(QToolTip::isVisible());
+    hover(view, middleOf(view, QStringLiteral("plain words")));
+    QTRY_VERIFY(!QToolTip::isVisible());
+    // Resting where there is no link shows none.
+    rest(QStringLiteral("plain words"));
+    QTest::qWait(50);
+    QVERIFY(!QToolTip::isVisible());
   }
 
   // Whether the end of the page has been laid out.
