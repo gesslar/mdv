@@ -54,7 +54,8 @@ yourself with **View → Reload**.
 - **Copy code:** point at a code block and click the button in its corner.
 - **Find the file:** the bottom left of the window shows where the document is
   kept. Click it to copy that, or right-click it and choose **Open Containing
-  Folder**.
+  Folder**. In a narrow window its first folders are left out; what is copied
+  is always the whole of it.
 - **How long it is:** the bottom right of the window shows how many words and
   characters the document has, not counting its code. Select some text to see
   the count of just that, code included.

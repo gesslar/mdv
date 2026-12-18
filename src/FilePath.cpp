@@ -35,4 +35,22 @@ QString canonicalPath(const QString &path) {
   return canonical;
 }
 
+QString elidedPath(const QString &path, const QFontMetrics &font, int width) {
+  if(font.horizontalAdvance(path) <= width) return path;
+  // As it is written: with "\\" on Windows, where a path is shown that way.
+  const QChar slash =
+      path.contains(u'\\') && !path.contains(u'/') ? u'\\' : u'/';
+  const QStringList parts = path.split(slash, Qt::SkipEmptyParts);
+  if(parts.size() > 1) {
+    const QString start = QStringLiteral("\u2026") + slash;
+    // The most folders that fit, counted from the file's end of the path.
+    for(qsizetype from = 1; from < parts.size(); ++from) {
+      const QString shorter = start + parts.mid(from).join(slash);
+      if(font.horizontalAdvance(shorter) <= width) return shorter;
+    }
+  }
+  const QString name = parts.isEmpty() ? path : parts.last();
+  return font.elidedText(name, Qt::ElideMiddle, width);
+}
+
 }  // namespace mdv

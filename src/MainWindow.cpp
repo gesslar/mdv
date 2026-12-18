@@ -26,6 +26,8 @@
 #include <QSignalBlocker>
 #include <QStatusBar>
 #include <QStyleHints>
+#include <QStyleOptionToolButton>
+#include <QStylePainter>
 #include <QTimer>
 #include <QToolButton>
 #include <QUrl>
@@ -46,6 +48,49 @@
 #include "WindowsChrome.h"
 
 namespace {
+
+// The button in the status bar that shows where the document is kept. Its
+// text is the whole path, for a screen reader and for what clicking it
+// copies; what it draws is as much of that as there is room for, whole
+// folders dropped from the front (mdv::elidedPath()). It asks for the room
+// the whole path needs and makes do with less, so that the bar's other
+// things are never pushed out of the window.
+class PathButton : public QToolButton {
+public:
+  using QToolButton::QToolButton;
+
+  QSize minimumSizeHint() const override {
+    QSize least = QToolButton::sizeHint();
+    least.setWidth(least.width() - fontMetrics().horizontalAdvance(shown()) +
+                   fontMetrics().horizontalAdvance(QStringLiteral("\u2026")));
+    return least;
+  }
+
+protected:
+  void paintEvent(QPaintEvent *) override {
+    QStylePainter painter(this);
+    QStyleOptionToolButton option;
+    initStyleOption(&option);
+    // What the style leaves for the text: its own padding is the difference
+    // between the size it asks for and the text it asked for it with.
+    const int around = QToolButton::sizeHint().width() -
+                       fontMetrics().horizontalAdvance(shown());
+    const QString fits =
+        mdv::elidedPath(shown(), fontMetrics(), width() - around);
+    option.text = literalLabel(fits);
+    // A button centres its text. Drawn only as wide as the text needs, it
+    // starts at the left, and lights up under the pointer no wider than that.
+    option.rect.setWidth(
+        std::min(width(), around + fontMetrics().horizontalAdvance(fits)));
+    painter.drawComplexControl(QStyle::CC_ToolButton, option);
+  }
+
+private:
+  // The text as it reads: text() has each "&" doubled, to show as one.
+  QString shown() const {
+    return text().replace(QLatin1String("&&"), QLatin1String("&"));
+  }
+};
 
 // Calls a function when the watched widget's font changes.
 class FontChangeWatcher : public QObject {
@@ -271,7 +316,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   // message that would overwrite a temporary and never restore it; a normal
   // widget is merely hidden under any temporary message and reappears once
   // the menu closes.
-  m_statusButton = new QToolButton(this);
+  m_statusButton = new PathButton(this);
   m_statusButton->setObjectName(QStringLiteral("documentPath"));
   m_statusButton->setText(tr("No file open."));
   m_statusButton->setEnabled(false);
@@ -296,7 +341,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             // colorScheme() directly (not the palette), so it's fine inline.
             if(ContentTheme::followsSystem()) onPreferencesApplied();
           });
-  statusBar()->addWidget(m_statusButton);
+  // All the room the bar has left over, and no more: see PathButton.
+  statusBar()->addWidget(m_statusButton, 1);
 
   // Left-click copies the full path; the temporary status message reappears as
   // the button once it times out.

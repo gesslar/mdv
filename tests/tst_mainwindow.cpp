@@ -891,6 +891,88 @@ private slots:
     QTRY_VERIFY(opened);
   }
 
+  // --- The path in the status bar, when there isn't room for all of it ---
+
+  // Folders go from the front, whole, and the file's name is there for as
+  // long as it fits.
+  void aPathTooLongLosesWholeFoldersFromTheFront() {
+    const QFontMetrics font(window()->font());
+    const QString path =
+        QStringLiteral("/home/reader/Documents/Guides/Install Signal.md");
+    const auto in = [&](const QString &text, int extra = 0) {
+      return mdv::elidedPath(path, font, font.horizontalAdvance(text) + extra);
+    };
+    const QString dots = QStringLiteral("\u2026");
+    // Room for all of it, to the pixel.
+    QCOMPARE(in(path), path);
+    // A pixel short: the first folder goes, and "home" with it is no use.
+    QCOMPARE(in(path, -1),
+             dots +
+                 QStringLiteral("/reader/Documents/Guides/Install Signal.md"));
+    QCOMPARE(in(dots + QStringLiteral("/Documents/Guides/Install Signal.md")),
+             dots + QStringLiteral("/Documents/Guides/Install Signal.md"));
+    QCOMPARE(
+        in(dots + QStringLiteral("/Documents/Guides/Install Signal.md"), -1),
+        dots + QStringLiteral("/Guides/Install Signal.md"));
+    QCOMPARE(in(dots + QStringLiteral("/Install Signal.md")),
+             dots + QStringLiteral("/Install Signal.md"));
+    // No room for that either: the name with its middle out, and both ends.
+    const QString least = in(QStringLiteral("Install Sig"));
+    QVERIFY2(least.startsWith(QLatin1String("Ins")) &&
+                 least.endsWith(QLatin1String(".md")) && least.contains(dots),
+             qPrintable(least));
+    QVERIFY(font.horizontalAdvance(least) <=
+            font.horizontalAdvance(QStringLiteral("Install Sig")));
+
+    // As Windows writes it.
+    const QString windows =
+        QStringLiteral("C:\\Users\\reader\\Documents\\Install Signal.md");
+    QCOMPARE(
+        mdv::elidedPath(windows, font, font.horizontalAdvance(windows) - 1),
+        dots + QStringLiteral("\\Users\\reader\\Documents\\Install Signal.md"));
+    // Not a path at all ("No file open.", Help's name): its middle goes.
+    const QString name = QStringLiteral("Third-party notices");
+    QCOMPARE(mdv::elidedPath(name, font, font.horizontalAdvance(name)), name);
+    QVERIFY(mdv::elidedPath(name, font, font.horizontalAdvance(name) / 2)
+                .contains(dots));
+    // A file at the root.
+    QCOMPARE(mdv::elidedPath(QStringLiteral("/notes.md"), font, 4000),
+             QStringLiteral("/notes.md"));
+  }
+
+  // The button says the whole path whatever it has room to draw, and the
+  // bar's other things stay in the window when the path is long.
+  void aLongPathLeavesRoomForTheRestOfTheStatusBar() {
+    QString deep = m_dir;
+    for(int i = 0; i < 12; ++i)
+      deep += QStringLiteral("/a folder with a long name %1").arg(i);
+    QVERIFY(QDir().mkpath(deep));
+    const QString path =
+        writeFile(deep, QStringLiteral("the file.md"), "text\n");
+    window()->resize(700, 500);
+    window()->openFile(path);
+    settle();
+    auto *button =
+        window()->findChild<QToolButton *>(QStringLiteral("documentPath"));
+    auto *counts =
+        window()->findChild<QLabel *>(QStringLiteral("documentCounts"));
+    auto *zoom = window()->findChild<QWidget *>(QStringLiteral("zoomControls"));
+    QVERIFY(button && counts && zoom);
+    QTRY_COMPARE(counts->text(), QStringLiteral("1 word, 4 characters"));
+    // All of it is still the button's text: for a screen reader, and its
+    // being a label for what a click copies.
+    QVERIFY(button->text().endsWith(QLatin1String("the file.md")));
+    QVERIFY(button->text().size() > 300);
+    // And everything is inside the bar.
+    const QRect bar = window()->statusBar()->rect();
+    for(QWidget *w : {static_cast<QWidget *>(button),
+                      static_cast<QWidget *>(counts), zoom}) {
+      const QRect at(w->mapTo(window()->statusBar(), QPoint(0, 0)), w->size());
+      QVERIFY2(bar.contains(at), qPrintable(w->objectName()));
+    }
+    QVERIFY(button->geometry().right() < counts->geometry().left());
+  }
+
   // --- The counts in the status bar (#209) -------------------------------
 
   void theCountsAreWordedForOneAndForMany_data() {
