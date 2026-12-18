@@ -1115,8 +1115,15 @@ QString DocumentView::linkToolTip(const QPoint &position) const {
                             .toCharFormat()
                             .toolTip();
   if(title.isEmpty()) return goesTo;
-  return oneLine.arg(font.elidedText(title.simplified(), Qt::ElideRight, width)
-                         .toHtmlEscaped()) +
+  // In italics, which the address never is: a title can say anything, an
+  // address of its own included, and must not pass for where the link goes.
+  QFont slanted = tipFont;
+  slanted.setItalic(true);
+  return oneLine.arg(
+             QStringLiteral("<i>%1</i>")
+                 .arg(QFontMetrics(slanted)
+                          .elidedText(title.simplified(), Qt::ElideRight, width)
+                          .toHtmlEscaped())) +
          goesTo;
 }
 

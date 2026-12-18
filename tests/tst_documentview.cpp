@@ -2755,6 +2755,15 @@ private slots:
     QCOMPARE(tipAt(view, QStringLiteral("titled")),
              QStringLiteral("https://example.com/ is safe\n") +
                  outside(QStringLiteral("https://example.net/")));
+    // The title is in italics and the address is not, so that an address
+    // written in a title can't be taken for the one the link goes to.
+    const QString tip =
+        view->linkToolTip(middleOf(view, QStringLiteral("titled")));
+    QVERIFY2(tip.contains(QLatin1String("<i>https://example.com/ is safe</i>")),
+             qPrintable(tip));
+    QCOMPARE(tip.count(QLatin1String("<i>")), 1);
+    QVERIFY(tip.indexOf(QLatin1String("</i>")) <
+            tip.indexOf(QLatin1String("https://example.net/")));
   }
 
   void aLongAddressInAToolTipKeepsItsHost() {

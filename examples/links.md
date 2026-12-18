@@ -12,7 +12,7 @@ a small box and arrow, the mark of a link that goes outside mdv.
 - One with a path: [the CommonMark specification](https://spec.commonmark.org/0.31.2/#links)
 - A bare address is a link too: https://github.github.com/gfm/
 - Mail: [write to someone](mailto:someone@example.com)
-- One whose author gave it a title, which shows over the address:
+- One whose author gave it a title, which shows over the address, in italics:
   [a link with a title](https://example.com/ "An example site, which goes nowhere")
 
 ### A long address
