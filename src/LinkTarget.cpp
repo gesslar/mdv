@@ -100,7 +100,13 @@ QString withNothingHidden(const QString &text) {
 // an address with no host, such as "mailto:someone@example.com".
 QString schemeAndHost(const QUrl &url) {
   if(url.host().isEmpty()) return {};
-  QString out = url.scheme() + QStringLiteral("://") + shownHost(url.host());
+  // A numbered address of the long kind has colons of its own, and is in
+  // brackets so that the port's can be told from them.
+  const QString host = url.host();
+  QString out = url.scheme() + QStringLiteral("://") +
+                (host.contains(QLatin1Char(':'))
+                     ? QLatin1Char('[') + host + QLatin1Char(']')
+                     : shownHost(host));
   if(url.port() >= 0) out += QLatin1Char(':') + QString::number(url.port());
   return out;
 }
@@ -153,7 +159,8 @@ LinkTarget linkTarget(const QUrl &url, const QString &documentPath) {
   if(rawPath.isEmpty()) return {};
   // A share is written with slashes either way. Markdown hands a backslash
   // on as "%5C", which is a backslash again by here.
-  if(rawPath.startsWith(QLatin1String("\\\\")))
+  // One of each is a share to Windows as well.
+  if(!mdv::machineOf(rawPath).isEmpty())
     rawPath.replace(QLatin1Char('\\'), QLatin1Char('/'));
   // The document's folder. Of a document on a share, by its slashes: asked
   // for the folder, Qt off Windows makes one slash of the two at its start.
