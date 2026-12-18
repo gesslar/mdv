@@ -2763,14 +2763,36 @@ private slots:
         "fedora/workstation/installing/signal-desktop/from-the-official-"
         "repository/install-signal-desktop.html";
     DocumentView *view =
-        open("[long](" + address + ")\n", QStringLiteral("doc.md"), 420, 400);
+        open("[long](" + address + ")\n", QStringLiteral("doc.md"), 560, 400);
     const QString tip = tipAt(view, QStringLiteral("long"));
     QVERIFY2(tip.contains(QStringLiteral("https://docs.example.com/\u2026/")),
              qPrintable(tip));
     QVERIFY2(tip.contains(QLatin1String("install-signal-desktop.html")),
              qPrintable(tip));
-    QVERIFY(QFontMetrics(QToolTip::font()).horizontalAdvance(tip) <=
+    QFont font = QToolTip::font();
+    font.setPointSizeF(browserOf(view)->document()->defaultFont().pointSizeF() *
+                       0.85);
+    QVERIFY(QFontMetrics(font).horizontalAdvance(tip) <=
             browserOf(view)->viewport()->width());
+  }
+
+  // The tooltip's text is a share of the page's, 85%, and so follows zoom:
+  // it is there to be read and checked, at whatever size the reader reads.
+  void aLinksToolTipIsSizedWithThePage() {
+    DocumentView *view = open("[the site](https://example.com/guide)\n");
+    const auto size = [&] {
+      const QString tip =
+          view->linkToolTip(middleOf(view, QStringLiteral("the site")));
+      const qsizetype at = tip.indexOf(QLatin1String("font-size:"));
+      return at < 0 ? QString()
+                    : tip.mid(at + 10,
+                              tip.indexOf(QLatin1String("pt"), at) - at - 10);
+    };
+    const qreal page = browserOf(view)->document()->defaultFont().pointSizeF();
+    QCOMPARE(size(), QString::number(page * 0.85, 'f', 1));
+    for(int i = 0; i < 6; ++i) view->zoomIn();
+    QCOMPARE(browserOf(view)->document()->defaultFont().pointSizeF(), page + 6);
+    QCOMPARE(size(), QString::number((page + 6) * 0.85, 'f', 1));
   }
 
   // On a scrolled page the tooltip is of the link under the pointer, title

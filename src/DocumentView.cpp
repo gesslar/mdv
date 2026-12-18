@@ -90,23 +90,26 @@ QUrl propertyToggleUrl(const QString &path) {
   return url;
 }
 
+// The size of the text of a link's tooltip, as a share of the page's.
+constexpr qreal kLinkTipSize = 0.85;
+
 // <glyph> of the icon font for the start of a tooltip's line, as HTML; empty
 // where the font isn't there. It is a picture of the glyph and not the glyph:
 // set as a letter, an icon sits where its font puts it, higher than the
 // letters beside it, and a tooltip has no way to move it. The picture is as
 // tall as a line of the text and fills it from top to foot, with the icon
 // drawn so that its middle is the middle of a capital.
-QString toolTipIcon(char16_t glyph, qreal pixelRatio) {
+QString toolTipIcon(char16_t glyph, const QFont &textFont, qreal pixelRatio) {
   const QString family = Codicon::family();
   if(family.isEmpty()) return {};
-  QFont iconFont = QToolTip::font();
+  QFont iconFont = textFont;
   iconFont.setFamily(family);
   // In pixels: a size in points is a different number of them on a picture
   // than on a screen whose text is scaled, and the icon would come out the
   // size of unscaled text.
-  iconFont.setPixelSize(QFontInfo(QToolTip::font()).pixelSize());
+  iconFont.setPixelSize(QFontInfo(textFont).pixelSize());
   const QFontMetricsF icons(iconFont);
-  const QFontMetricsF letters(QToolTip::font());
+  const QFontMetricsF letters(textFont);
   const QString text{QChar(glyph)};
   // The icon goes after the text. Two clear pixels before it: with only a
   // space between them, it is a little close.
@@ -1049,7 +1052,13 @@ QString DocumentView::textAtPlace(const QString &name) const {
 QString DocumentView::linkToolTip(const QPoint &position) const {
   const QString link = m_browser->anchorAt(position);
   if(link.isEmpty()) return {};
-  const QFontMetrics font(QToolTip::font());
+  // In a size that goes with the page's: a tooltip's own is the size of a
+  // menu, which beside text set for reading is small, and smaller the more
+  // the page is zoomed. This one is there to be read and checked.
+  QFont tipFont = QToolTip::font();
+  tipFont.setPointSizeF(m_browser->document()->defaultFont().pointSizeF() *
+                        kLinkTipSize);
+  const QFontMetrics font(tipFont);
   // One line, no wider than the page and no longer than is read at a glance.
   const int width = std::min(m_browser->viewport()->width() - 24,
                              90 * font.averageCharWidth());
@@ -1060,7 +1069,8 @@ QString DocumentView::linkToolTip(const QPoint &position) const {
   case mdv::LinkTarget::Kind::Outside:
     line = mdv::elidedAddress(target.url, font, width).toHtmlEscaped();
     // The mark of a link that leaves mdv, where the icon font is there.
-    icon = toolTipIcon(Codicon::LinkExternal, m_browser->devicePixelRatioF());
+    icon = toolTipIcon(Codicon::LinkExternal, tipFont,
+                       m_browser->devicePixelRatioF());
     break;
   case mdv::LinkTarget::Kind::Place: {
     const QString text = textAtPlace(target.place);
@@ -1081,7 +1091,8 @@ QString DocumentView::linkToolTip(const QPoint &position) const {
     if(!target.machine.isEmpty() &&
        target.machine.compare(mdv::machineOf(m_filePath),
                               Qt::CaseInsensitive) != 0)
-      icon = toolTipIcon(Codicon::LinkExternal, m_browser->devicePixelRatioF());
+      icon = toolTipIcon(Codicon::LinkExternal, tipFont,
+                         m_browser->devicePixelRatioF());
     break;
   case mdv::LinkTarget::Kind::Internal:
   case mdv::LinkTarget::Kind::None:
@@ -1090,7 +1101,8 @@ QString DocumentView::linkToolTip(const QPoint &position) const {
   // Divisions, which have no space between them as paragraphs do, and each
   // one line: left to itself a tooltip wraps where it likes.
   const QString oneLine =
-      QStringLiteral("<div style=\"white-space:pre\">%1</div>");
+      QStringLiteral("<div style=\"white-space:pre; font-size:%1pt\">%2</div>")
+          .arg(QString::number(tipFont.pointSizeF(), 'f', 1));
   QString goesTo = oneLine.arg(
       icon.isEmpty() ? line : line + QStringLiteral("&nbsp;") + icon);
   // What the document's author says of the link goes first, and where it
