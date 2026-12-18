@@ -108,9 +108,10 @@ QString toolTipIcon(char16_t glyph, qreal pixelRatio) {
   const QFontMetricsF icons(iconFont);
   const QFontMetricsF letters(QToolTip::font());
   const QString text{QChar(glyph)};
-  // A pixel more than the icon, which is clear: with only a space after it,
-  // the icon is a little close to the text.
-  const int width = qCeil(icons.horizontalAdvance(text)) + 1;
+  // The icon goes after the text. Two clear pixels before it: with only a
+  // space between them, it is a little close.
+  const int gap = 2;
+  const int width = qCeil(icons.horizontalAdvance(text)) + gap;
   // The whole height of a line, so that an icon taller than a capital has
   // room below the line the letters stand on as well as above it.
   const int height = qCeil(letters.ascent()) + qCeil(letters.descent());
@@ -125,7 +126,8 @@ QString toolTipIcon(char16_t glyph, qreal pixelRatio) {
     painter.setPen(QToolTip::palette().color(QPalette::ToolTipText));
     const qreal middle = qCeil(letters.ascent()) - letters.capHeight() / 2;
     painter.drawText(
-        QPointF(0, middle - icons.tightBoundingRect(text).center().y()), text);
+        QPointF(gap, middle - icons.tightBoundingRect(text).center().y()),
+        text);
   }
   QByteArray png;
   QBuffer buffer(&png);
@@ -1074,9 +1076,10 @@ QString DocumentView::linkToolTip(const QPoint &position) const {
   // one line: left to itself a tooltip wraps where it likes.
   const QString oneLine =
       QStringLiteral("<div style=\"white-space:pre\">%1</div>");
-  QString tip = oneLine.arg(
-      icon.isEmpty() ? line : icon + QStringLiteral("&nbsp;") + line);
-  // What the document's author says of the link, under where it goes.
+  const QString goesTo = oneLine.arg(
+      icon.isEmpty() ? line : line + QStringLiteral("&nbsp;") + icon);
+  // What the document's author says of the link goes first, and where it
+  // goes under that.
   const QPointF inPage(position.x() + m_browser->horizontalScrollBar()->value(),
                        position.y() + m_browser->verticalScrollBar()->value());
   const QString title = m_browser->document()
@@ -1084,11 +1087,10 @@ QString DocumentView::linkToolTip(const QPoint &position) const {
                             ->formatAt(inPage)
                             .toCharFormat()
                             .toolTip();
-  if(!title.isEmpty())
-    tip +=
-        oneLine.arg(font.elidedText(title.simplified(), Qt::ElideRight, width)
-                        .toHtmlEscaped());
-  return tip;
+  if(title.isEmpty()) return goesTo;
+  return oneLine.arg(font.elidedText(title.simplified(), Qt::ElideRight, width)
+                         .toHtmlEscaped()) +
+         goesTo;
 }
 
 bool DocumentView::hasAnchor(const QString &name) const {

@@ -5,14 +5,14 @@ This page has one of each kind to try.
 
 ## Links that leave mdv
 
-A link to the web opens in your browser. Its tooltip starts with a small box
-and arrow, the mark of a link that goes outside mdv, and then the address.
+A link to the web opens in your browser. Its tooltip is the address, and then
+a small box and arrow, the mark of a link that goes outside mdv.
 
 - A plain one: [the CommonMark site](https://commonmark.org/)
 - One with a path: [the CommonMark specification](https://spec.commonmark.org/0.31.2/#links)
 - A bare address is a link too: https://github.github.com/gfm/
 - Mail: [write to someone](mailto:someone@example.com)
-- One whose author gave it a title, which shows under the address:
+- One whose author gave it a title, which shows over the address:
   [a link with a title](https://example.com/ "An example site, which goes nowhere")
 
 ### A long address

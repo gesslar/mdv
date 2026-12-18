@@ -2658,14 +2658,14 @@ private slots:
         .toPlainText();
   }
 
-  // <address> as the tooltip of a link that leaves mdv has it: after the
+  // <address> as the tooltip of a link that leaves mdv has it: before the
   // icon, where the icon font is there. The icon is a picture, which as
   // plain text is the character that stands for one.
   static QString outside(const QString &address) {
     return Codicon::family().isEmpty()
                ? address
-               : QString(QChar::ObjectReplacementCharacter) + QLatin1Char(' ') +
-                     address;
+               : address + QLatin1Char(' ') +
+                     QString(QChar::ObjectReplacementCharacter);
   }
 
   void aLinksToolTipSaysWhereItGoes() {
@@ -2730,14 +2730,14 @@ private slots:
                                        "cher.example/")));
   }
 
-  // What the author says of a link goes under where it goes, never over it
-  // or in its place.
-  void aLinksOwnTitleGoesUnderItsAddress() {
+  // What the author says of a link goes first, and where it goes under
+  // that, always: a title is never there in the address's place.
+  void aLinksOwnTitleGoesOverItsAddress() {
     DocumentView *view = open(
         "[titled](https://example.net/ \"https://example.com/ is safe\")\n");
     QCOMPARE(tipAt(view, QStringLiteral("titled")),
-             outside(QStringLiteral("https://example.net/")) +
-                 QStringLiteral("\nhttps://example.com/ is safe"));
+             QStringLiteral("https://example.com/ is safe\n") +
+                 outside(QStringLiteral("https://example.net/")));
   }
 
   void aLongAddressInAToolTipKeepsItsHost() {
@@ -2750,7 +2750,7 @@ private slots:
     const QString tip = tipAt(view, QStringLiteral("long"));
     QVERIFY2(tip.contains(QStringLiteral("https://docs.example.com/\u2026/")),
              qPrintable(tip));
-    QVERIFY2(tip.endsWith(QLatin1String("install-signal-desktop.html")),
+    QVERIFY2(tip.contains(QLatin1String("install-signal-desktop.html")),
              qPrintable(tip));
     QVERIFY(QFontMetrics(QToolTip::font()).horizontalAdvance(tip) <=
             browserOf(view)->viewport()->width());
@@ -2764,13 +2764,13 @@ private slots:
              longDocument(12, 8) +
              "\n[last link](https://example.com/last \"two\")\n");
     QCOMPARE(tipAt(view, QStringLiteral("first link")),
-             outside(QStringLiteral("https://example.com/first")) +
-                 QStringLiteral("\none"));
+             QStringLiteral("one\n") +
+                 outside(QStringLiteral("https://example.com/first")));
     vbarOf(view)->setValue(vbarOf(view)->maximum());
     QVERIFY(vbarOf(view)->value() > 500);
     QCOMPARE(tipAt(view, QStringLiteral("last link")),
-             outside(QStringLiteral("https://example.com/last")) +
-                 QStringLiteral("\ntwo"));
+             QStringLiteral("two\n") +
+                 outside(QStringLiteral("https://example.com/last")));
   }
 
   // The tooltip comes when the pointer rests on a link, and goes when the
