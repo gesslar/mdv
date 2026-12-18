@@ -7,6 +7,7 @@
 
 #include <QAbstractTextDocumentLayout>
 #include <QAction>
+#include <QBuffer>
 #include <QClipboard>
 #include <QColor>
 #include <QCursor>
@@ -19,12 +20,14 @@
 #include <QFont>
 #include <QFontMetricsF>
 #include <QGuiApplication>
+#include <QHelpEvent>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QPalette>
 #include <QPointer>
 #include <QRect>
@@ -46,6 +49,7 @@
 #include <QTextTable>
 #include <QTimer>
 #include <QToolButton>
+#include <QToolTip>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QVBoxLayout>
@@ -60,6 +64,7 @@
 #include "FindBar.h"
 #include "JumpScrollBar.h"
 #include "LineMap.h"
+#include "LinkTarget.h"
 #include "Markdown.h"
 #include "OutlinePanel.h"
 #include "OverlayScrollBar.h"
@@ -83,6 +88,59 @@ QUrl propertyToggleUrl(const QString &path) {
                      QString::fromLatin1(QUrl::toPercentEncoding(path)));
   url.setQuery(query);
   return url;
+}
+
+// The size of the text of a link's tooltip, as a share of the page's.
+constexpr qreal kLinkTipSize = 0.85;
+
+// <glyph> of the icon font for the start of a tooltip's line, as HTML; empty
+// where the font isn't there. It is a picture of the glyph and not the glyph:
+// set as a letter, an icon sits where its font puts it, higher than the
+// letters beside it, and a tooltip has no way to move it. The picture is as
+// tall as a line of the text and fills it from top to foot, with the icon
+// drawn so that its middle is the middle of a capital.
+QString toolTipIcon(char16_t glyph, const QFont &textFont, qreal pixelRatio) {
+  const QString family = Codicon::family();
+  if(family.isEmpty()) return {};
+  QFont iconFont = textFont;
+  iconFont.setFamily(family);
+  // In pixels: a size in points is a different number of them on a picture
+  // than on a screen whose text is scaled, and the icon would come out the
+  // size of unscaled text.
+  iconFont.setPixelSize(QFontInfo(textFont).pixelSize());
+  const QFontMetricsF icons(iconFont);
+  const QFontMetricsF letters(textFont);
+  const QString text{QChar(glyph)};
+  // The icon goes before the text. Two clear pixels after it: with only a
+  // space between them, it is a little close.
+  const int gap = 2;
+  const int width = qCeil(icons.horizontalAdvance(text)) + gap;
+  // The whole height of a line, so that an icon taller than a capital has
+  // room below the line the letters stand on as well as above it.
+  const int height = qCeil(letters.ascent()) + qCeil(letters.descent());
+  QImage image(QSize(width, height) * pixelRatio,
+               QImage::Format_ARGB32_Premultiplied);
+  image.setDevicePixelRatio(pixelRatio);
+  image.fill(Qt::transparent);
+  {
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::TextAntialiasing);
+    painter.setFont(iconFont);
+    painter.setPen(QToolTip::palette().color(QPalette::ToolTipText));
+    const qreal middle = qCeil(letters.ascent()) - letters.capHeight() / 2;
+    painter.drawText(
+        QPointF(0, middle - icons.tightBoundingRect(text).center().y()), text);
+  }
+  QByteArray png;
+  QBuffer buffer(&png);
+  buffer.open(QIODevice::WriteOnly);
+  image.save(&buffer, "PNG");
+  // Its foot at the foot of the line, where the tails of letters end.
+  return QStringLiteral("<img src=\"data:image/png;base64,%1\" width=\"%2\" "
+                        "height=\"%3\" style=\"vertical-align:bottom\">")
+      .arg(QString::fromLatin1(png.toBase64()))
+      .arg(width)
+      .arg(height);
 }
 
 // The chevron of an open or closed part of the Properties panel.
@@ -868,8 +926,29 @@ bool DocumentView::eventFilter(QObject *watched, QEvent *event) {
   // the block; leaving the viewport or the button re-checks where the pointer
   // went (onto the button counts as still over its block).
   if(watched == m_browser->viewport() && event->type() == QEvent::MouseMove) {
-    updateCopyButton(static_cast<QMouseEvent *>(event)->position().toPoint());
+    const QPoint at = static_cast<QMouseEvent *>(event)->position().toPoint();
+    updateCopyButton(at);
+    // A link's tooltip goes as the pointer leaves the link, and not a
+    // moment later over something it doesn't describe.
+    if(!m_tipLink.isEmpty() && m_browser->anchorAt(at) != m_tipLink) {
+      QToolTip::hideText();
+      m_tipLink.clear();
+    }
     return false;
+  }
+  // Where a link goes, before it is followed.
+  if(watched == m_browser->viewport() && event->type() == QEvent::ToolTip) {
+    auto *help = static_cast<QHelpEvent *>(event);
+    const QString tip = linkToolTip(help->pos());
+    if(tip.isEmpty()) {
+      QToolTip::hideText();
+      m_tipLink.clear();
+      event->ignore();
+    } else {
+      QToolTip::showText(help->globalPos(), tip, m_browser->viewport());
+      m_tipLink = m_browser->anchorAt(help->pos());
+    }
+    return true;
   }
   if((watched == m_browser->viewport() || watched == m_copyButton) &&
      event->type() == QEvent::Leave) {
@@ -924,45 +1003,141 @@ void DocumentView::onAnchorClicked(const QUrl &url) {
     return;
   }
 
-  const QString scheme = url.scheme();
-
-#ifdef Q_OS_WIN
-  // A plain Windows path in a link — [notes](C:/docs/notes.md) — parses as a
-  // URL whose "scheme" is the drive letter. No real URL scheme is one letter
-  // long, so treat that as the local file it is instead of handing "c:" to
-  // the system as an unknown protocol.
-  if(scheme.size() == 1 && scheme.at(0).isLetter()) {
-    emit openFileRequested(
-        QDir::cleanPath(scheme.toUpper() + QLatin1Char(':') + url.path()));
-    return;
-  }
+  // The tooltip says where a link goes from the same answer.
+  const mdv::LinkTarget target = mdv::linkTarget(url, m_filePath);
+  switch(target.kind) {
+  case mdv::LinkTarget::Kind::Outside:
+    QDesktopServices::openUrl(target.url);
+    break;
+  case mdv::LinkTarget::Kind::Place:
+    // Only jump if the place exists: asked for a name it can't find,
+    // QTextBrowser::scrollToAnchor scrolls to the top.
+    if(hasAnchor(target.place)) jumpToAnchor(target.place);
+    break;
+  case mdv::LinkTarget::Kind::File:
+#ifndef Q_OS_WIN
+    // Only Windows reads a file on another machine by its path. Elsewhere
+    // it is the system's to open, if it has a way.
+    if(!target.machine.isEmpty()) {
+      QDesktopServices::openUrl(QUrl::fromLocalFile(target.path));
+      break;
+    }
 #endif
-
-  // External: any non-file scheme (http/https/mailto/…) → system handler.
-  if(!scheme.isEmpty() && scheme != QLatin1String("file")) {
-    QDesktopServices::openUrl(url);
-    return;
+    emit openFileRequested(target.path);
+    break;
+  case mdv::LinkTarget::Kind::Internal:
+  case mdv::LinkTarget::Kind::None:
+    break;
   }
+}
 
-  // In-document anchor (#heading). Only jump if the target exists: asked for
-  // a name it can't find, QTextBrowser::scrollToAnchor scrolls to the top.
-  if(url.path().isEmpty() && url.hasFragment()) {
-    if(hasAnchor(url.fragment())) jumpToAnchor(url.fragment());
-    return;
+QString DocumentView::textAtPlace(const QString &name) const {
+  if(name.isEmpty()) return {};
+  const QTextDocument *doc = m_browser->document();
+  for(QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
+    for(auto it = b.begin(); !it.atEnd(); ++it) {
+      const QTextCharFormat f = it.fragment().charFormat();
+      if(!f.isAnchor() || !f.anchorNames().contains(name)) continue;
+      // Without mdv's icons, which are letters of a font of their own.
+      QString text;
+      for(const QString all = b.text(); const QChar c : all)
+        if(c.category() != QChar::Other_PrivateUse) text += c;
+      return text.simplified();
+    }
   }
+  return {};
+}
 
-  // Local file: resolve relative to this document's directory and open it as
-  // a new tab. Any #fragment is dropped — we just open the target file.
-  const QString rawPath =
-      (scheme == QLatin1String("file")) ? url.toLocalFile() : url.path();
-  if(rawPath.isEmpty()) return;
-
-  const QString base = QFileInfo(m_filePath).absolutePath();
-  const QString resolved =
-      QDir::isAbsolutePath(rawPath)
-          ? QDir::cleanPath(rawPath)
-          : QDir::cleanPath(base + QLatin1Char('/') + rawPath);
-  emit openFileRequested(resolved);
+QString DocumentView::linkToolTip(const QPoint &position) const {
+  const QString link = m_browser->anchorAt(position);
+  if(link.isEmpty()) return {};
+  // In a size that goes with the page's: a tooltip's own is the size of a
+  // menu, which beside text set for reading is small, and smaller the more
+  // the page is zoomed. This one is there to be read and checked.
+  QFont tipFont = QToolTip::font();
+  tipFont.setPointSizeF(m_browser->document()->defaultFont().pointSizeF() *
+                        kLinkTipSize);
+  const QFontMetrics font(tipFont);
+  // One line, no wider than the page and no longer than is read at a glance.
+  const int width = std::min(m_browser->viewport()->width() - 24,
+                             90 * font.averageCharWidth());
+  const mdv::LinkTarget target = mdv::linkTarget(QUrl(link), m_filePath);
+  QString line;
+  QString icon;
+  switch(target.kind) {
+  case mdv::LinkTarget::Kind::Outside:
+    line = mdv::elidedAddress(target.url, font, width).toHtmlEscaped();
+    // The mark of a link that leaves mdv, where the icon font is there.
+    icon = toolTipIcon(Codicon::LinkExternal, tipFont,
+                       m_browser->devicePixelRatioF());
+    break;
+  case mdv::LinkTarget::Kind::Place: {
+    const QString name = QLatin1Char('#') + target.place;
+    // A bookmark, the mark of a place on this page as the box and arrow is
+    // of one outside, and then the heading at that place.
+    icon =
+        toolTipIcon(Codicon::Bookmark, tipFont, m_browser->devicePixelRatioF());
+    // A place that isn't on the page is its name, struck through, after a
+    // bookmark that isn't: the link goes nowhere, and that says what was
+    // meant and that it isn't there, without a sentence to read.
+    if(!hasAnchor(target.place)) {
+      line =
+          QStringLiteral("<s>%1</s>")
+              .arg(
+                  font.elidedText(name, Qt::ElideRight, width).toHtmlEscaped());
+      break;
+    }
+    const QString text = textAtPlace(target.place);
+    line = font.elidedText(text.isEmpty() ? name : text, Qt::ElideRight, width)
+               .toHtmlEscaped();
+    break;
+  }
+  case mdv::LinkTarget::Kind::File:
+    line = mdv::elidedPath(QDir::toNativeSeparators(target.path), font, width,
+                           mdv::Keep::ShareAndName)
+               .toHtmlEscaped();
+    // A page, the mark of a file. One on another machine leaves this one
+    // as a web address does, and has that mark, unless the document is on
+    // that machine already.
+    icon =
+        toolTipIcon(!target.machine.isEmpty() &&
+                            target.machine.compare(mdv::machineOf(m_filePath),
+                                                   Qt::CaseInsensitive) != 0
+                        ? Codicon::LinkExternal
+                        : Codicon::File,
+                    tipFont, m_browser->devicePixelRatioF());
+    break;
+  case mdv::LinkTarget::Kind::Internal:
+  case mdv::LinkTarget::Kind::None:
+    return {};
+  }
+  // Divisions, which have no space between them as paragraphs do, and each
+  // one line: left to itself a tooltip wraps where it likes.
+  const QString oneLine =
+      QStringLiteral("<div style=\"white-space:pre; font-size:%1pt\">%2</div>")
+          .arg(QString::number(tipFont.pointSizeF(), 'f', 1));
+  QString goesTo = oneLine.arg(
+      icon.isEmpty() ? line : icon + QStringLiteral("&nbsp;") + line);
+  // What the document's author says of the link goes first, and where it
+  // goes under that.
+  const QPointF inPage(position.x() + m_browser->horizontalScrollBar()->value(),
+                       position.y() + m_browser->verticalScrollBar()->value());
+  const QString title = m_browser->document()
+                            ->documentLayout()
+                            ->formatAt(inPage)
+                            .toCharFormat()
+                            .toolTip();
+  if(title.isEmpty()) return goesTo;
+  // In italics, which the address never is: a title can say anything, an
+  // address of its own included, and must not pass for where the link goes.
+  QFont slanted = tipFont;
+  slanted.setItalic(true);
+  return oneLine.arg(
+             QStringLiteral("<i>%1</i>")
+                 .arg(QFontMetrics(slanted)
+                          .elidedText(title.simplified(), Qt::ElideRight, width)
+                          .toHtmlEscaped())) +
+         goesTo;
 }
 
 bool DocumentView::hasAnchor(const QString &name) const {

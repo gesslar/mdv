@@ -10,34 +10,6 @@ namespace mdv {
 
 namespace {
 
-bool isShare(QString path) {
-  path.replace(QLatin1Char('\\'), QLatin1Char('/'));
-  return path.startsWith(QLatin1String("//"));
-}
-
-}  // namespace
-
-bool namesAnotherMachine(const QString &source) {
-  // As written, and with "%5C" read as the backslash it stands for, which is
-  // how Markdown hands one on.
-  // A loop that returns from three places reads better as one.
-  // NOLINTNEXTLINE(readability-use-anyofallof)
-  for(const QString &spelled :
-      {source.trimmed(),
-       QUrl::fromPercentEncoding(source.trimmed().toUtf8())}) {
-    if(isShare(spelled)) return true;
-    const QUrl url(spelled);
-    if(!url.host().isEmpty()) return true;
-    // file:////host/share has no host, and a path that begins like a share.
-    if(isShare(url.isLocalFile() ? url.toLocalFile()
-                                 : url.path(QUrl::FullyDecoded)))
-      return true;
-  }
-  return false;
-}
-
-namespace {
-
 class LocalImages : public QObject, public QTextObjectInterface {
   Q_OBJECT
   Q_INTERFACES(QTextObjectInterface)

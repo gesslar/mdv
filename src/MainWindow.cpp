@@ -925,8 +925,7 @@ void MainWindow::addToRecentFiles(const QString &canonical) {
   // has gone away can't hold up the opening of some other file.
   const auto root = [](const QString &path) {
     // "C:" of "C:/a/b.md", "//server/share" of "//server/share/a/b.md".
-    const bool share = path.startsWith(QLatin1String("//"));
-    return path.section(QLatin1Char('/'), 0, share ? 3 : 0).toCaseFolded();
+    return mdv::rootOf(path).toCaseFolded();
   };
   const auto couldBe = [&](const QString &entry) {
     return root(entry) == root(canonical) &&

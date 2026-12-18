@@ -12,6 +12,10 @@ or `[!CAUTION]` shows as a callout, the way GitHub shows it.
 - Drop files from your file manager onto the window.
 - Click a link to another file in a document. It opens in a new tab. Links to
   websites open in your browser.
+- To see where a link goes before you click it, rest the pointer on it. A link
+  that opens in your browser has a small box and arrow before its address,
+  one to another file a page, and one to a place on the same page a bookmark.
+  A site's name, up to the first `/`, is always shown whole.
 - Start mdv with file names: `mdv notes.md todo.md`.
 
 **File → Open Recent** lists what you had open before. **Reopen All** at the top

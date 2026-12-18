@@ -14,11 +14,38 @@ namespace mdv {
 // A file that doesn't exist has no such spelling, and gets its absolute path.
 QString canonicalPath(const QString &path);
 
+// What stays whole when a path is shortened.
+enum class Keep {
+  Name,         // the file's name
+  ShareAndName  // and, of a path on another machine, the machine and share
+};
+
 // <path> shortened to fit <width> pixels in <font>, a folder at a time from
 // the front, so that what is left is whole names and the file's own name is
 // there for as long as it fits: "…/Guides/Install Signal.md". With no room
 // for even "…/" and the file's name, the name alone; and with no room for
 // that, the name with its middle left out.
-QString elidedPath(const QString &path, const QFontMetrics &font, int width);
+//
+// With Keep::ShareAndName a path on another machine keeps the start that
+// says which, however little room there is, as an address keeps its host:
+// "\\server\share\…\Install Signal.md".
+QString elidedPath(const QString &path, const QFontMetrics &font, int width,
+                   Keep keep = Keep::Name);
+
+// Whether a file's or an image's source, as a document writes it, names
+// another machine: an address with a host in it, or a path that starts with
+// two slashes or backslashes, which on Windows is a share on the network.
+// Just reading such a file makes Windows connect to that machine and offer
+// it the user's sign-in, so a document could report being opened to whoever
+// wrote it.
+bool namesAnotherMachine(const QString &source);
+
+// The machine a path is on: "server" of "//server/share/a.md" and of
+// "\\server\share\a.md". Empty for a path on this one.
+QString machineOf(const QString &path);
+
+// Where a path starts: "//server/share" of "//server/share/a/b.md", "C:" of
+// "C:/a/b.md", and nothing of "/a/b.md". With the slashes it was given.
+QString rootOf(const QString &path);
 
 }  // namespace mdv
