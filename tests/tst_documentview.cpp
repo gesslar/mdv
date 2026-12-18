@@ -2272,6 +2272,23 @@ private slots:
         QRegularExpression(QStringLiteral("href=\"#fn-1\"[^>]*underline"))));
   }
 
+  // Footnotes are the document's words, and are counted, the same whether
+  // their bar is open or not. The bar's own line, the numbers and the arrows
+  // are mdv's, and are not.
+  void footnotesAreCountedAsTheDocumentsText() {
+    DocumentView *view = open("Three words here.[^a] Two more.[^a][^b]\n\n"
+                              "[^a]: A **bold** note.\n"
+                              "[^b]: One.\n");
+    // Three + two in the text, three + one in the notes.
+    QTRY_COMPARE(view->documentCount().words, 9);
+    const mdv::TextCount closed = view->documentCount();
+    // "Three words here." + " Two more." + "A bold note." + "One."
+    QCOMPARE(closed.characters, 17 + 10 + 12 + 4);
+    view->setFootnotesExpanded(true);
+    QTest::qWait(120);
+    QCOMPARE(view->documentCount(), closed);
+  }
+
   void theFootnotesBarFollowsItsPreference() {
     QSettings().setValue(QStringLiteral("footnotes/expandByDefault"), true);
     DocumentView *view = open(withFootnotes());

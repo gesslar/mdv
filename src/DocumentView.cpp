@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <functional>
+#include <limits>
 #include <utility>
 
 #include <QAbstractTextDocumentLayout>
@@ -2583,11 +2584,20 @@ QString DocumentView::countedText(int from, int to, bool proseOnly) const {
     if(!frames.isEmpty() && qobject_cast<QTextTable *>(frames.first()))
       propertiesEnd = frames.first()->lastPosition();
   }
+  // The Footnotes panel is its last. The notes are the document's text, but
+  // the panel is only there while it is open, and has a bar, numbers and
+  // arrows of mdv's own: the notes are counted from what was read of them
+  // (see countDocument()), and the panel not at all.
+  int footnotesStart = std::numeric_limits<int>::max();
+  if(proseOnly)
+    if(const QTextTable *notes = footnotesTable())
+      footnotesStart = notes->firstPosition();
   const QString icons = Codicon::family();
   QString text;
   for(QTextBlock block = doc->findBlock(from);
       block.isValid() && block.position() < to; block = block.next()) {
     if(proseOnly && block.position() <= propertiesEnd) continue;
+    if(block.position() >= footnotesStart) break;
     // Code is set in lines that don't wrap (a <pre>), and nothing else is.
     if(proseOnly && block.blockFormat().nonBreakableLines()) continue;
     const bool code = block.blockFormat().nonBreakableLines();
@@ -2606,6 +2616,10 @@ QString DocumentView::countedText(int from, int to, bool proseOnly) const {
         afterIcon = true;
         continue;
       }
+      // A footnote's number is mdv's too: the document wrote "[^name]".
+      if(proseOnly && piece.charFormat().isAnchor() &&
+         footnoteAt(piece.charFormat().anchorHref().mid(1)))
+        continue;
       const bool startsAfterIcon = afterIcon && start == piece.position();
       afterIcon = false;
       if(start >= end) continue;
@@ -2637,8 +2651,12 @@ void DocumentView::watchForCounting() {
 
 void DocumentView::countDocument() {
   const QTextDocument *doc = m_browser->document();
-  const mdv::TextCount count =
-      mdv::countText(countedText(0, doc->characterCount(), true));
+  // The text, and the footnotes, which are the document's words whether
+  // their panel is open or not.
+  QString text = countedText(0, doc->characterCount(), true);
+  for(const mdv::Footnote &note : m_footnotes)
+    text += QTextDocumentFragment::fromHtml(note.html).toPlainText() + u'\n';
+  const mdv::TextCount count = mdv::countText(text);
   // What is selected may have changed with the page under it.
   countSelection();
   if(count == m_documentCount) return;
