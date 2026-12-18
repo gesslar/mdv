@@ -1038,7 +1038,7 @@ QString DocumentView::textAtPlace(const QString &name) const {
       if(!f.isAnchor() || !f.anchorNames().contains(name)) continue;
       // Without mdv's icons, which are letters of a font of their own.
       QString text;
-      for(const QChar c : b.text())
+      for(const QString all = b.text(); const QChar c : all)
         if(c.category() != QChar::Other_PrivateUse) text += c;
       return text.simplified();
     }
@@ -1091,7 +1091,7 @@ QString DocumentView::linkToolTip(const QPoint &position) const {
   // one line: left to itself a tooltip wraps where it likes.
   const QString oneLine =
       QStringLiteral("<div style=\"white-space:pre\">%1</div>");
-  const QString goesTo = oneLine.arg(
+  QString goesTo = oneLine.arg(
       icon.isEmpty() ? line : line + QStringLiteral("&nbsp;") + icon);
   // What the document's author says of the link goes first, and where it
   // goes under that.

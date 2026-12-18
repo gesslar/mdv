@@ -15,13 +15,13 @@ namespace mdv {
 
 namespace {
 
-const QString kDots = QStringLiteral("\u2026");
+constexpr QChar kDots = u'\u2026';
 
 // The scripts a label is written in, leaving out what every script shares
 // (digits, the hyphen) and marks that take the script of their letter.
 QSet<QChar::Script> scriptsOf(QStringView label) {
   QSet<QChar::Script> scripts;
-  for(const char32_t c : label.toUcs4()) {
+  for(const auto all = label.toUcs4(); const char32_t c : all) {
     const QChar::Script script = QChar::script(c);
     if(script != QChar::Script_Common && script != QChar::Script_Inherited)
       scripts.insert(script);
@@ -88,7 +88,7 @@ bool isHidden(char32_t c) {
 QString withNothingHidden(const QString &text) {
   QString out;
   out.reserve(text.size());
-  for(const char32_t c : text.toUcs4()) {
+  for(const auto all = text.toUcs4(); const char32_t c : all) {
     const QString one = QString::fromUcs4(&c, 1);
     out +=
         isHidden(c) ? QString::fromLatin1(QUrl::toPercentEncoding(one)) : one;
@@ -178,8 +178,8 @@ QString shownHost(const QString &host) {
   const QByteArray encoded = QUrl::toAce(host, QUrl::IgnoreIDNWhitelist);
   // Not a name that can be encoded: as it came, with nothing hidden in it.
   if(encoded.isEmpty()) return withNothingHidden(host);
-  const QString plain = QString::fromLatin1(encoded);
-  const QString written = QUrl::fromAce(encoded, QUrl::IgnoreIDNWhitelist);
+  QString plain = QString::fromLatin1(encoded);
+  QString written = QUrl::fromAce(encoded, QUrl::IgnoreIDNWhitelist);
   const QStringList labels =
       written.split(QLatin1Char('.'), Qt::SkipEmptyParts);
   if(labels.isEmpty()) return plain;
@@ -209,7 +209,7 @@ QString shownAddress(const QUrl &url) {
 }
 
 QString elidedAddress(const QUrl &url, const QFontMetrics &font, int width) {
-  const QString whole = shownAddress(url);
+  QString whole = shownAddress(url);
   if(font.horizontalAdvance(whole) <= width) return whole;
   const QString start = schemeAndHost(url);
   // No host to keep whole: all of it is one name, and loses its middle.

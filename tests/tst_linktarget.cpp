@@ -1,6 +1,7 @@
 // Where a link goes, and how its address is shown before it is followed
 // (issue #213).
 
+#include <QFileInfo>
 #include <QFontMetrics>
 #include <QGuiApplication>
 #include <QTest>
@@ -16,6 +17,17 @@ class TestLinkTarget : public QObject {
   Q_OBJECT
 
   static QString u(const char *utf8) { return QString::fromUtf8(utf8); }
+
+  // <path>, which is under "/docs", as it is on this system. On Windows the
+  // folder of "/docs/guide/page.md" is on the drive the test runs from,
+  // "C:/docs/guide", and so is a file beside it; a path that says where it
+  // starts, "/etc/notes.md", is left as it is written.
+  static QString onThisDrive(const QString &path) {
+    if(!path.startsWith(QLatin1String("/docs"))) return path;
+    const QString docs =
+        QFileInfo(QStringLiteral("/docs/guide/page.md")).absolutePath();
+    return docs.left(docs.size() - QStringLiteral("/docs/guide").size()) + path;
+  }
 
 private slots:
   // --- Where a link goes -------------------------------------------------
@@ -64,7 +76,8 @@ private slots:
         mdv::linkTarget(QUrl(link), QStringLiteral("/docs/guide/page.md"));
     QCOMPARE(static_cast<int>(target.kind), kind);
     if(target.kind == LinkTarget::Kind::Place) QCOMPARE(target.place, goesTo);
-    if(target.kind == LinkTarget::Kind::File) QCOMPARE(target.path, goesTo);
+    if(target.kind == LinkTarget::Kind::File)
+      QCOMPARE(target.path, onThisDrive(goesTo));
     if(target.kind == LinkTarget::Kind::Outside)
       QCOMPARE(target.url, QUrl(link));
   }
@@ -108,7 +121,7 @@ private slots:
     const LinkTarget target =
         mdv::linkTarget(QUrl(link), QStringLiteral("/docs/guide/page.md"));
     QCOMPARE(target.kind, LinkTarget::Kind::File);
-    QCOMPARE(target.path, path);
+    QCOMPARE(target.path, machine.isEmpty() ? onThisDrive(path) : path);
     QCOMPARE(target.machine, machine);
   }
 
