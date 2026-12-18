@@ -2658,15 +2658,17 @@ private slots:
         .toPlainText();
   }
 
-  // <address> as the tooltip of a link that leaves mdv has it: after the
-  // icon, where the icon font is there. The icon is a picture, which as
-  // plain text is the character that stands for one.
-  static QString outside(const QString &address) {
+  // <text> as a tooltip has it after an icon, where the icon font is there.
+  // The icon is a picture, which as plain text is the character that stands
+  // for one.
+  static QString marked(const QString &text) {
     return Codicon::family().isEmpty()
-               ? address
+               ? text
                : QString(QChar::ObjectReplacementCharacter) + QLatin1Char(' ') +
-                     address;
+                     text;
   }
+  // An address, as the tooltip of a link that leaves mdv has it.
+  static QString outside(const QString &address) { return marked(address); }
 
   void aLinksToolTipSaysWhereItGoes() {
     DocumentView *view = open("# Install it\n\n"
@@ -2681,9 +2683,9 @@ private slots:
              outside(QStringLiteral("https://example.com/guide")));
     QCOMPARE(tipAt(view, QStringLiteral("mail")),
              outside(QStringLiteral("mailto:someone@example.com")));
-    // A place on the page is the heading there, and has no icon.
+    // A place on the page is the heading there, after an icon of its own.
     QCOMPARE(tipAt(view, QStringLiteral("above")),
-             QStringLiteral("On this page: Install it"));
+             marked(QStringLiteral("Install it")));
     // A place that isn't there is its name, struck through.
     QCOMPARE(tipAt(view, QStringLiteral("nowhere")),
              QStringLiteral("#no-such-place"));
@@ -2702,15 +2704,22 @@ private slots:
     QCOMPARE(files.size(), 1);
     QCOMPARE(tipAt(view, QStringLiteral("up and down")),
              QDir::toNativeSeparators(files.at(0).at(0).toString()));
-    // Only the link that leaves mdv has the icon.
-    const auto hasPicture = [&](const QString &text) {
-      return view->linkToolTip(middleOf(view, text))
-          .contains(QLatin1String("<img "));
+    // A link that leaves mdv and one to a place on the page each have an
+    // icon, and not the same one. A file here, and a place that isn't, none.
+    const auto picture = [&](const QString &text) {
+      const QString tip = view->linkToolTip(middleOf(view, text));
+      const qsizetype at = tip.indexOf(QLatin1String("<img "));
+      return at < 0 ? QString() : tip.mid(at, tip.indexOf(u'>', at) - at);
     };
-    QCOMPARE(hasPicture(QStringLiteral("the site")),
-             !Codicon::family().isEmpty());
-    QVERIFY(!hasPicture(QStringLiteral("above")));
-    QVERIFY(!hasPicture(QStringLiteral("beside")));
+    QCOMPARE(picture(QStringLiteral("the site")).isEmpty(),
+             Codicon::family().isEmpty());
+    QCOMPARE(picture(QStringLiteral("above")).isEmpty(),
+             Codicon::family().isEmpty());
+    if(!Codicon::family().isEmpty())
+      QVERIFY(picture(QStringLiteral("the site")) !=
+              picture(QStringLiteral("above")));
+    QVERIFY(picture(QStringLiteral("beside")).isEmpty());
+    QVERIFY(picture(QStringLiteral("nowhere")).isEmpty());
     // Nothing where there is no link.
     QVERIFY(view->linkToolTip(middleOf(view, QStringLiteral("plain words")))
                 .isEmpty());

@@ -1082,11 +1082,13 @@ QString DocumentView::linkToolTip(const QPoint &position) const {
                   font.elidedText(name, Qt::ElideRight, width).toHtmlEscaped());
       break;
     }
+    // A place that is there is the heading at it, after a bookmark: the
+    // mark of a place on this page, as the box and arrow is of one outside.
     const QString text = textAtPlace(target.place);
-    line = font.elidedText(
-                   tr("On this page: %1").arg(text.isEmpty() ? name : text),
-                   Qt::ElideRight, width)
+    line = font.elidedText(text.isEmpty() ? name : text, Qt::ElideRight, width)
                .toHtmlEscaped();
+    icon =
+        toolTipIcon(Codicon::Bookmark, tipFont, m_browser->devicePixelRatioF());
     break;
   }
   case mdv::LinkTarget::Kind::File:

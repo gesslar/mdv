@@ -47,7 +47,7 @@ A name that is simply in another script reads as itself:
 
 ## Links to a place on this page
 
-The tooltip gives the heading a link goes to.
+The tooltip is a bookmark, and the heading a link goes to.
 
 - [Up to "A long address"](#a-long-address)
 - [Down to "Links to other files"](#links-to-other-files)
