@@ -93,19 +93,25 @@ QUrl propertyToggleUrl(const QString &path) {
 // <glyph> of the icon font for the start of a tooltip's line, as HTML; empty
 // where the font isn't there. It is a picture of the glyph and not the glyph:
 // set as a letter, an icon sits where its font puts it, higher than the
-// letters beside it, and a tooltip has no way to move it. The picture stands
-// on the line and is as tall as a letter can be, with the icon drawn so that
-// its middle is the middle of a capital.
+// letters beside it, and a tooltip has no way to move it. The picture is as
+// tall as a line of the text and fills it from top to foot, with the icon
+// drawn so that its middle is the middle of a capital.
 QString toolTipIcon(char16_t glyph, qreal pixelRatio) {
   const QString family = Codicon::family();
   if(family.isEmpty()) return {};
   QFont iconFont = QToolTip::font();
   iconFont.setFamily(family);
+  // In pixels: a size in points is a different number of them on a picture
+  // than on a screen whose text is scaled, and the icon would come out the
+  // size of unscaled text.
+  iconFont.setPixelSize(QFontInfo(QToolTip::font()).pixelSize());
   const QFontMetricsF icons(iconFont);
   const QFontMetricsF letters(QToolTip::font());
   const QString text{QChar(glyph)};
   const int width = qCeil(icons.horizontalAdvance(text));
-  const int height = qCeil(letters.ascent());
+  // The whole height of a line, so that an icon taller than a capital has
+  // room below the line the letters stand on as well as above it.
+  const int height = qCeil(letters.ascent()) + qCeil(letters.descent());
   QImage image(QSize(width, height) * pixelRatio,
                QImage::Format_ARGB32_Premultiplied);
   image.setDevicePixelRatio(pixelRatio);
@@ -115,7 +121,7 @@ QString toolTipIcon(char16_t glyph, qreal pixelRatio) {
     painter.setRenderHint(QPainter::TextAntialiasing);
     painter.setFont(iconFont);
     painter.setPen(QToolTip::palette().color(QPalette::ToolTipText));
-    const qreal middle = height - letters.capHeight() / 2;
+    const qreal middle = qCeil(letters.ascent()) - letters.capHeight() / 2;
     painter.drawText(
         QPointF(0, middle - icons.tightBoundingRect(text).center().y()), text);
   }
@@ -123,8 +129,9 @@ QString toolTipIcon(char16_t glyph, qreal pixelRatio) {
   QBuffer buffer(&png);
   buffer.open(QIODevice::WriteOnly);
   image.save(&buffer, "PNG");
+  // Its foot at the foot of the line, where the tails of letters end.
   return QStringLiteral("<img src=\"data:image/png;base64,%1\" width=\"%2\" "
-                        "height=\"%3\">")
+                        "height=\"%3\" style=\"vertical-align:bottom\">")
       .arg(QString::fromLatin1(png.toBase64()))
       .arg(width)
       .arg(height);
