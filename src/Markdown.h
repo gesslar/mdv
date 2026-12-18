@@ -2,6 +2,7 @@
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include "FrontMatter.h"
 
@@ -26,11 +27,24 @@ struct Heading {
   QString id;    // slug, unique within the document
 };
 
+// One footnote: `[^name]: the note`, which the text marks with `[^name]`.
+// Numbered in the order the text first marks them; one that is never marked
+// is left out, and so is not here.
+struct Footnote {
+  int number;         // 1, 2, 3…, as the marks in the text show it
+  QString id;         // the place a mark's link goes to: "fn-1"
+  QString html;       // the note itself, inline HTML
+  QStringList marks;  // the places it is marked, in order: "fnref-1-1", …
+};
+
 struct RenderResult {
   QString html;             // fragment suitable for QTextDocument::setHtml
   QList<Heading> headings;  // document order
   // The document's front matter, which `html` leaves out. Empty if none.
   QList<Property> properties;
+  // The document's footnotes, which `html` leaves out too: the marks are in
+  // it, as links to each note's `id`, and the notes are here.
+  QList<Footnote> footnotes;
 };
 
 // Convert GFM-flavored markdown to HTML and extract the heading outline.

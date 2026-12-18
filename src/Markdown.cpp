@@ -328,6 +328,52 @@ QString strikeDeletedText(const QString &html) {
   return out;
 }
 
+// Footnotes. md4c writes the marks where they are, as
+//   <sup><a href="#fn-1" id="fnref-1-1">1</a></sup>
+// and the notes after everything else, as
+//   <section class="footnotes"><ol><li id="fn-1">
+//   the note<a href="#fnref-1-1" class="footnote-backref">&#8617;</a>
+//   </li></ol></section>
+// Qt's rich text has no <section>, and the notes are not part of the text:
+// they are taken out of <html> here and handed back as a list, for the view
+// to show as it likes. A section of that name the document wrote itself, in
+// HTML of its own, is not at the end of the page with nothing after it, or
+// has no notes of this shape in it, and is left where it is.
+QList<Footnote> takeFootnotes(QString &html) {
+  static const QLatin1String open("<section class=\"footnotes\">\n<ol>\n");
+  static const QLatin1String close("</ol>\n</section>\n");
+  const qsizetype start = html.lastIndexOf(open);
+  if(start < 0 || !html.endsWith(close)) return {};
+
+  static const QRegularExpression item(
+      QStringLiteral("<li id=\"fn-(\\d+)\">\\n(.*?)\\n</li>\\n"),
+      QRegularExpression::DotMatchesEverythingOption);
+  static const QRegularExpression back(QStringLiteral(
+      " ?<a href=\"#(fnref-\\d+-\\d+)\" class=\"footnote-backref\">"
+      "&#8617;</a>"));
+  const QStringView notes = QStringView(html).sliced(
+      start + open.size(), html.size() - close.size() - start - open.size());
+  QList<Footnote> footnotes;
+  qsizetype read = 0;
+  QRegularExpressionMatchIterator it = item.globalMatchView(notes);
+  while(it.hasNext()) {
+    const QRegularExpressionMatch m = it.next();
+    if(m.capturedStart() != read) return {};  // something that isn't a note
+    read = m.capturedEnd();
+    Footnote note{.number = m.capturedView(1).toInt(),
+                  .id = QStringLiteral("fn-") + m.capturedView(1),
+                  .html = m.captured(2),
+                  .marks = {}};
+    QRegularExpressionMatchIterator marks = back.globalMatch(note.html);
+    while(marks.hasNext()) note.marks.append(marks.next().captured(1));
+    note.html.remove(back);
+    footnotes.append(note);
+  }
+  if(read != notes.size() || footnotes.isEmpty()) return {};
+  html.truncate(start);
+  return footnotes;
+}
+
 QString markTaskListItems(const QString &html) {
   static const QRegularExpression re(QStringLiteral(
       "<li class=\"task-list-item\">\\s*<input type=\"checkbox\"[^>]*>"));
@@ -377,7 +423,8 @@ RenderResult renderMarkdown(const QString &markdown) {
                           << "), falling back to plain-text rendering";
     return {.html = QStringLiteral("<pre>%1</pre>").arg(body.toHtmlEscaped()),
             .headings = {},
-            .properties = front.properties};
+            .properties = front.properties,
+            .footnotes = {}};
   }
 
   // Heading ids are injected first, on the clean md4c output, so the same
@@ -387,8 +434,11 @@ RenderResult renderMarkdown(const QString &markdown) {
   // wrapped quote.
   RenderResult result;
   result.properties = front.properties;
-  const QString withIds =
-      injectHeadingIds(QString::fromUtf8(html), result.headings);
+  QString whole = QString::fromUtf8(html);
+  result.footnotes = takeFootnotes(whole);
+  for(Footnote &note : result.footnotes)
+    note.html = strikeDeletedText(note.html);
+  const QString withIds = injectHeadingIds(whole, result.headings);
   result.html = highlightCodeBlocks(
       wrapBlockquotes(markTaskListItems(strikeDeletedText(withIds))));
   return result;

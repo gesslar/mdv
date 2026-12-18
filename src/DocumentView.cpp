@@ -80,6 +80,9 @@ QString propertiesOutlineId() { return QStringLiteral("mdv:properties"); }
 // The link behind the Properties bar: clicking it expands or collapses.
 QUrl propertiesToggleUrl() { return {QStringLiteral("mdv:toggle-properties")}; }
 
+// The link behind the Footnotes bar, which does the same for the notes.
+QUrl footnotesToggleUrl() { return {QStringLiteral("mdv:toggle-footnotes")}; }
+
 // Opens or closes the nested object at <path> in the Properties panel.
 QUrl propertyToggleUrl(const QString &path) {
   QUrl url(QStringLiteral("mdv:toggle-property"));
@@ -181,10 +184,10 @@ public:
     return QTextBrowser::loadResource(type, name);
   }
 
-  // Whether a point in the viewport is on the Properties bar, and what a click
-  // there does.
+  // Whether a point in the viewport is on the Properties bar or the
+  // Footnotes one, and what a click there does.
   std::function<bool(const QPoint &)> isOnBar;
-  std::function<void()> barClicked;
+  std::function<void(const QPoint &)> barClicked;
 
 protected:
   // What is copied, without mdv's own icons: a callout's and the Properties
@@ -253,7 +256,7 @@ protected:
     if(m_barPressed && e->button() == Qt::LeftButton) {
       m_barPressed = false;
       const QPoint pos = e->position().toPoint();
-      if(isOnBar(pos)) barClicked();
+      if(isOnBar(pos)) barClicked(pos);
       // Redrawing the page put the plain pointer back.
       updatePointer(pos);
       return;
@@ -358,10 +361,11 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
 
   auto *browser = new DocumentBrowser(this);
   browser->isOnBar = [this](const QPoint &pos) {
-    return isOnPropertiesBar(pos);
+    return isOnPropertiesBar(pos) || isOnFootnotesBar(pos);
   };
-  browser->barClicked = [this] {
-    setPropertiesExpanded(!m_propertiesExpanded);
+  browser->barClicked = [this](const QPoint &pos) {
+    if(isOnFootnotesBar(pos)) setFootnotesExpanded(!m_footnotesExpanded);
+    else setPropertiesExpanded(!m_propertiesExpanded);
   };
   m_browser = browser;
   m_vbar = new JumpScrollBar(Qt::Vertical, m_browser);
@@ -443,6 +447,14 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
       s.value(QStringLiteral("properties/showByDefault"), true).toBool();
   m_propertiesExpanded =
       s.value(QStringLiteral("properties/expandByDefault"), false).toBool();
+  m_footnotesExpanded =
+      s.value(QStringLiteral("footnotes/expandByDefault"), false).toBool();
+  m_flashTimer = new QTimer(this);
+  m_flashTimer->setSingleShot(true);
+  m_flashTimer->setInterval(1500);
+  connect(m_flashTimer, &QTimer::timeout, this, [this] {
+    flash(0, 0);
+  });
 
   m_outline = new OutlinePanel(this);
   m_outline->setSide(m_outlineSide);
@@ -989,6 +1001,10 @@ void DocumentView::onAnchorClicked(const QUrl &url) {
     setPropertiesExpanded(!m_propertiesExpanded);
     return;
   }
+  if(url == footnotesToggleUrl()) {
+    setFootnotesExpanded(!m_footnotesExpanded);
+    return;
+  }
   if(url.scheme() == QLatin1String("mdv") &&
      url.path() == QLatin1String("toggle-property")) {
     // Fully encoded, so that it is all ASCII on the way to being decoded: as
@@ -1010,6 +1026,7 @@ void DocumentView::onAnchorClicked(const QUrl &url) {
     QDesktopServices::openUrl(target.url);
     break;
   case mdv::LinkTarget::Kind::Place:
+    if(goToFootnote(target.place)) break;
     // Only jump if the place exists: asked for a name it can't find,
     // QTextBrowser::scrollToAnchor scrolls to the top.
     if(hasAnchor(target.place)) jumpToAnchor(target.place);
@@ -1359,8 +1376,11 @@ DocumentView::makePage(const QString &html) const {
 
 void DocumentView::showRendered(const mdv::RenderResult &rendered) {
   m_properties = rendered.properties;
-  m_bodyHtml = m_properties.isEmpty() ? QString() : rendered.html;
-  m_pageHtml = propertiesHtml() + rendered.html;
+  m_footnotes = rendered.footnotes;
+  m_bodyHtml = m_properties.isEmpty() && m_footnotes.isEmpty() ? QString()
+                                                               : rendered.html;
+  m_pageHtml = pageHtml(rendered.html);
+  flash(0, 0);  // it was in the old page
 
   const QPointer<QTextDocument> old = m_browser->document();
   QTextDocument *page = makePage(m_pageHtml).release();
@@ -1377,8 +1397,11 @@ void DocumentView::showRendered(const mdv::RenderResult &rendered) {
 bool DocumentView::updateRendered(const mdv::RenderResult &rendered) {
   if(m_pageHtml.isEmpty()) return false;
   m_properties = rendered.properties;
-  m_bodyHtml = m_properties.isEmpty() ? QString() : rendered.html;
-  const QString html = propertiesHtml() + rendered.html;
+  m_footnotes = rendered.footnotes;
+  m_bodyHtml = m_properties.isEmpty() && m_footnotes.isEmpty() ? QString()
+                                                               : rendered.html;
+  const QString html = pageHtml(rendered.html);
+  flash(0, 0);  // its place may be another now
   // A page keeps the images it has loaded, so one that is new on disk takes a
   // new page.
   if(imagesChanged()) return false;
@@ -1607,7 +1630,8 @@ void DocumentView::refreshProperties() {
   const qreal offset = inText ? scroll - blockY(anchor) : 0;
 
   hideCopyButton();
-  m_pageHtml = propertiesHtml() + m_bodyHtml;
+  flash(0, 0);
+  m_pageHtml = pageHtml(m_bodyHtml);
   m_browser->setHtml(m_pageHtml);
   applyHeadingSizes(m_browser->document());
   m_headingYDirty = true;
@@ -1645,6 +1669,126 @@ void DocumentView::setPropertiesExpanded(bool on) {
   if(m_propertiesExpanded == on) return;
   m_propertiesExpanded = on;
   if(m_propertiesVisible) refreshProperties();
+}
+
+QString DocumentView::pageHtml(const QString &body) const {
+  return propertiesHtml() + body + footnotesHtml();
+}
+
+QString DocumentView::footnotesHtml() const {
+  if(m_footnotes.isEmpty()) return {};
+
+  // Part of the page, as the Properties panel is, and at its other end: the
+  // bar says the document has notes, and the notes are behind it. Styled by
+  // table.footnotes in content.qss.template.
+  QString html =
+      QStringLiteral(
+          "<table class=\"footnotes\" width=\"100%\"><tr>"
+          "<th colspan=\"2\"><a href=\"%1\">%2&nbsp;%3</a></th></tr>")
+          .arg(footnotesToggleUrl().toString(),
+               chevronHtml(m_footnotesExpanded),
+               tr("Footnotes (%1)").arg(m_footnotes.size()).toHtmlEscaped());
+  if(m_footnotesExpanded) {
+    for(const mdv::Footnote &note : m_footnotes) {
+      // Each mark has its way back, after the note.
+      QString back;
+      for(const QString &mark : note.marks)
+        back += QStringLiteral(" <a class=\"back\" href=\"#%1\">%2</a>")
+                    .arg(mark, QStringLiteral("\u21A9\uFE0E"));
+      html +=
+          QStringLiteral("<tr><td class=\"number\"><a name=\"%1\">%2.</a></td>"
+                         "<td class=\"note\"><p>%3%4</p></td></tr>")
+              .arg(note.id, QString::number(note.number), note.html, back);
+    }
+  }
+  return html + QStringLiteral("</table>");
+}
+
+QTextTable *DocumentView::footnotesTable() const {
+  if(m_footnotes.isEmpty()) return nullptr;
+  const QList<QTextFrame *> frames =
+      m_browser->document()->rootFrame()->childFrames();
+  return frames.isEmpty() ? nullptr : qobject_cast<QTextTable *>(frames.last());
+}
+
+const mdv::Footnote *DocumentView::footnoteAt(const QString &id) const {
+  for(const mdv::Footnote &note : m_footnotes)
+    if(note.id == id) return &note;
+  return nullptr;
+}
+
+void DocumentView::refreshFootnotes() {
+  if(m_footnotes.isEmpty()) return;
+  QScrollBar *vbar = m_browser->verticalScrollBar();
+  const int scroll = vbar->value();
+
+  hideCopyButton();
+  flash(0, 0);
+  m_pageHtml = pageHtml(m_bodyHtml);
+  m_browser->setHtml(m_pageHtml);
+  QTextDocument *doc = m_browser->document();
+  applyHeadingSizes(doc);
+  m_headingYDirty = true;
+  m_propertiesLength = propertiesLength();
+  // Finish the layout and give the scrollbar its real range now, so the
+  // position isn't clamped to an estimate (see resyncScrollRange).
+  QAbstractTextDocumentLayout *lay = doc->documentLayout();
+  emit lay->documentSizeChanged(lay->documentSize());
+  vbar->setValue(scroll);
+  onScrolled();
+  if(m_findBar->isVisible()) runFind(/*reveal=*/false);
+}
+
+void DocumentView::setFootnotesExpanded(bool on) {
+  if(m_footnotesExpanded == on) return;
+  m_footnotesExpanded = on;
+  refreshFootnotes();
+}
+
+bool DocumentView::goToFootnote(const QString &place) {
+  const QTextDocument *doc = m_browser->document();
+  // Where <name> is in the page: the characters that carry it.
+  const auto named = [doc](const QString &name) {
+    for(QTextBlock b = doc->begin(); b.isValid(); b = b.next())
+      for(auto it = b.begin(); !it.atEnd(); ++it)
+        if(const QTextFragment part = it.fragment();
+           part.charFormat().anchorNames().contains(name))
+          return std::pair(part.position(), part.position() + part.length());
+    return std::pair(-1, -1);
+  };
+
+  if(footnoteAt(place)) {
+    setFootnotesExpanded(true);
+    const auto [from, to] = named(place);
+    const QTextTable *notes = footnotesTable();
+    if(from < 0 || !notes) return true;
+    jumpToAnchor(place);
+    // The whole note, number and all: its row of the panel.
+    const int row = notes->cellAt(from).row();
+    flash(notes->cellAt(row, 0).firstPosition(),
+          notes->cellAt(row, 1).lastPosition());
+    return true;
+  }
+  // The way back, to a mark: only a note's own arrow goes to one.
+  const bool isMark =
+      std::ranges::any_of(m_footnotes, [&place](const mdv::Footnote &note) {
+        return note.marks.contains(place);
+      });
+  if(!isMark) return false;
+  if(const auto [from, to] = named(place); from >= 0) {
+    jumpToAnchor(place);
+    flash(from, to);
+  }
+  return true;
+}
+
+void DocumentView::flash(int from, int to) {
+  if(from == m_flashFrom && to == m_flashTo) return;
+  m_flashFrom = from;
+  m_flashTo = to;
+  if(to > from) m_flashTimer->start();
+  else m_flashTimer->stop();
+  applyFindHighlights();
 }
 
 int DocumentView::topAnchor() const {
@@ -1742,7 +1886,7 @@ void DocumentView::onContextMenuRequested(const QPoint &pos) {
   // A branch of the Properties tree is the same: its link opens and closes
   // it, and is nothing to copy.
   const bool ownLink =
-      isOnPropertiesBar(pos) ||
+      isOnPropertiesBar(pos) || isOnFootnotesBar(pos) ||
       QUrl(m_browser->anchorAt(pos)).scheme() == QLatin1String("mdv");
   QMenu *menu = ownLink ? m_browser->createStandardContextMenu()
                         : m_browser->createStandardContextMenu(onPage);
@@ -2279,6 +2423,19 @@ void DocumentView::applyFindHighlights() {
       sels.append(sel);
     }
   }
+  // Where a jump to a footnote, or back from one, put the reader.
+  if(m_flashTo > m_flashFrom) {
+    QColor lit(
+        ContentTheme::active().color(QStringLiteral("heading.foreground")));
+    if(!lit.isValid()) lit = m_browser->palette().color(QPalette::Highlight);
+    lit.setAlpha(0x50);
+    QTextEdit::ExtraSelection sel;
+    sel.cursor = QTextCursor(m_browser->document());
+    sel.cursor.setPosition(m_flashFrom);
+    sel.cursor.setPosition(m_flashTo, QTextCursor::KeepAnchor);
+    sel.format.setBackground(lit);
+    sels.append(sel);
+  }
   m_browser->setExtraSelections(sels);
 }
 
@@ -2422,13 +2579,23 @@ void DocumentView::countSelection() {
 
 bool DocumentView::isOnPropertiesBar(const QPoint &viewportPos) const {
   if(!propertiesShown()) return false;
-  const QTextDocument *doc = m_browser->document();
-  const QList<QTextFrame *> frames = doc->rootFrame()->childFrames();
-  auto *table =
-      frames.isEmpty() ? nullptr : qobject_cast<QTextTable *>(frames.first());
+  const QList<QTextFrame *> frames =
+      m_browser->document()->rootFrame()->childFrames();
+  return isOnBarOf(
+      frames.isEmpty() ? nullptr : qobject_cast<QTextTable *>(frames.first()),
+      viewportPos);
+}
+
+bool DocumentView::isOnFootnotesBar(const QPoint &viewportPos) const {
+  return isOnBarOf(footnotesTable(), viewportPos);
+}
+
+bool DocumentView::isOnBarOf(const QTextTable *table,
+                             const QPoint &viewportPos) const {
   if(!table) return false;
+  const QTextDocument *doc = m_browser->document();
   // The bar is the table's first row: its line of text, which runs the width of
-  // the cell, and the padding around that. The properties are listed below it.
+  // the cell, and the padding around that. The list is below it.
   const QTextTableCell cell = table->cellAt(0, 0);
   const QTextTableCellFormat format = cell.format().toTableCellFormat();
   const QRectF bar =

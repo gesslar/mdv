@@ -120,6 +120,13 @@ public:
   QSet<QString> openProperties() const { return m_openProperties; }
   void setOpenProperties(const QSet<QString> &paths);
 
+  // Footnotes panel: the document's notes, at the end of the page as a bar
+  // that expands to the list. Per document, starting from its preference. A
+  // document without footnotes never shows one.
+  bool hasFootnotes() const { return !m_footnotes.isEmpty(); }
+  bool footnotesExpanded() const { return m_footnotesExpanded; }
+  void setFootnotesExpanded(bool on);
+
   // How long the document is, and how long the selection if there is one,
   // for the status bar. The document's count leaves out code blocks and the
   // Properties panel; a selection's is of everything selected. Neither
@@ -264,9 +271,33 @@ private:
   // Nested objects in the panel that are open, by their path of keys. Kept
   // while the same file is shown, so a reload leaves them as they were.
   QSet<QString> m_openProperties;
-  // The page without its Properties panel, kept so the panel can change
-  // without re-reading the file. Only held when there is front matter.
+  // The page without its panels, kept so that they can change without
+  // re-reading the file. Only held when there is a panel to change.
   QString m_bodyHtml;
+
+  bool m_footnotesExpanded = false;
+  QList<mdv::Footnote> m_footnotes;
+  QString footnotesHtml() const;
+  // The whole page: the Properties panel, the text, the Footnotes panel.
+  QString pageHtml(const QString &body) const;
+  bool isOnFootnotesBar(const QPoint &viewportPos) const;
+  // Whether a point in the viewport is on the first row of <table>.
+  bool isOnBarOf(const QTextTable *table, const QPoint &viewportPos) const;
+  // The Footnotes panel as it is in the page, if it is.
+  QTextTable *footnotesTable() const;
+  // Redraw the page after the panel changed. It is at the end, so nothing
+  // the reader is looking at moves.
+  void refreshFootnotes();
+  // Go to a note, opening the panel for it, or back to one of its marks; and
+  // show which for a moment. False if <place> is neither.
+  bool goToFootnote(const QString &place);
+  const mdv::Footnote *footnoteAt(const QString &id) const;
+  // A part of the page lit up for a moment, so the reader sees where a jump
+  // put them. In document positions; nothing if the two are equal.
+  int m_flashFrom = 0;
+  int m_flashTo = 0;
+  QTimer *m_flashTimer = nullptr;
+  void flash(int from, int to);
 
   // The lines of a nested part of the Properties panel: <properties> are an
   // object's, or a list's items if <list>. <path> names where they are.
