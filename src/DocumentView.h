@@ -128,12 +128,11 @@ public:
   bool footnotesExpanded() const { return m_footnotesExpanded; }
   void setFootnotesExpanded(bool on);
 
-  // How long the document is, and how long the selection if there is one,
-  // for the status bar. The document's count leaves out code blocks and the
-  // Properties panel; a selection's is of everything selected. Neither
-  // counts mdv's own icons. Both are worked out a moment after the page or
-  // the selection changes, and countsChanged() says when.
-  mdv::TextCount documentCount() const { return m_documentCount; }
+  // How long the selection is, if there is one, for the status bar: all of
+  // it, code included, but for mdv's own icons. Worked out a moment after
+  // the selection or the page under it changes, and countsChanged() says
+  // when. The document as a whole is not counted: no one rule for that
+  // (with its code or without) agrees with what selecting all of it says.
 
   // What the tooltip of the link at <position> in the page says, as rich
   // text: where a click there goes. Empty where there is no link, or the
@@ -217,7 +216,7 @@ signals:
   // fileState() changed.
   void fileStateChanged();
 
-  // documentCount() or selectionCount() changed.
+  // selectionCount() changed.
   void countsChanged();
 
   // The pinned state changed — the owning EditorGroup repaints the tab's pin
@@ -398,15 +397,11 @@ private:
   QTimer *m_reloadTimer = nullptr;
 
   // The text between two places in the page, as it is counted: without mdv's
-  // own icons, and, when asked, without code blocks and the Properties panel.
-  QString countedText(int from, int to, bool proseOnly) const;
+  // own icons.
+  QString countedText(int from, int to) const;
   void watchForCounting();
-  void countDocument();
   void countSelection();
-  mdv::TextCount m_documentCount;
   std::optional<mdv::TextCount> m_selectionCount;
-  // After the page is shown, so that counting a long one doesn't hold it up.
-  QTimer *m_countTimer = nullptr;
   QTimer *m_selectionCountTimer = nullptr;
   // Quick retries left for a reload that found the file there but unreadable.
   // Refilled by every real change event and by a successful reload; when it

@@ -954,14 +954,15 @@ private slots:
     const QString path =
         writeFile(deep, QStringLiteral("the file.md"), "text\n");
     window()->resize(700, 500);
-    window()->openFile(path);
+    DocumentView *doc = window()->openFile(path);
     settle();
     auto *button =
         window()->findChild<QToolButton *>(QStringLiteral("documentPath"));
     auto *counts =
-        window()->findChild<QLabel *>(QStringLiteral("documentCounts"));
+        window()->findChild<QLabel *>(QStringLiteral("selectionCounts"));
     auto *zoom = window()->findChild<QWidget *>(QStringLiteral("zoomControls"));
     QVERIFY(button && counts && zoom);
+    doc->findChild<QTextBrowser *>()->selectAll();
     QTRY_COMPARE(counts->text(), QStringLiteral("1 word, 4 characters"));
     // All of it is still the button's text: for a screen reader, and its
     // being a label for what a click copies.
@@ -980,46 +981,36 @@ private slots:
   // --- The counts in the status bar (#209) -------------------------------
 
   void theCountsAreWordedForOneAndForMany_data() {
-    QTest::addColumn<mdv::TextCount>("document");
     QTest::addColumn<bool>("selected");
     QTest::addColumn<mdv::TextCount>("selection");
     QTest::addColumn<QString>("text");
-    const auto row = [](const char *name, mdv::TextCount document,
+    const auto row = [](const char *name,
                         std::optional<mdv::TextCount> selection,
                         const char *text) {
-      QTest::newRow(name) << document << selection.has_value()
+      QTest::newRow(name) << selection.has_value()
                           << selection.value_or(mdv::TextCount())
                           << QString::fromUtf8(text);
     };
-    row("an empty document", {.words = 0, .characters = 0, .codePoints = 0}, {},
+    row("nothing selected", {}, "");
+    row("nothing in it",
+        mdv::TextCount{.words = 0, .characters = 0, .codePoints = 0},
         "0 words, 0 characters");
-    row("one of each", {.words = 1, .characters = 1, .codePoints = 1}, {},
-        "1 word, 1 character");
-    row("many", {.words = 1240, .characters = 7812, .codePoints = 7812}, {},
-        "1,240 words, 7,812 characters");
-    // The document's own code points are never shown: only a selection's.
-    row("a document with emoji",
-        {.words = 3, .characters = 12, .codePoints = 20}, {},
-        "3 words, 12 characters");
-    row("a selection", {.words = 1240, .characters = 7812, .codePoints = 7812},
-        mdv::TextCount{.words = 120, .characters = 702, .codePoints = 702},
-        "120 of 1,240 words, 702 characters");
-    row("ten characters", {.words = 50, .characters = 300, .codePoints = 300},
-        mdv::TextCount{.words = 1, .characters = 10, .codePoints = 10},
-        "1 of 50 words, 10 characters");
-    row("one character", {.words = 50, .characters = 300, .codePoints = 300},
+    row("one of each",
         mdv::TextCount{.words = 1, .characters = 1, .codePoints = 1},
-        "1 of 50 words, 1 character");
-    row("a flag", {.words = 50, .characters = 300, .codePoints = 300},
-        mdv::TextCount{.words = 0, .characters = 1, .codePoints = 2},
-        "0 of 50 words, 1 character (2 code points)");
+        "1 word, 1 character");
+    row("many",
+        mdv::TextCount{.words = 1240, .characters = 7812, .codePoints = 7812},
+        "1,240 words, 7,812 characters");
+    row("ten characters",
+        mdv::TextCount{.words = 1, .characters = 10, .codePoints = 10},
+        "1 word, 10 characters");
+    row("a flag", mdv::TextCount{.words = 0, .characters = 1, .codePoints = 2},
+        "0 words, 1 character (2 code points)");
     row("an accent apart from its letter",
-        {.words = 1, .characters = 4, .codePoints = 5},
         mdv::TextCount{.words = 1, .characters = 4, .codePoints = 5},
-        "1 of 1 word, 4 characters (5 code points)");
+        "1 word, 4 characters (5 code points)");
   }
   void theCountsAreWordedForOneAndForMany() {
-    QFETCH(mdv::TextCount, document);
     QFETCH(bool, selected);
     QFETCH(mdv::TextCount, selection);
     QFETCH(QString, text);
@@ -1028,42 +1019,45 @@ private slots:
     const auto restore = qScopeGuard([&] {
       QLocale::setDefault(before);
     });
-    QCOMPARE(MainWindow::countsText(
-                 document, selected ? std::optional(selection) : std::nullopt),
+    QCOMPARE(MainWindow::countsText(selected ? std::optional(selection)
+                                             : std::nullopt),
              text);
   }
 
-  // The status bar shows the counts of the document in front, of its
-  // selection while there is one, and nothing with no document.
-  void theStatusBarShowsTheCountsOfTheDocumentInFront() {
+  // The status bar shows the counts of what is selected in the document in
+  // front, and nothing with nothing selected or no document.
+  void theStatusBarShowsTheCountsOfTheSelectionInFront() {
     auto *counts =
-        window()->findChild<QLabel *>(QStringLiteral("documentCounts"));
+        window()->findChild<QLabel *>(QStringLiteral("selectionCounts"));
     QVERIFY(counts);
     QVERIFY(counts->text().isEmpty());
     QVERIFY(!counts->accessibleName().isEmpty());
 
     DocumentView *a = window()->openFile(
         writeFile(m_dir, QStringLiteral("three.md"), "one two three\n"));
-    QTRY_COMPARE(counts->text(), QStringLiteral("3 words, 13 characters"));
     DocumentView *b = window()->openFile(
         writeFile(m_dir, QStringLiteral("flag.md"),
                   "a \xF0\x9F\x87\xA8\xF0\x9F\x87\xA6 here\n"));
-    QTRY_COMPARE(counts->text(), QStringLiteral("2 words, 8 characters"));
+    settle();
+    QVERIFY(counts->text().isEmpty());
 
     auto *page = b->findChild<QTextBrowser *>();
     QTextCursor flag = page->document()->find(
         QString::fromUtf8("\xF0\x9F\x87\xA8\xF0\x9F\x87\xA6"));
     page->setTextCursor(flag);
     QTRY_COMPARE(counts->text(),
-                 QStringLiteral("0 of 2 words, 1 character (2 code points)"));
+                 QStringLiteral("0 words, 1 character (2 code points)"));
 
-    // The other tab comes to the front, with its own counts and no
-    // selection; and back, where the selection still is.
+    // The other tab comes to the front, with nothing selected and so no
+    // counts; all of it selected is all of it counted; and back, where the
+    // selection still is.
     group()->setCurrentIndex(group()->indexOf(a));
+    QTRY_VERIFY(counts->text().isEmpty());
+    a->findChild<QTextBrowser *>()->selectAll();
     QTRY_COMPARE(counts->text(), QStringLiteral("3 words, 13 characters"));
     group()->setCurrentIndex(group()->indexOf(b));
     QTRY_COMPARE(counts->text(),
-                 QStringLiteral("0 of 2 words, 1 character (2 code points)"));
+                 QStringLiteral("0 words, 1 character (2 code points)"));
 
     group()->closeTab(group()->indexOf(b));
     group()->closeTab(group()->indexOf(a));
