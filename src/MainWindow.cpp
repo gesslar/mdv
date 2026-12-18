@@ -15,6 +15,8 @@
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QKeyEvent>
+#include <QLabel>
+#include <QLocale>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMimeData>
@@ -429,6 +431,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   zoomLayout->addWidget(m_zoomOutButton);
   zoomLayout->addWidget(m_zoomResetButton);
   zoomLayout->addWidget(m_zoomInButton);
+  // How long the document is, to the left of the zoom.
+  m_countLabel = new QLabel(this);
+  m_countLabel->setObjectName(QStringLiteral("documentCounts"));
+  m_countLabel->setAccessibleName(tr("Word and character counts"));
+  statusBar()->addPermanentWidget(m_countLabel);
   statusBar()->addPermanentWidget(zoomBox);
   sizeZoomLabel();
   // Re-measure whenever the label's own font changes, however it arrives
@@ -609,6 +616,7 @@ void MainWindow::refreshStatusBarStyle() {
       QStringLiteral(
           "QStatusBar { color: %1; }"
           "QStatusBar::item { border: none; }"
+          "QStatusBar QLabel { color: %1; padding: 0px 8px; }"
           "QStatusBar QToolButton { border: none; background: transparent;"
           " color: %1; padding: 0px 8px 0px 4px; border-radius: 4px; }"
           "QStatusBar #zoomControls QToolButton { padding: 0px 1px; }"
@@ -682,6 +690,7 @@ void MainWindow::onCurrentDocumentChanged(DocumentView *doc) {
   syncPinAction(doc);
   syncPropertiesAction(doc);
   syncZoom(doc);
+  syncCounts(doc);
   disconnect(m_fileStateConn);
   m_pathInRed = false;
 
@@ -755,6 +764,56 @@ void MainWindow::syncZoom(DocumentView *doc) {
   showPercent(doc ? doc->zoomPercent() : 100);
   if(doc)
     m_zoomConn = connect(doc, &DocumentView::zoomChanged, this, showPercent);
+}
+
+namespace {
+
+// "1 word" or "1,240 words", and the like: the number as the reader's part
+// of the world writes it.
+QString counted(qsizetype n, const char *one, const char *many) {
+  return n == 1 ? QCoreApplication::translate("MainWindow", one)
+                : QCoreApplication::translate("MainWindow", many)
+                      .arg(QLocale().toString(n));
+}
+
+}  // namespace
+
+QString MainWindow::countsText(const mdv::TextCount &document,
+                               const std::optional<mdv::TextCount> &selection) {
+  if(!selection) {
+    return tr("%1, %2").arg(
+        counted(document.words, QT_TR_NOOP("1 word"), QT_TR_NOOP("%1 words")),
+        counted(document.characters, QT_TR_NOOP("1 character"),
+                QT_TR_NOOP("%1 characters")));
+  }
+  // "120 of 1,240 words, 702 characters".
+  QString text =
+      tr("%1 of %2, %3")
+          .arg(QLocale().toString(selection->words),
+               counted(document.words, QT_TR_NOOP("1 word"),
+                       QT_TR_NOOP("%1 words")),
+               counted(selection->characters, QT_TR_NOOP("1 character"),
+                       QT_TR_NOOP("%1 characters")));
+  // Only where one character is several code points: an emoji, a flag, a
+  // letter with a separate accent. Then a rule about length may count it
+  // differently from what is seen, and this is the other number.
+  if(selection->codePoints != selection->characters)
+    text += tr(" (%1)").arg(counted(selection->codePoints,
+                                    QT_TR_NOOP("1 code point"),
+                                    QT_TR_NOOP("%1 code points")));
+  return text;
+}
+
+void MainWindow::syncCounts(DocumentView *doc) {
+  if(!m_countLabel) return;
+  disconnect(m_countConn);
+  const auto show = [this, doc] {
+    m_countLabel->setText(
+        doc ? countsText(doc->documentCount(), doc->selectionCount())
+            : QString());
+  };
+  show();
+  if(doc) m_countConn = connect(doc, &DocumentView::countsChanged, this, show);
 }
 
 void MainWindow::syncOutlineAction(DocumentView *doc) {

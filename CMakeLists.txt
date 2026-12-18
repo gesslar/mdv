@@ -448,6 +448,8 @@ qt_add_library(mdv_core OBJECT
     src/LineMap.cpp
     src/LineMap.h
     src/RemoteImages.cpp
+    src/TextCount.cpp
+    src/TextCount.h
     src/RemoteImages.h
     src/PagePatch.cpp
     src/PagePatch.h

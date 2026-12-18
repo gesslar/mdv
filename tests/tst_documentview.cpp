@@ -3822,6 +3822,123 @@ private slots:
   // anywhere else: copying leaves them out, a callout's and the Properties
   // bar's alike. The same character typed in the document is the reader's
   // text, and is kept.
+  // --- The counts in the status bar (#209) -------------------------------
+
+  // The document's count is of its text: code blocks and the Properties
+  // panel are left out, and so are mdv's own icons.
+  void theDocumentIsCountedWithoutCodeOrProperties() {
+    DocumentView *view = open("---\ntitle: Not counted here\n---\n"
+                              "# Two words\n\nThree more words.\n\n"
+                              "```\nint notCounted = 1;\n```\n\n"
+                              "    indented code too\n\n"
+                              "`inline` code is text.\n\n"
+                              "> [!NOTE]\n> In a note.\n");
+    // Two + three + four + the title "Note" and its three.
+    QTRY_COMPARE(view->documentCount().words, 13);
+    QVERIFY(!view->selectionCount());
+    // The same with the panel open: it isn't the document's text.
+    const mdv::TextCount closed = view->documentCount();
+    view->setPropertiesExpanded(true);
+    QTest::qWait(120);
+    QCOMPARE(view->documentCount(), closed);
+    // "Two words" + "Three more words." + "inline code is text." + "Note" +
+    // "In a note."
+    QCOMPARE(closed.characters, 9 + 17 + 20 + 4 + 10);
+  }
+
+  // A selection is counted whatever it is, code included, and the count
+  // goes when the selection does.
+  void aSelectionIsCountedWhateverItIs() {
+    DocumentView *view = open("Some text here.\n\n```\nabcdefghij\n```\n\n"
+                              "A flag: \xF0\x9F\x87\xA8\xF0\x9F\x87\xA6.\n");
+    QTextBrowser *b = browserOf(view);
+    QTRY_COMPARE(view->documentCount().words, 5);
+    QSignalSpy changed(view, &DocumentView::countsChanged);
+    const auto select = [&](const QString &words) {
+      QTextCursor found = b->document()->find(words);
+      b->setTextCursor(found);
+      return !found.isNull();
+    };
+
+    QVERIFY(select(QStringLiteral("abcdefghij")));
+    QTRY_VERIFY(view->selectionCount().has_value());
+    QCOMPARE(view->selectionCount()->characters, 10);
+    QCOMPARE(view->selectionCount()->words, 1);
+    QCOMPARE(view->selectionCount()->codePoints, 10);
+    QVERIFY(changed.size() >= 1);
+
+    QVERIFY(select(QString::fromUtf8("\xF0\x9F\x87\xA8\xF0\x9F\x87\xA6")));
+    QTRY_COMPARE(view->selectionCount()->codePoints, 2);
+    QCOMPARE(view->selectionCount()->characters, 1);
+
+    QVERIFY(select(QStringLiteral("text here")));
+    QTRY_COMPARE(view->selectionCount()->words, 2);
+    QCOMPARE(view->selectionCount()->characters, 9);
+
+    // Over the end of a line: the break isn't a character.
+    b->selectAll();
+    QTRY_COMPARE(view->selectionCount()->words, 6);
+    QCOMPARE(view->selectionCount()->characters, 15 + 10 + 10);
+
+    QTextCursor none = b->textCursor();
+    none.clearSelection();
+    b->setTextCursor(none);
+    QTRY_VERIFY(!view->selectionCount());
+    // The document's own count was never the selection's.
+    QCOMPARE(view->documentCount().words, 5);
+  }
+
+  // A paragraph that ends the file has a space after it in the page, where
+  // the file's last line break was. It isn't counted; a space that ends a
+  // line of code is.
+  void aSpaceThatIsOnlyTheFilesLineBreakIsNotCounted() {
+    DocumentView *view = open("one two three\n");
+    QTextBrowser *b = browserOf(view);
+    QTRY_COMPARE(view->documentCount().characters, 13);
+    b->selectAll();
+    QTRY_VERIFY(view->selectionCount().has_value());
+    QCOMPARE(view->selectionCount()->characters, 13);
+
+    DocumentView *code = open("```\nabc  \n```\n", QStringLiteral("code.md"));
+    browserOf(code)->selectAll();
+    QTRY_VERIFY(code->selectionCount().has_value());
+    QCOMPARE(code->selectionCount()->characters, 5);
+  }
+
+  // Selecting a callout's title doesn't count the icon in front of it, or
+  // the space that sets it off.
+  void anIconIsNotCounted() {
+    if(Codicon::family().isEmpty()) QSKIP("the icon font isn't available");
+    DocumentView *view = open("> [!NOTE]\n> Mind the gap.\n");
+    QTextBrowser *b = browserOf(view);
+    b->selectAll();
+    QTRY_VERIFY(view->selectionCount().has_value());
+    QCOMPARE(view->selectionCount()->words, 4);
+    QCOMPARE(view->selectionCount()->characters, 4 + 13);
+    QCOMPARE(view->selectionCount()->codePoints, 4 + 13);
+  }
+
+  // The count follows the file when it changes on disk, and a page read
+  // again from the start.
+  void theCountFollowsTheFile() {
+    DocumentView *view = open("one two three\n");
+    QTRY_COMPARE(view->documentCount().words, 3);
+    QSignalSpy changed(view, &DocumentView::countsChanged);
+    writeFile(dir(), QStringLiteral("doc.md"), "one two three four five\n");
+    view->reload();
+    QTRY_COMPARE(view->documentCount().words, 5);
+    QCOMPARE(changed.size(), 1);
+    // Read again with nothing changed: nothing is announced.
+    view->reload();
+    QTest::qWait(150);
+    QCOMPARE(changed.size(), 1);
+    // An empty file is nothing.
+    writeFile(dir(), QStringLiteral("doc.md"), "");
+    view->reload();
+    QTRY_COMPARE(view->documentCount().words, 0);
+    QCOMPARE(view->documentCount().characters, 0);
+  }
+
   void copyingLeavesMdvsOwnIconsOut() {
     if(Codicon::family().isEmpty()) QSKIP("the icon font isn't available");
     const QString own = QString(QChar(0xEA74));  // the note icon, as text

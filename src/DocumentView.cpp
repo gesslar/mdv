@@ -450,6 +450,22 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   m_reloadTimer->setSingleShot(true);
   connect(m_reloadTimer, &QTimer::timeout, this, &DocumentView::reloadFromDisk);
 
+  // The counts in the status bar follow the page and the selection, a moment
+  // behind: a reload changes the page in many steps, and dragging a selection
+  // changes it at every pixel.
+  m_countTimer = new QTimer(this);
+  m_countTimer->setSingleShot(true);
+  m_countTimer->setInterval(50);
+  connect(m_countTimer, &QTimer::timeout, this, &DocumentView::countDocument);
+  watchForCounting();
+  m_selectionCountTimer = new QTimer(this);
+  m_selectionCountTimer->setSingleShot(true);
+  m_selectionCountTimer->setInterval(0);
+  connect(m_selectionCountTimer, &QTimer::timeout, this,
+          &DocumentView::countSelection);
+  connect(m_browser, &QTextEdit::selectionChanged, m_selectionCountTimer,
+          qOverload<>(&QTimer::start));
+
   // Find bar: parented to the browser so it floats over the text. Hidden until
   // Ctrl+F. Browser resize repositions it (handled in eventFilter). It's
   // application chrome, so it themes itself from the system palette — no
@@ -1179,6 +1195,7 @@ void DocumentView::showRendered(const mdv::RenderResult &rendered) {
   m_browser->setDocument(page);
   delete old;  // Qt only does this for the one the browser came with
   watchLayout();
+  watchForCounting();
   m_propertiesLength = propertiesLength();
 }
 
@@ -2144,6 +2161,83 @@ QRectF paintedTableRect(const QTextDocument *doc, QTextTable *table) {
 }
 
 }  // namespace
+
+QString DocumentView::countedText(int from, int to, bool proseOnly) const {
+  const QTextDocument *doc = m_browser->document();
+  // The Properties panel is the page's first table.
+  int propertiesEnd = -1;
+  if(proseOnly && propertiesShown()) {
+    const QList<QTextFrame *> frames = doc->rootFrame()->childFrames();
+    if(!frames.isEmpty() && qobject_cast<QTextTable *>(frames.first()))
+      propertiesEnd = frames.first()->lastPosition();
+  }
+  const QString icons = Codicon::family();
+  QString text;
+  for(QTextBlock block = doc->findBlock(from);
+      block.isValid() && block.position() < to; block = block.next()) {
+    if(proseOnly && block.position() <= propertiesEnd) continue;
+    // Code is set in lines that don't wrap (a <pre>), and nothing else is.
+    if(proseOnly && block.blockFormat().nonBreakableLines()) continue;
+    const bool code = block.blockFormat().nonBreakableLines();
+    const qsizetype blockStart = text.size();
+    // An icon, and the space that sets it off from its label, are mdv's and
+    // not the document's.
+    bool afterIcon = false;
+    for(auto it = block.begin(); !it.atEnd(); ++it) {
+      const QTextFragment piece = it.fragment();
+      const int start = std::max(piece.position(), from);
+      const int end = std::min(piece.position() + piece.length(), to);
+      if(start >= end) continue;
+      if(!icons.isEmpty() &&
+         piece.charFormat().fontFamilies().toStringList().contains(icons)) {
+        afterIcon = true;
+        continue;
+      }
+      QStringView part = QStringView(piece.text())
+                             .sliced(start - piece.position(), end - start);
+      if(afterIcon && (part.startsWith(QChar::Nbsp) || part.startsWith(u' ')))
+        part = part.sliced(1);
+      afterIcon = false;
+      text += part;
+    }
+    // A paragraph's last line can end in a space that was the line break in
+    // the file. It is not on the page, and in HTML's terms not there at all.
+    // In code a space at the end of a line is the code's, and stays.
+    if(!code && block.position() + block.length() - 1 <= to)
+      while(text.size() > blockStart && text.back() == u' ') text.chop(1);
+    text += u'\n';
+  }
+  return text;
+}
+
+void DocumentView::watchForCounting() {
+  // Each page is a document of its own; one edited in place tells of it.
+  connect(m_browser->document(), &QTextDocument::contentsChanged, m_countTimer,
+          qOverload<>(&QTimer::start));
+  m_countTimer->start();
+}
+
+void DocumentView::countDocument() {
+  const QTextDocument *doc = m_browser->document();
+  const mdv::TextCount count =
+      mdv::countText(countedText(0, doc->characterCount(), true));
+  // What is selected may have changed with the page under it.
+  countSelection();
+  if(count == m_documentCount) return;
+  m_documentCount = count;
+  emit countsChanged();
+}
+
+void DocumentView::countSelection() {
+  const QTextCursor cursor = m_browser->textCursor();
+  std::optional<mdv::TextCount> count;
+  if(cursor.hasSelection())
+    count = mdv::countText(
+        countedText(cursor.selectionStart(), cursor.selectionEnd(), false));
+  if(count == m_selectionCount) return;
+  m_selectionCount = count;
+  emit countsChanged();
+}
 
 bool DocumentView::isOnPropertiesBar(const QPoint &viewportPos) const {
   if(!propertiesShown()) return false;

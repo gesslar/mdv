@@ -1,13 +1,18 @@
 #pragma once
 
+#include <optional>
+
 #include <QList>
 #include <QMainWindow>
 #include <QStringList>
+
+#include "TextCount.h"
 
 class DocumentView;
 class EditorArea;
 class PreferencesDialog;
 class QAction;
+class QLabel;
 class QMenu;
 class QToolButton;
 
@@ -15,6 +20,12 @@ class MainWindow : public QMainWindow {
   Q_OBJECT
 
 public:
+  // What the status bar says for these counts: "1,240 words, 7,812
+  // characters", or with a selection "120 of 1,240 words, 702 characters",
+  // and its code points after that where they differ from its characters.
+  static QString countsText(const mdv::TextCount &document,
+                            const std::optional<mdv::TextCount> &selection);
+
   explicit MainWindow(QWidget *parent = nullptr);
   ~MainWindow() override;
 
@@ -85,6 +96,10 @@ private:
 
   EditorArea *m_area = nullptr;
   QToolButton *m_statusButton = nullptr;
+  // How long the document in front is, or its selection.
+  QLabel *m_countLabel = nullptr;
+  QMetaObject::Connection m_countConn;
+  void syncCounts(DocumentView *doc);
   // Native-separator path of the current document, backing the status button's
   // copy / reveal actions. Empty when no file is open.
   QString m_currentPath;

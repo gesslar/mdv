@@ -55,6 +55,9 @@ yourself with **View → Reload**.
 - **Find the file:** the bottom left of the window shows where the document is
   kept. Click it to copy that, or right-click it and choose **Open Containing
   Folder**.
+- **How long it is:** the bottom right of the window shows how many words and
+  characters the document has, not counting its code. Select some text to see
+  the count of just that, code included.
 
 ## Full screen
 
