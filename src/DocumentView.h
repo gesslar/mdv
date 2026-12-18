@@ -294,10 +294,16 @@ private:
   const mdv::Footnote *footnoteAt(const QString &id) const;
   // A part of the page lit up for a moment, so the reader sees where a jump
   // put them. In document positions; nothing if the two are equal.
+  // A note is lit as a row of its panel, edge to edge, and not as the text
+  // in it: <row>, of the Footnotes panel.
   int m_flashFrom = 0;
   int m_flashTo = 0;
+  int m_flashRow = -1;
   QTimer *m_flashTimer = nullptr;
-  void flash(int from, int to);
+  void flash(int from, int to, int row = -1);
+  QColor flashColour() const;
+  // Light the cells of the row that is lit, or put them back as they were.
+  void lightRow(bool on);
 
   // The lines of a nested part of the Properties panel: <properties> are an
   // object's, or a list's items if <list>. <path> names where they are.

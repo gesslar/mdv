@@ -2110,6 +2110,26 @@ private slots:
     return parts.join(QLatin1Char('|'));
   }
 
+  // The rows of the Footnotes panel that are lit: all their cells have a
+  // background of their own.
+  static QList<int> litRows(DocumentView *view) {
+    const QList<QTextFrame *> frames =
+        browserOf(view)->document()->rootFrame()->childFrames();
+    const auto *notes =
+        frames.isEmpty() ? nullptr : qobject_cast<QTextTable *>(frames.last());
+    QList<int> rows;
+    // From the second: the first is the bar, which has one always.
+    for(int row = 1; notes && row < notes->rows(); ++row) {
+      bool lit = true;
+      for(int column = 0; column < notes->columns(); ++column)
+        lit = lit && notes->cellAt(row, column)
+                         .format()
+                         .hasProperty(QTextFormat::BackgroundBrush);
+      if(lit) rows.append(row);
+    }
+    return rows;
+  }
+
   // The notes are behind a bar at the end of the page, which says how many.
   void footnotesAreBehindABarAtTheEndOfThePage() {
     DocumentView *view = open(withFootnotes());
@@ -2168,13 +2188,19 @@ private slots:
     emit browserOf(view)->anchorClicked(QUrl(QStringLiteral("#fn-2")));
     QVERIFY(view->footnotesExpanded());
     QTRY_VERIFY(bar->value() > 0);
-    // The whole note, its number and its way back included, and no other.
-    QVERIFY2(litUp(view).startsWith(QLatin1String("2.")),
-             qPrintable(litUp(view)));
-    QVERIFY(litUp(view).contains(QLatin1String("A note on coffee.")));
-    QVERIFY(!litUp(view).contains(QLatin1String("tea")));
+    // The note's whole row, from edge to edge, and no other row.
+    QCOMPARE(litRows(view), QList<int>({2}));
+    QCOMPARE(litUp(view), QString());  // not as selected text
     // For a moment only.
-    QTRY_COMPARE_WITH_TIMEOUT(litUp(view), QString(), 4000);
+    QTRY_COMPARE_WITH_TIMEOUT(litRows(view), QList<int>(), 4000);
+    // Another note takes the light from the first.
+    emit browserOf(view)->anchorClicked(QUrl(QStringLiteral("#fn-2")));
+    emit browserOf(view)->anchorClicked(QUrl(QStringLiteral("#fn-1")));
+    QCOMPARE(litRows(view), QList<int>({1}));
+    // And closing the bar leaves nothing lit behind it.
+    view->setFootnotesExpanded(false);
+    view->setFootnotesExpanded(true);
+    QCOMPARE(litRows(view), QList<int>());
   }
 
   // A note's arrow goes back to where it was marked, which is lit up too. A

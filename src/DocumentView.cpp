@@ -1783,7 +1783,7 @@ bool DocumentView::goToFootnote(const QString &place) {
     // The whole note, number and all: its row of the panel.
     const int row = notes->cellAt(from).row();
     flash(notes->cellAt(row, 0).firstPosition(),
-          notes->cellAt(row, 1).lastPosition());
+          notes->cellAt(row, 1).lastPosition(), row);
     return true;
   }
   // The way back, to a mark: only a note's own arrow goes to one.
@@ -1799,13 +1799,41 @@ bool DocumentView::goToFootnote(const QString &place) {
   return true;
 }
 
-void DocumentView::flash(int from, int to) {
-  if(from == m_flashFrom && to == m_flashTo) return;
+void DocumentView::flash(int from, int to, int row) {
+  if(from == m_flashFrom && to == m_flashTo && row == m_flashRow) return;
+  lightRow(false);
   m_flashFrom = from;
   m_flashTo = to;
+  m_flashRow = row;
   if(to > from) m_flashTimer->start();
   else m_flashTimer->stop();
+  lightRow(true);
   applyFindHighlights();
+}
+
+QColor DocumentView::flashColour() const {
+  QColor lit(
+      ContentTheme::active().color(QStringLiteral("heading.foreground")));
+  if(!lit.isValid()) lit = m_browser->palette().color(QPalette::Highlight);
+  lit.setAlpha(0x50);
+  return lit;
+}
+
+void DocumentView::lightRow(bool on) {
+  QTextTable *notes = footnotesTable();
+  if(m_flashRow < 0 || !notes || m_flashRow >= notes->rows()) return;
+  // The cells' own background, which fills the row from edge to edge; a
+  // selection would light only the letters. It is the page's looks that
+  // change and not its text, so nothing is counted or searched again.
+  const QSignalBlocker quiet(m_browser->document());
+  for(int column = 0; column < notes->columns(); ++column) {
+    QTextTableCell cell = notes->cellAt(m_flashRow, column);
+    QTextCharFormat format = cell.format();
+    if(on) format.setBackground(flashColour());
+    else format.clearBackground();
+    cell.setFormat(format);
+  }
+  m_browser->viewport()->update();
 }
 
 int DocumentView::topAnchor() const {
@@ -2440,12 +2468,10 @@ void DocumentView::applyFindHighlights() {
       sels.append(sel);
     }
   }
-  // Where a jump to a footnote, or back from one, put the reader.
-  if(m_flashTo > m_flashFrom) {
-    QColor lit(
-        ContentTheme::active().color(QStringLiteral("heading.foreground")));
-    if(!lit.isValid()) lit = m_browser->palette().color(QPalette::Highlight);
-    lit.setAlpha(0x50);
+  // Where a jump back from a footnote put the reader: its mark. A note is
+  // lit as a row (see lightRow()).
+  if(m_flashTo > m_flashFrom && m_flashRow < 0) {
+    const QColor lit = flashColour();
     QTextEdit::ExtraSelection sel;
     sel.cursor = QTextCursor(m_browser->document());
     sel.cursor.setPosition(m_flashFrom);
