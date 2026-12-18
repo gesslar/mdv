@@ -477,10 +477,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   zoomLayout->addWidget(m_zoomOutButton);
   zoomLayout->addWidget(m_zoomResetButton);
   zoomLayout->addWidget(m_zoomInButton);
-  // How long the document is, to the left of the zoom.
+  // How long the selection is, to the left of the zoom.
   m_countLabel = new QLabel(this);
-  m_countLabel->setObjectName(QStringLiteral("documentCounts"));
-  m_countLabel->setAccessibleName(tr("Word and character counts"));
+  m_countLabel->setObjectName(QStringLiteral("selectionCounts"));
+  m_countLabel->setAccessibleName(
+      tr("Word and character counts of the selection"));
   statusBar()->addPermanentWidget(m_countLabel);
   statusBar()->addPermanentWidget(zoomBox);
   sizeZoomLabel();
@@ -824,22 +825,12 @@ QString counted(qsizetype n, const char *one, const char *many) {
 
 }  // namespace
 
-QString MainWindow::countsText(const mdv::TextCount &document,
-                               const std::optional<mdv::TextCount> &selection) {
-  if(!selection) {
-    return tr("%1, %2").arg(
-        counted(document.words, QT_TR_NOOP("1 word"), QT_TR_NOOP("%1 words")),
-        counted(document.characters, QT_TR_NOOP("1 character"),
-                QT_TR_NOOP("%1 characters")));
-  }
-  // "120 of 1,240 words, 702 characters".
-  QString text =
-      tr("%1 of %2, %3")
-          .arg(QLocale().toString(selection->words),
-               counted(document.words, QT_TR_NOOP("1 word"),
-                       QT_TR_NOOP("%1 words")),
-               counted(selection->characters, QT_TR_NOOP("1 character"),
-                       QT_TR_NOOP("%1 characters")));
+QString MainWindow::countsText(const std::optional<mdv::TextCount> &selection) {
+  if(!selection) return {};
+  QString text = tr("%1, %2").arg(
+      counted(selection->words, QT_TR_NOOP("1 word"), QT_TR_NOOP("%1 words")),
+      counted(selection->characters, QT_TR_NOOP("1 character"),
+              QT_TR_NOOP("%1 characters")));
   // Only where one character is several code points: an emoji, a flag, a
   // letter with a separate accent. Then a rule about length may count it
   // differently from what is seen, and this is the other number.
@@ -854,9 +845,7 @@ void MainWindow::syncCounts(DocumentView *doc) {
   if(!m_countLabel) return;
   disconnect(m_countConn);
   const auto show = [this, doc] {
-    m_countLabel->setText(
-        doc ? countsText(doc->documentCount(), doc->selectionCount())
-            : QString());
+    m_countLabel->setText(doc ? countsText(doc->selectionCount()) : QString());
   };
   show();
   if(doc) m_countConn = connect(doc, &DocumentView::countsChanged, this, show);

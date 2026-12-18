@@ -2317,21 +2317,16 @@ private slots:
     QVERIFY(!browser->toHtml().contains(underlined));
   }
 
-  // Footnotes are the document's words, and are counted, the same whether
-  // their bar is open or not. The bar's own line, the numbers and the arrows
-  // are mdv's, and are not.
-  void footnotesAreCountedAsTheDocumentsText() {
-    DocumentView *view = open("Three words here.[^a] Two more.[^a][^b]\n\n"
-                              "[^a]: A **bold** note.\n"
-                              "[^b]: One.\n");
-    // Three + two in the text, three + one in the notes.
-    QTRY_COMPARE(view->documentCount().words, 9);
-    const mdv::TextCount closed = view->documentCount();
-    // "Three words here." + " Two more." + "A bold note." + "One."
-    QCOMPARE(closed.characters, 17 + 10 + 12 + 4);
+  // A note that is selected is counted, with its number and its way back:
+  // a selection is counted whatever is in it.
+  void aSelectedFootnoteIsCounted() {
+    DocumentView *view = open("Three words here.[^a]\n\n[^a]: One two.\n");
+    QVERIFY(!view->selectionCount());
     view->setFootnotesExpanded(true);
-    QTest::qWait(120);
-    QCOMPARE(view->documentCount(), closed);
+    QTextBrowser *b = browserOf(view);
+    b->setTextCursor(b->document()->find(QStringLiteral("One two.")));
+    QTRY_COMPARE(selected(view).words, 2);
+    QCOMPARE(selected(view).characters, 8);
   }
 
   // A long note is a few lines in its tooltip, and no more.
@@ -2894,7 +2889,6 @@ private slots:
     QCOMPARE(browserOf(view)->toPlainText(), browserOf(fresh)->toPlainText());
     QCOMPARE(browserOf(view)->toHtml(), browserOf(fresh)->toHtml());
     QCOMPARE(view->hasFootnotes(), fresh->hasFootnotes());
-    QTRY_COMPARE(view->documentCount(), fresh->documentCount());
   }
 
   // An image drawn again under the same name shows, whatever else changed and
@@ -4472,26 +4466,19 @@ private slots:
   // text, and is kept.
   // --- The counts in the status bar (#209) -------------------------------
 
-  // The document's count is of its text: code blocks and the Properties
-  // panel are left out, and so are mdv's own icons.
-  void theDocumentIsCountedWithoutCodeOrProperties() {
-    DocumentView *view = open("---\ntitle: Not counted here\n---\n"
+  // Only a selection is counted: a document with nothing selected has no
+  // count, whatever is in it.
+  void nothingIsCountedWithNothingSelected() {
+    DocumentView *view = open("---\ntitle: A title\n---\n"
                               "# Two words\n\nThree more words.\n\n"
-                              "```\nint notCounted = 1;\n```\n\n"
-                              "    indented code too\n\n"
-                              "`inline` code is text.\n\n"
-                              "> [!NOTE]\n> In a note.\n");
-    // Two + three + four + the title "Note" and its three.
-    QTRY_COMPARE(view->documentCount().words, 13);
+                              "```\nint code = 1;\n```\n");
+    QSignalSpy changed(view, &DocumentView::countsChanged);
+    QTest::qWait(120);
     QVERIFY(!view->selectionCount());
-    // The same with the panel open: it isn't the document's text.
-    const mdv::TextCount closed = view->documentCount();
     view->setPropertiesExpanded(true);
     QTest::qWait(120);
-    QCOMPARE(view->documentCount(), closed);
-    // "Two words" + "Three more words." + "inline code is text." + "Note" +
-    // "In a note."
-    QCOMPARE(closed.characters, 9 + 17 + 20 + 4 + 10);
+    QVERIFY(!view->selectionCount());
+    QVERIFY(changed.empty());
   }
 
   // A selection is counted whatever it is, code included, and the count
@@ -4500,7 +4487,6 @@ private slots:
     DocumentView *view = open("Some text here.\n\n```\nabcdefghij\n```\n\n"
                               "A flag: \xF0\x9F\x87\xA8\xF0\x9F\x87\xA6.\n");
     QTextBrowser *b = browserOf(view);
-    QTRY_COMPARE(view->documentCount().words, 5);
     QSignalSpy changed(view, &DocumentView::countsChanged);
     const auto select = [&](const QString &words) {
       QTextCursor found = b->document()->find(words);
@@ -4532,8 +4518,6 @@ private slots:
     none.clearSelection();
     b->setTextCursor(none);
     QTRY_VERIFY(!view->selectionCount());
-    // The document's own count was never the selection's.
-    QCOMPARE(view->documentCount().words, 5);
   }
 
   // A paragraph that ends the file has a space after it in the page, where
@@ -4542,7 +4526,6 @@ private slots:
   void aSpaceThatIsOnlyTheFilesLineBreakIsNotCounted() {
     DocumentView *view = open("one two three\n");
     QTextBrowser *b = browserOf(view);
-    QTRY_COMPARE(view->documentCount().characters, 13);
     b->selectAll();
     QTRY_VERIFY(view->selectionCount().has_value());
     QCOMPARE(selected(view).characters, 13);
@@ -4587,25 +4570,28 @@ private slots:
     QTRY_COMPARE(selected(view).characters, 0);
   }
 
-  // The count follows the file when it changes on disk, and a page read
-  // again from the start.
-  void theCountFollowsTheFile() {
+  // All of the page selected is counted as the page is now, after the file
+  // changed on disk; and a file read again announces nothing by itself.
+  void theCountIsOfThePageAsItIsNow() {
     DocumentView *view = open("one two three\n");
-    QTRY_COMPARE(view->documentCount().words, 3);
-    QSignalSpy changed(view, &DocumentView::countsChanged);
+    QTextBrowser *b = browserOf(view);
+    b->selectAll();
+    QTRY_COMPARE(selected(view).words, 3);
     writeFile(dir(), QStringLiteral("doc.md"), "one two three four five\n");
     view->reload();
-    QTRY_COMPARE(view->documentCount().words, 5);
-    QCOMPARE(changed.size(), 1);
-    // Read again with nothing changed: nothing is announced.
+    QTest::qWait(150);
+    b->selectAll();
+    QTRY_COMPARE(selected(view).words, 5);
+    QCOMPARE(selected(view).characters, 23);
+
+    QTextCursor none = b->textCursor();
+    none.clearSelection();
+    b->setTextCursor(none);
+    QTRY_VERIFY(!view->selectionCount());
+    QSignalSpy changed(view, &DocumentView::countsChanged);
     view->reload();
     QTest::qWait(150);
-    QCOMPARE(changed.size(), 1);
-    // An empty file is nothing.
-    writeFile(dir(), QStringLiteral("doc.md"), "");
-    view->reload();
-    QTRY_COMPARE(view->documentCount().words, 0);
-    QCOMPARE(view->documentCount().characters, 0);
+    QVERIFY(changed.empty());
   }
 
   void copyingLeavesMdvsOwnIconsOut() {

@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <array>
 #include <functional>
-#include <limits>
 #include <utility>
 
 #include <QAbstractTextDocumentLayout>
@@ -542,17 +541,13 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   m_reloadTimer->setSingleShot(true);
   connect(m_reloadTimer, &QTimer::timeout, this, &DocumentView::reloadFromDisk);
 
-  // The counts in the status bar follow the page and the selection, a moment
-  // behind: a reload changes the page in many steps, and dragging a selection
-  // changes it at every pixel.
-  m_countTimer = new QTimer(this);
-  m_countTimer->setSingleShot(true);
-  m_countTimer->setInterval(50);
-  connect(m_countTimer, &QTimer::timeout, this, &DocumentView::countDocument);
-  watchForCounting();
+  // The count in the status bar follows the selection, a moment behind:
+  // dragging one changes it at every pixel, and a reload changes the page
+  // under it in many steps.
   m_selectionCountTimer = new QTimer(this);
   m_selectionCountTimer->setSingleShot(true);
   m_selectionCountTimer->setInterval(0);
+  watchForCounting();
   connect(m_selectionCountTimer, &QTimer::timeout, this,
           &DocumentView::countSelection);
   connect(m_browser, &QTextEdit::selectionChanged, m_selectionCountTimer,
@@ -1464,9 +1459,6 @@ bool DocumentView::updateRendered(const mdv::RenderResult &rendered) {
                                                                : rendered.html;
   const QString html = pageHtml(rendered.html);
   flash(0, 0);  // its place may be another now
-  // Footnotes behind their bar are counted and are not in the page: a change
-  // to one of those changes nothing that the page would tell of.
-  m_countTimer->start();
   // A page keeps the images it has loaded, so one that is new on disk takes a
   // new page.
   if(imagesChanged()) return false;
@@ -2656,31 +2648,13 @@ QRectF paintedTableRect(const QTextDocument *doc, QTextTable *table) {
 
 }  // namespace
 
-QString DocumentView::countedText(int from, int to, bool proseOnly) const {
+QString DocumentView::countedText(int from, int to) const {
   const QTextDocument *doc = m_browser->document();
-  // The Properties panel is the page's first table.
-  int propertiesEnd = -1;
-  if(proseOnly && propertiesShown()) {
-    const QList<QTextFrame *> frames = doc->rootFrame()->childFrames();
-    if(!frames.isEmpty() && qobject_cast<QTextTable *>(frames.first()))
-      propertiesEnd = frames.first()->lastPosition();
-  }
-  // The Footnotes panel is its last. The notes are the document's text, but
-  // the panel is only there while it is open, and has a bar, numbers and
-  // arrows of mdv's own: the notes are counted from what was read of them
-  // (see countDocument()), and the panel not at all.
-  int footnotesStart = std::numeric_limits<int>::max();
-  if(proseOnly)
-    if(const QTextTable *notes = footnotesTable())
-      footnotesStart = notes->firstPosition();
   const QString icons = Codicon::family();
   QString text;
   for(QTextBlock block = doc->findBlock(from);
       block.isValid() && block.position() < to; block = block.next()) {
-    if(proseOnly && block.position() <= propertiesEnd) continue;
-    if(block.position() >= footnotesStart) break;
     // Code is set in lines that don't wrap (a <pre>), and nothing else is.
-    if(proseOnly && block.blockFormat().nonBreakableLines()) continue;
     const bool code = block.blockFormat().nonBreakableLines();
     const qsizetype blockStart = text.size();
     // An icon, and the space that sets it off from its label, are mdv's and
@@ -2697,10 +2671,6 @@ QString DocumentView::countedText(int from, int to, bool proseOnly) const {
         afterIcon = true;
         continue;
       }
-      // A footnote's number is mdv's too: the document wrote "[^name]".
-      if(proseOnly && piece.charFormat().isAnchor() &&
-         footnoteAt(piece.charFormat().anchorHref().mid(1)))
-        continue;
       const bool startsAfterIcon = afterIcon && start == piece.position();
       afterIcon = false;
       if(start >= end) continue;
@@ -2724,25 +2694,11 @@ QString DocumentView::countedText(int from, int to, bool proseOnly) const {
 }
 
 void DocumentView::watchForCounting() {
-  // Each page is a document of its own; one edited in place tells of it.
-  connect(m_browser->document(), &QTextDocument::contentsChanged, m_countTimer,
-          qOverload<>(&QTimer::start));
-  m_countTimer->start();
-}
-
-void DocumentView::countDocument() {
-  const QTextDocument *doc = m_browser->document();
-  // The text, and the footnotes, which are the document's words whether
-  // their panel is open or not.
-  QString text = countedText(0, doc->characterCount(), true);
-  for(const mdv::Footnote &note : std::as_const(m_footnotes))
-    text += QTextDocumentFragment::fromHtml(note.html).toPlainText() + u'\n';
-  const mdv::TextCount count = mdv::countText(text);
-  // What is selected may have changed with the page under it.
-  countSelection();
-  if(count == m_documentCount) return;
-  m_documentCount = count;
-  emit countsChanged();
+  // Each page is a document of its own; one edited in place tells of it, and
+  // what is selected may have changed with the page under it.
+  connect(m_browser->document(), &QTextDocument::contentsChanged,
+          m_selectionCountTimer, qOverload<>(&QTimer::start));
+  m_selectionCountTimer->start();
 }
 
 void DocumentView::countSelection() {
@@ -2750,7 +2706,7 @@ void DocumentView::countSelection() {
   std::optional<mdv::TextCount> count;
   if(cursor.hasSelection())
     count = mdv::countText(
-        countedText(cursor.selectionStart(), cursor.selectionEnd(), false));
+        countedText(cursor.selectionStart(), cursor.selectionEnd()));
   if(count == m_selectionCount) return;
   m_selectionCount = count;
   emit countsChanged();

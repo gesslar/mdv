@@ -20,11 +20,10 @@ class MainWindow : public QMainWindow {
   Q_OBJECT
 
 public:
-  // What the status bar says for these counts: "1,240 words, 7,812
-  // characters", or with a selection "120 of 1,240 words, 702 characters",
+  // What the status bar says of a selection: "120 words, 702 characters",
   // and its code points after that where they differ from its characters.
-  static QString countsText(const mdv::TextCount &document,
-                            const std::optional<mdv::TextCount> &selection);
+  // Nothing with nothing selected.
+  static QString countsText(const std::optional<mdv::TextCount> &selection);
 
   explicit MainWindow(QWidget *parent = nullptr);
   ~MainWindow() override;

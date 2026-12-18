@@ -65,9 +65,8 @@ yourself with **View → Reload**.
   kept. Click it to copy that, or right-click it and choose **Open Containing
   Folder**. In a narrow window its first folders are left out; what is copied
   is always the whole of it.
-- **How long it is:** the bottom right of the window shows how many words and
-  characters the document has, not counting its code. Select some text to see
-  the count of just that, code included.
+- **How long something is:** select some text, and the bottom right of the
+  window shows how many words and characters it is, code included.
 
 ## Full screen
 
