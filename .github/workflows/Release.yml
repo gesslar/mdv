@@ -450,9 +450,10 @@ jobs:
           set -euo pipefail
           # Everything except the Store package: the .msix is unsigned until
           # the Store signs it, so it would not install from a Release. It
-          # stays a run artifact, which the store job submits.
+          # stays a run artifact, which the store job submits. The App
+          # Certification Kit's report on it stays with the run as well.
           shopt -s nullglob extglob
-          FILES=(artifacts/!(*.msix))
+          FILES=(artifacts/!(*.msix|appcert-report.xml))
           shopt -u nullglob
 
           if [[ ${#FILES[@]} -eq 0 ]]; then
