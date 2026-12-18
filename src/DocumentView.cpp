@@ -108,7 +108,9 @@ QString toolTipIcon(char16_t glyph, qreal pixelRatio) {
   const QFontMetricsF icons(iconFont);
   const QFontMetricsF letters(QToolTip::font());
   const QString text{QChar(glyph)};
-  const int width = qCeil(icons.horizontalAdvance(text));
+  // A pixel more than the icon, which is clear: with only a space after it,
+  // the icon is a little close to the text.
+  const int width = qCeil(icons.horizontalAdvance(text)) + 1;
   // The whole height of a line, so that an icon taller than a capital has
   // room below the line the letters stand on as well as above it.
   const int height = qCeil(letters.ascent()) + qCeil(letters.descent());
