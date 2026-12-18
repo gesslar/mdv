@@ -2659,11 +2659,13 @@ private slots:
   }
 
   // <address> as the tooltip of a link that leaves mdv has it: after the
-  // icon, where the icon font is there.
+  // icon, where the icon font is there. The icon is a picture, which as
+  // plain text is the character that stands for one.
   static QString outside(const QString &address) {
-    return Codicon::family().isEmpty() ? address
-                                       : QString(QChar(Codicon::LinkExternal)) +
-                                             QLatin1Char(' ') + address;
+    return Codicon::family().isEmpty()
+               ? address
+               : QString(QChar::ObjectReplacementCharacter) + QLatin1Char(' ') +
+                     address;
   }
 
   void aLinksToolTipSaysWhereItGoes() {
@@ -2695,6 +2697,15 @@ private slots:
     QCOMPARE(files.size(), 1);
     QCOMPARE(tipAt(view, QStringLiteral("up and down")),
              QDir::toNativeSeparators(files.at(0).at(0).toString()));
+    // Only the link that leaves mdv has the icon.
+    const auto hasPicture = [&](const QString &text) {
+      return view->linkToolTip(middleOf(view, text))
+          .contains(QLatin1String("<img "));
+    };
+    QCOMPARE(hasPicture(QStringLiteral("the site")),
+             !Codicon::family().isEmpty());
+    QVERIFY(!hasPicture(QStringLiteral("above")));
+    QVERIFY(!hasPicture(QStringLiteral("beside")));
     // Nothing where there is no link.
     QVERIFY(view->linkToolTip(middleOf(view, QStringLiteral("plain words")))
                 .isEmpty());

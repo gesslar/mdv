@@ -7,6 +7,7 @@
 
 #include <QAbstractTextDocumentLayout>
 #include <QAction>
+#include <QBuffer>
 #include <QClipboard>
 #include <QColor>
 #include <QCursor>
@@ -26,6 +27,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QPalette>
 #include <QPointer>
 #include <QRect>
@@ -86,6 +88,46 @@ QUrl propertyToggleUrl(const QString &path) {
                      QString::fromLatin1(QUrl::toPercentEncoding(path)));
   url.setQuery(query);
   return url;
+}
+
+// <glyph> of the icon font for the start of a tooltip's line, as HTML; empty
+// where the font isn't there. It is a picture of the glyph and not the glyph:
+// set as a letter, an icon sits where its font puts it, higher than the
+// letters beside it, and a tooltip has no way to move it. The picture stands
+// on the line and is as tall as a letter can be, with the icon drawn so that
+// its middle is the middle of a capital.
+QString toolTipIcon(char16_t glyph, qreal pixelRatio) {
+  const QString family = Codicon::family();
+  if(family.isEmpty()) return {};
+  QFont iconFont = QToolTip::font();
+  iconFont.setFamily(family);
+  const QFontMetricsF icons(iconFont);
+  const QFontMetricsF letters(QToolTip::font());
+  const QString text{QChar(glyph)};
+  const int width = qCeil(icons.horizontalAdvance(text));
+  const int height = qCeil(letters.ascent());
+  QImage image(QSize(width, height) * pixelRatio,
+               QImage::Format_ARGB32_Premultiplied);
+  image.setDevicePixelRatio(pixelRatio);
+  image.fill(Qt::transparent);
+  {
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::TextAntialiasing);
+    painter.setFont(iconFont);
+    painter.setPen(QToolTip::palette().color(QPalette::ToolTipText));
+    const qreal middle = height - letters.capHeight() / 2;
+    painter.drawText(
+        QPointF(0, middle - icons.tightBoundingRect(text).center().y()), text);
+  }
+  QByteArray png;
+  QBuffer buffer(&png);
+  buffer.open(QIODevice::WriteOnly);
+  image.save(&buffer, "PNG");
+  return QStringLiteral("<img src=\"data:image/png;base64,%1\" width=\"%2\" "
+                        "height=\"%3\">")
+      .arg(QString::fromLatin1(png.toBase64()))
+      .arg(width)
+      .arg(height);
 }
 
 // The chevron of an open or closed part of the Properties panel.
@@ -994,14 +1036,12 @@ QString DocumentView::linkToolTip(const QPoint &position) const {
                              90 * font.averageCharWidth());
   const mdv::LinkTarget target = mdv::linkTarget(QUrl(link), m_filePath);
   QString line;
+  QString icon;
   switch(target.kind) {
   case mdv::LinkTarget::Kind::Outside:
     line = mdv::elidedAddress(target.url, font, width).toHtmlEscaped();
     // The mark of a link that leaves mdv, where the icon font is there.
-    if(const QString family = Codicon::family(); !family.isEmpty())
-      line = QStringLiteral("<span style=\"font-family:'%1'\">%2</span>&nbsp;")
-                 .arg(family, QChar(Codicon::LinkExternal)) +
-             line;
+    icon = toolTipIcon(Codicon::LinkExternal, m_browser->devicePixelRatioF());
     break;
   case mdv::LinkTarget::Kind::Place: {
     const QString text = textAtPlace(target.place);
@@ -1025,7 +1065,8 @@ QString DocumentView::linkToolTip(const QPoint &position) const {
   // one line: left to itself a tooltip wraps where it likes.
   const QString oneLine =
       QStringLiteral("<div style=\"white-space:pre\">%1</div>");
-  QString tip = oneLine.arg(line);
+  QString tip = oneLine.arg(
+      icon.isEmpty() ? line : icon + QStringLiteral("&nbsp;") + line);
   // What the document's author says of the link, under where it goes.
   const QPointF inPage(position.x() + m_browser->horizontalScrollBar()->value(),
                        position.y() + m_browser->verticalScrollBar()->value());
