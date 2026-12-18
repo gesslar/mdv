@@ -21,6 +21,9 @@ struct LinkTarget {
   QUrl url;       // Outside and Internal: the link
   QString place;  // Place: the name of the place
   QString path;   // File: absolute, with "." and ".." worked out
+  // File: the machine it is on, when that isn't this one ("server" of
+  // "//server/share/a.md"). Reading it means calling on that machine.
+  QString machine;
 };
 
 // <url>, as a link in the document at <documentPath>.

@@ -1013,6 +1013,14 @@ void DocumentView::onAnchorClicked(const QUrl &url) {
     if(hasAnchor(target.place)) jumpToAnchor(target.place);
     break;
   case mdv::LinkTarget::Kind::File:
+#ifndef Q_OS_WIN
+    // Only Windows reads a file on another machine by its path. Elsewhere
+    // it is the system's to open, if it has a way.
+    if(!target.machine.isEmpty()) {
+      QDesktopServices::openUrl(QUrl::fromLocalFile(target.path));
+      break;
+    }
+#endif
     emit openFileRequested(target.path);
     break;
   case mdv::LinkTarget::Kind::Internal:
@@ -1065,8 +1073,15 @@ QString DocumentView::linkToolTip(const QPoint &position) const {
     break;
   }
   case mdv::LinkTarget::Kind::File:
-    line = mdv::elidedPath(QDir::toNativeSeparators(target.path), font, width)
+    line = mdv::elidedPath(QDir::toNativeSeparators(target.path), font, width,
+                           mdv::Keep::ShareAndName)
                .toHtmlEscaped();
+    // A file on another machine leaves this one as a web address does,
+    // unless the document is on that machine already.
+    if(!target.machine.isEmpty() &&
+       target.machine.compare(mdv::machineOf(m_filePath),
+                              Qt::CaseInsensitive) != 0)
+      icon = toolTipIcon(Codicon::LinkExternal, m_browser->devicePixelRatioF());
     break;
   case mdv::LinkTarget::Kind::Internal:
   case mdv::LinkTarget::Kind::None:

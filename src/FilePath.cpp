@@ -2,6 +2,9 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QUrl>
+
+#include <algorithm>
 
 #ifdef Q_OS_WIN
 #include <string>
@@ -35,22 +38,82 @@ QString canonicalPath(const QString &path) {
   return canonical;
 }
 
-QString elidedPath(const QString &path, const QFontMetrics &font, int width) {
+namespace {
+
+// Whether <path> starts as a share does, with slashes either way.
+bool isShare(const QString &path) {
+  return path.startsWith(QLatin1String("//")) ||
+         path.startsWith(QLatin1String("\\\\"));
+}
+
+}  // namespace
+
+bool namesAnotherMachine(const QString &source) {
+  // As written, and with "%5C" read as the backslash it stands for, which is
+  // how Markdown hands one on.
+  // A loop that returns from three places reads better as one.
+  // NOLINTNEXTLINE(readability-use-anyofallof)
+  for(const QString &spelled :
+      {source.trimmed(),
+       QUrl::fromPercentEncoding(source.trimmed().toUtf8())}) {
+    if(isShare(spelled)) return true;
+    const QUrl url(spelled);
+    if(!url.host().isEmpty()) return true;
+    // file:////host/share has no host, and a path that begins like a share.
+    if(isShare(url.isLocalFile() ? url.toLocalFile()
+                                 : url.path(QUrl::FullyDecoded)))
+      return true;
+  }
+  return false;
+}
+
+QString machineOf(const QString &path) {
+  if(!isShare(path)) return {};
+  QString slashed = path;
+  slashed.replace(QLatin1Char('\\'), QLatin1Char('/'));
+  return slashed.section(QLatin1Char('/'), 2, 2);
+}
+
+QString rootOf(const QString &path) {
+  QString slashed = path;
+  slashed.replace(QLatin1Char('\\'), QLatin1Char('/'));
+  // "//server/share" is four parts, the first two of them empty.
+  if(isShare(path))
+    return path.left(slashed.section(QLatin1Char('/'), 0, 3).size());
+  const QString first = slashed.section(QLatin1Char('/'), 0, 0);
+  return first.endsWith(QLatin1Char(':')) ? first : QString();
+}
+
+QString elidedPath(const QString &path, const QFontMetrics &font, int width,
+                   Keep keep) {
   if(font.horizontalAdvance(path) <= width) return path;
   // As it is written: with "\\" on Windows, where a path is shown that way.
   const QChar slash =
       path.contains(u'\\') && !path.contains(u'/') ? u'\\' : u'/';
-  const QStringList parts = path.split(slash, Qt::SkipEmptyParts);
+  // The machine and share, kept whole, and the rest shortened in what room
+  // they leave.
+  QString start;
+  QString rest = path;
+  if(keep == Keep::ShareAndName && isShare(path)) {
+    start = rootOf(path) + slash;
+    rest = path.mid(start.size());
+  }
+  const QStringList parts = rest.split(slash, Qt::SkipEmptyParts);
+  const QString dots = QStringLiteral("\u2026") + slash;
   if(parts.size() > 1) {
-    const QString start = QStringLiteral("\u2026") + slash;
     // The most folders that fit, counted from the file's end of the path.
     for(qsizetype from = 1; from < parts.size(); ++from) {
-      const QString shorter = start + parts.mid(from).join(slash);
+      const QString shorter = start + dots + parts.mid(from).join(slash);
       if(font.horizontalAdvance(shorter) <= width) return shorter;
     }
   }
-  const QString name = parts.isEmpty() ? path : parts.last();
-  return font.elidedText(name, Qt::ElideMiddle, width);
+  const QString name = parts.isEmpty() ? rest : parts.last();
+  if(start.isEmpty()) return font.elidedText(name, Qt::ElideMiddle, width);
+  // With a start kept, what follows it says that folders are gone.
+  const QString lead = parts.size() > 1 ? start + dots : start;
+  return lead +
+         font.elidedText(name, Qt::ElideMiddle,
+                         std::max(0, width - font.horizontalAdvance(lead)));
 }
 
 }  // namespace mdv

@@ -64,6 +64,17 @@ file's whole path, however the link was written.
 - Up a folder: [the project's README](../README.md)
 - With dots to work out: [syntax-highlighting.md](./../examples/syntax-highlighting.md)
 
+### A file on another computer
+
+A link can name a file on another computer on the network. Opening one means
+calling on that computer, so its tooltip has the same mark as a link to the
+web, and the computer's name is always shown whole.
+
+- Written with slashes: [notes on a server](//server/share/notes.md)
+- As a `file:` address: [notes on a server](file://server/share/team/notes.md)
+- With backslashes, as Windows writes it, each one doubled for Markdown:
+  [notes on a server](\\\\server\\share\\notes.md)
+
 ## A picture that is a link
 
 [![the mdv logo](mdv-logo.png)](https://example.com/logo)

@@ -1,5 +1,7 @@
 #include "LinkTarget.h"
 
+#include "FilePath.h"
+
 #include <QDir>
 #include <QFileInfo>
 #include <QSet>
@@ -139,14 +141,37 @@ LinkTarget linkTarget(const QUrl &url, const QString &documentPath) {
 
   // A file, from the folder of this document if it doesn't say where from.
   // Any #fragment is dropped: the file is opened, at its top.
-  const QString rawPath =
-      scheme == QLatin1String("file") ? url.toLocalFile() : url.path();
+  // "file://localhost/…" is this machine, by its own name for itself.
+  const bool here =
+      url.host().compare(QLatin1String("localhost"), Qt::CaseInsensitive) == 0;
+  QString rawPath =
+      scheme == QLatin1String("file") && !here ? url.toLocalFile() : url.path();
+  // "//server/share/a.md" reads as an address with a host and no scheme.
+  // It is the path it looks like.
+  if(scheme.isEmpty() && !url.host().isEmpty() && !here)
+    rawPath = QStringLiteral("//") + url.host() + url.path();
   if(rawPath.isEmpty()) return {};
-  const QString base = QFileInfo(documentPath).absolutePath();
-  return {.kind = LinkTarget::Kind::File,
-          .path = QDir::isAbsolutePath(rawPath)
-                      ? QDir::cleanPath(rawPath)
-                      : QDir::cleanPath(base + QLatin1Char('/') + rawPath)};
+  // A share is written with slashes either way. Markdown hands a backslash
+  // on as "%5C", which is a backslash again by here.
+  if(rawPath.startsWith(QLatin1String("\\\\")))
+    rawPath.replace(QLatin1Char('\\'), QLatin1Char('/'));
+  // The document's folder. Of a document on a share, by its slashes: asked
+  // for the folder, Qt off Windows makes one slash of the two at its start.
+  const QString base =
+      documentPath.startsWith(QLatin1String("//"))
+          ? documentPath.left(documentPath.lastIndexOf(QLatin1Char('/')))
+          : QFileInfo(documentPath).absolutePath();
+  QString path = QDir::isAbsolutePath(rawPath)
+                     ? rawPath
+                     : base + QLatin1Char('/') + rawPath;
+  // Cleaned after its first slash: off Windows, cleaning makes one slash of
+  // the two that a share starts with.
+  const bool share = path.startsWith(QLatin1String("//"));
+  path = QDir::cleanPath(share ? path.mid(1) : path);
+  if(share && !path.startsWith(QLatin1String("//")))
+    path.prepend(QLatin1Char('/'));
+  return {
+      .kind = LinkTarget::Kind::File, .path = path, .machine = machineOf(path)};
 }
 
 QString shownHost(const QString &host) {

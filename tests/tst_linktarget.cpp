@@ -6,6 +6,7 @@
 #include <QTest>
 #include <QUrl>
 
+#include "FilePath.h"
 #include "LinkTarget.h"
 #include "TestSupport.h"
 
@@ -66,6 +67,114 @@ private slots:
     if(target.kind == LinkTarget::Kind::File) QCOMPARE(target.path, goesTo);
     if(target.kind == LinkTarget::Kind::Outside)
       QCOMPARE(target.url, QUrl(link));
+  }
+
+  // --- A file on another machine -----------------------------------------
+
+  // However it is written, it is the path "//server/share/…", and the link
+  // knows the machine. Reading it means calling on that machine.
+  void aFileOnAShareKnowsItsMachine_data() {
+    QTest::addColumn<QString>("link");
+    QTest::addColumn<QString>("path");
+    QTest::addColumn<QString>("machine");
+    const auto row = [](const char *name, const char *link, const char *path,
+                        const char *machine) {
+      QTest::newRow(name) << QString::fromUtf8(link) << QString::fromUtf8(path)
+                          << QString::fromUtf8(machine);
+    };
+    row("two slashes", "//server/share/notes.md", "//server/share/notes.md",
+        "server");
+    row("a file: address with a host", "file://server/share/notes.md",
+        "//server/share/notes.md", "server");
+    row("a file: address with four slashes", "file:////server/share/notes.md",
+        "//server/share/notes.md", "server");
+    row("backslashes, as Markdown hands them on",
+        "%5C%5Cserver%5Cshare%5Cnotes.md", "//server/share/notes.md", "server");
+    row("backslashes", "\\\\server\\share\\notes.md", "//server/share/notes.md",
+        "server");
+    row("dots to work out", "//server/share/a/../notes.md",
+        "//server/share/notes.md", "server");
+    row("a place in it", "//server/share/notes.md#part",
+        "//server/share/notes.md", "server");
+    // On this machine.
+    row("three slashes", "file:///etc/notes.md", "/etc/notes.md", "");
+    row("localhost", "file://localhost/etc/notes.md", "/etc/notes.md", "");
+    row("beside the document", "notes.md", "/docs/guide/notes.md", "");
+  }
+  void aFileOnAShareKnowsItsMachine() {
+    QFETCH(QString, link);
+    QFETCH(QString, path);
+    QFETCH(QString, machine);
+    const LinkTarget target =
+        mdv::linkTarget(QUrl(link), QStringLiteral("/docs/guide/page.md"));
+    QCOMPARE(target.kind, LinkTarget::Kind::File);
+    QCOMPARE(target.path, path);
+    QCOMPARE(target.machine, machine);
+  }
+
+  // A document that is itself on a share: the files beside it are there too.
+  void aLinkBesideADocumentOnAShareIsOnThatShare() {
+    const QString page = QStringLiteral("//server/share/docs/page.md");
+    const LinkTarget beside =
+        mdv::linkTarget(QUrl(QStringLiteral("notes.md")), page);
+    QCOMPARE(beside.path, QStringLiteral("//server/share/docs/notes.md"));
+    QCOMPARE(beside.machine, QStringLiteral("server"));
+    const LinkTarget up =
+        mdv::linkTarget(QUrl(QStringLiteral("../notes.md")), page);
+    QCOMPARE(up.path, QStringLiteral("//server/share/notes.md"));
+    const LinkTarget other = mdv::linkTarget(
+        QUrl(QStringLiteral("//elsewhere/share/notes.md")), page);
+    QCOMPARE(other.machine, QStringLiteral("elsewhere"));
+  }
+
+  void aPathSaysWhichMachineAndWhereItStarts() {
+    QCOMPARE(mdv::machineOf(QStringLiteral("//server/share/a.md")),
+             QStringLiteral("server"));
+    QCOMPARE(mdv::machineOf(QStringLiteral("\\\\server\\share\\a.md")),
+             QStringLiteral("server"));
+    QCOMPARE(mdv::machineOf(QStringLiteral("/home/reader/a.md")), QString());
+    QCOMPARE(mdv::machineOf(QStringLiteral("C:/Users/reader/a.md")), QString());
+    QCOMPARE(mdv::rootOf(QStringLiteral("//server/share/a/b.md")),
+             QStringLiteral("//server/share"));
+    QCOMPARE(mdv::rootOf(QStringLiteral("\\\\server\\share\\a\\b.md")),
+             QStringLiteral("\\\\server\\share"));
+    QCOMPARE(mdv::rootOf(QStringLiteral("//server/share")),
+             QStringLiteral("//server/share"));
+    QCOMPARE(mdv::rootOf(QStringLiteral("C:/a/b.md")), QStringLiteral("C:"));
+    QCOMPARE(mdv::rootOf(QStringLiteral("/a/b.md")), QString());
+  }
+
+  // Shortened for a tooltip, a path on another machine keeps the machine and
+  // the share, as an address keeps its host.
+  void aSharePathTooLongKeepsItsMachine() {
+    const QFontMetrics font(QGuiApplication::font());
+    const QString dots = QStringLiteral("\u2026");
+    const QString path =
+        QStringLiteral("\\\\fileserver\\team\\docs\\guides\\notes.md");
+    const auto in = [&](const QString &text, int extra = 0) {
+      return mdv::elidedPath(path, font, font.horizontalAdvance(text) + extra,
+                             mdv::Keep::ShareAndName);
+    };
+    QCOMPARE(in(path), path);
+    const QString one = QStringLiteral("\\\\fileserver\\team\\") + dots +
+                        QStringLiteral("\\guides\\notes.md");
+    QCOMPARE(in(one), one);
+    const QString none = QStringLiteral("\\\\fileserver\\team\\") + dots +
+                         QStringLiteral("\\notes.md");
+    QCOMPARE(in(one, -1), none);
+    // With no room, the machine and share are whole all the same.
+    const QString least =
+        mdv::elidedPath(path, font, 10, mdv::Keep::ShareAndName);
+    QVERIFY2(least.startsWith(QStringLiteral("\\\\fileserver\\team\\")),
+             qPrintable(least));
+    // The status bar's way gives them up for the file's name.
+    QCOMPARE(mdv::elidedPath(path, font, font.horizontalAdvance(one)),
+             dots + QStringLiteral("\\team\\docs\\guides\\notes.md"));
+    // A path on this machine is shortened the same either way.
+    const QString local = QStringLiteral("/home/reader/Documents/notes.md");
+    QCOMPARE(mdv::elidedPath(local, font, font.horizontalAdvance(local) - 1,
+                             mdv::Keep::ShareAndName),
+             mdv::elidedPath(local, font, font.horizontalAdvance(local) - 1));
   }
 
   // --- The host, as a reader can check it --------------------------------

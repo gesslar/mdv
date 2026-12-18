@@ -2711,6 +2711,23 @@ private slots:
                 .isEmpty());
   }
 
+  // A file on another machine is marked as a web address is: reading it
+  // calls on that machine.
+  void aToolTipMarksAFileOnAnotherMachine() {
+    DocumentView *view =
+        open("[two slashes](//server/share/notes.md)\n\n"
+             "[an address](file://server/share/notes.md)\n\n"
+             "[backslashes](\\\\\\\\server\\\\share\\\\notes.md)\n\n"
+             "[this machine](file:///etc/notes.md)\n");
+    const QString there = outside(
+        QDir::toNativeSeparators(QStringLiteral("//server/share/notes.md")));
+    QCOMPARE(tipAt(view, QStringLiteral("two slashes")), there);
+    QCOMPARE(tipAt(view, QStringLiteral("an address")), there);
+    QCOMPARE(tipAt(view, QStringLiteral("backslashes")), there);
+    QCOMPARE(tipAt(view, QStringLiteral("this machine")),
+             QDir::toNativeSeparators(QStringLiteral("/etc/notes.md")));
+  }
+
   // The link's text is its author's. The tooltip is the address.
   void aToolTipShowsAnAddressThatIsNotWhatItLooksLike() {
     DocumentView *view =
