@@ -38,6 +38,7 @@ endfunction()
 
 mdv_add_test(tst_markdown)
 mdv_add_test(tst_linemap)
+mdv_add_test(tst_textcount)
 mdv_add_test(tst_pagepatch)
 mdv_add_test(tst_highlighter)
 mdv_add_test(tst_contenttheme)

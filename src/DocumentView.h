@@ -16,6 +16,7 @@
 
 #include "Markdown.h"
 #include "OutlinePanel.h"  // OutlineSide
+#include "TextCount.h"
 
 class FindBar;
 class JumpScrollBar;
@@ -119,6 +120,16 @@ public:
   QSet<QString> openProperties() const { return m_openProperties; }
   void setOpenProperties(const QSet<QString> &paths);
 
+  // How long the document is, and how long the selection if there is one,
+  // for the status bar. The document's count leaves out code blocks and the
+  // Properties panel; a selection's is of everything selected. Neither
+  // counts mdv's own icons. Both are worked out a moment after the page or
+  // the selection changes, and countsChanged() says when.
+  mdv::TextCount documentCount() const { return m_documentCount; }
+  std::optional<mdv::TextCount> selectionCount() const {
+    return m_selectionCount;
+  }
+
   // Basename of the loaded file, or a placeholder if none.
   QString displayName() const;
   // True for mdv's own help page, which is built into the app: it has no place
@@ -192,6 +203,9 @@ signals:
 
   // fileState() changed.
   void fileStateChanged();
+
+  // documentCount() or selectionCount() changed.
+  void countsChanged();
 
   // The pinned state changed — the owning EditorGroup repaints the tab's pin
   // sash and (next step) repositions it within the pinned cluster.
@@ -330,6 +344,18 @@ private:
   // the burst of events editors emit before we re-render in place.
   QFileSystemWatcher *m_watcher = nullptr;
   QTimer *m_reloadTimer = nullptr;
+
+  // The text between two places in the page, as it is counted: without mdv's
+  // own icons, and, when asked, without code blocks and the Properties panel.
+  QString countedText(int from, int to, bool proseOnly) const;
+  void watchForCounting();
+  void countDocument();
+  void countSelection();
+  mdv::TextCount m_documentCount;
+  std::optional<mdv::TextCount> m_selectionCount;
+  // After the page is shown, so that counting a long one doesn't hold it up.
+  QTimer *m_countTimer = nullptr;
+  QTimer *m_selectionCountTimer = nullptr;
   // Quick retries left for a reload that found the file there but unreadable.
   // Refilled by every real change event and by a successful reload; when it
   // runs out we stop polling and wait for the next change event instead.

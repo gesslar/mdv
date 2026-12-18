@@ -13,6 +13,7 @@
 #include <QDropEvent>
 #include <QGraphicsOpacityEffect>
 #include <QLabel>
+#include <QLocale>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -27,6 +28,7 @@
 #include <QStyleHints>
 #include <QStyleOptionSlider>
 #include <QTabBar>
+#include <QTextBrowser>
 #include <QTimer>
 #include <QtMath>
 
@@ -42,6 +44,7 @@
 #include "OutlinePanel.h"
 #include "OverlayScrollBar.h"
 #include "TestSupport.h"
+#include "TextCount.h"
 #include "Watermark.h"
 
 using namespace mdvtest;
@@ -68,6 +71,8 @@ QString asDisplayed(const QString &label) {
 QString plain(QString label) { return label.remove(QLatin1Char('&')); }
 
 }  // namespace
+
+Q_DECLARE_METATYPE(mdv::TextCount)
 
 class TestMainWindow : public QObject {
   Q_OBJECT
@@ -884,6 +889,174 @@ private slots:
     });
     QTest::keyClick(window(), Qt::Key_Comma, Qt::ControlModifier);
     QTRY_VERIFY(opened);
+  }
+
+  // --- The path in the status bar, when there isn't room for all of it ---
+
+  // Folders go from the front, whole, and the file's name is there for as
+  // long as it fits.
+  void aPathTooLongLosesWholeFoldersFromTheFront() {
+    const QFontMetrics font(window()->font());
+    const QString path =
+        QStringLiteral("/home/reader/Documents/Guides/Install Signal.md");
+    const auto in = [&](const QString &text, int extra = 0) {
+      return mdv::elidedPath(path, font, font.horizontalAdvance(text) + extra);
+    };
+    const QString dots = QStringLiteral("\u2026");
+    // Room for all of it, to the pixel.
+    QCOMPARE(in(path), path);
+    // A pixel short: the first folder goes, and "home" with it is no use.
+    QCOMPARE(in(path, -1),
+             dots +
+                 QStringLiteral("/reader/Documents/Guides/Install Signal.md"));
+    QCOMPARE(in(dots + QStringLiteral("/Documents/Guides/Install Signal.md")),
+             dots + QStringLiteral("/Documents/Guides/Install Signal.md"));
+    QCOMPARE(
+        in(dots + QStringLiteral("/Documents/Guides/Install Signal.md"), -1),
+        dots + QStringLiteral("/Guides/Install Signal.md"));
+    QCOMPARE(in(dots + QStringLiteral("/Install Signal.md")),
+             dots + QStringLiteral("/Install Signal.md"));
+    // No room for that either: the name with its middle out, and both ends.
+    const QString least = in(QStringLiteral("Install Sig"));
+    QVERIFY2(least.startsWith(QLatin1String("Ins")) &&
+                 least.endsWith(QLatin1String(".md")) && least.contains(dots),
+             qPrintable(least));
+    QVERIFY(font.horizontalAdvance(least) <=
+            font.horizontalAdvance(QStringLiteral("Install Sig")));
+
+    // As Windows writes it.
+    const QString windows =
+        QStringLiteral("C:\\Users\\reader\\Documents\\Install Signal.md");
+    // Given the room its shorter form needs, and not the room of the whole
+    // less a pixel: in some fonts the dots are wider than the "C:" they
+    // would stand for.
+    const QString shorter =
+        dots + QStringLiteral("\\reader\\Documents\\Install Signal.md");
+    QCOMPARE(mdv::elidedPath(windows, font, font.horizontalAdvance(shorter)),
+             shorter);
+    // Not a path at all ("No file open.", Help's name): its middle goes.
+    const QString name = QStringLiteral("Third-party notices");
+    QCOMPARE(mdv::elidedPath(name, font, font.horizontalAdvance(name)), name);
+    QVERIFY(mdv::elidedPath(name, font, font.horizontalAdvance(name) / 2)
+                .contains(dots));
+    // A file at the root.
+    QCOMPARE(mdv::elidedPath(QStringLiteral("/notes.md"), font, 4000),
+             QStringLiteral("/notes.md"));
+  }
+
+  // The button says the whole path whatever it has room to draw, and the
+  // bar's other things stay in the window when the path is long.
+  void aLongPathLeavesRoomForTheRestOfTheStatusBar() {
+    QString deep = m_dir;
+    for(int i = 0; i < 12; ++i)
+      deep += QStringLiteral("/a folder with a long name %1").arg(i);
+    QVERIFY(QDir().mkpath(deep));
+    const QString path =
+        writeFile(deep, QStringLiteral("the file.md"), "text\n");
+    window()->resize(700, 500);
+    window()->openFile(path);
+    settle();
+    auto *button =
+        window()->findChild<QToolButton *>(QStringLiteral("documentPath"));
+    auto *counts =
+        window()->findChild<QLabel *>(QStringLiteral("documentCounts"));
+    auto *zoom = window()->findChild<QWidget *>(QStringLiteral("zoomControls"));
+    QVERIFY(button && counts && zoom);
+    QTRY_COMPARE(counts->text(), QStringLiteral("1 word, 4 characters"));
+    // All of it is still the button's text: for a screen reader, and its
+    // being a label for what a click copies.
+    QVERIFY(button->text().endsWith(QLatin1String("the file.md")));
+    QVERIFY(button->text().size() > 300);
+    // And everything is inside the bar.
+    const QRect bar = window()->statusBar()->rect();
+    for(QWidget *w : {static_cast<QWidget *>(button),
+                      static_cast<QWidget *>(counts), zoom}) {
+      const QRect at(w->mapTo(window()->statusBar(), QPoint(0, 0)), w->size());
+      QVERIFY2(bar.contains(at), qPrintable(w->objectName()));
+    }
+    QVERIFY(button->geometry().right() < counts->geometry().left());
+  }
+
+  // --- The counts in the status bar (#209) -------------------------------
+
+  void theCountsAreWordedForOneAndForMany_data() {
+    QTest::addColumn<mdv::TextCount>("document");
+    QTest::addColumn<bool>("selected");
+    QTest::addColumn<mdv::TextCount>("selection");
+    QTest::addColumn<QString>("text");
+    const auto row = [](const char *name, mdv::TextCount document,
+                        std::optional<mdv::TextCount> selection,
+                        const char *text) {
+      QTest::newRow(name) << document << selection.has_value()
+                          << selection.value_or(mdv::TextCount())
+                          << QString::fromUtf8(text);
+    };
+    row("an empty document", {0, 0, 0}, {}, "0 words, 0 characters");
+    row("one of each", {1, 1, 1}, {}, "1 word, 1 character");
+    row("many", {1240, 7812, 7812}, {}, "1,240 words, 7,812 characters");
+    // The document's own code points are never shown: only a selection's.
+    row("a document with emoji", {3, 12, 20}, {}, "3 words, 12 characters");
+    row("a selection", {1240, 7812, 7812}, mdv::TextCount{120, 702, 702},
+        "120 of 1,240 words, 702 characters");
+    row("ten characters", {50, 300, 300}, mdv::TextCount{1, 10, 10},
+        "1 of 50 words, 10 characters");
+    row("one character", {50, 300, 300}, mdv::TextCount{1, 1, 1},
+        "1 of 50 words, 1 character");
+    row("a flag", {50, 300, 300}, mdv::TextCount{0, 1, 2},
+        "0 of 50 words, 1 character (2 code points)");
+    row("an accent apart from its letter", {1, 4, 5}, mdv::TextCount{1, 4, 5},
+        "1 of 1 word, 4 characters (5 code points)");
+  }
+  void theCountsAreWordedForOneAndForMany() {
+    QFETCH(mdv::TextCount, document);
+    QFETCH(bool, selected);
+    QFETCH(mdv::TextCount, selection);
+    QFETCH(QString, text);
+    const QLocale before;
+    QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
+    const auto restore = qScopeGuard([&] {
+      QLocale::setDefault(before);
+    });
+    QCOMPARE(MainWindow::countsText(
+                 document, selected ? std::optional(selection) : std::nullopt),
+             text);
+  }
+
+  // The status bar shows the counts of the document in front, of its
+  // selection while there is one, and nothing with no document.
+  void theStatusBarShowsTheCountsOfTheDocumentInFront() {
+    auto *counts =
+        window()->findChild<QLabel *>(QStringLiteral("documentCounts"));
+    QVERIFY(counts);
+    QVERIFY(counts->text().isEmpty());
+    QVERIFY(!counts->accessibleName().isEmpty());
+
+    DocumentView *a = window()->openFile(
+        writeFile(m_dir, QStringLiteral("three.md"), "one two three\n"));
+    QTRY_COMPARE(counts->text(), QStringLiteral("3 words, 13 characters"));
+    DocumentView *b = window()->openFile(
+        writeFile(m_dir, QStringLiteral("flag.md"),
+                  "a \xF0\x9F\x87\xA8\xF0\x9F\x87\xA6 here\n"));
+    QTRY_COMPARE(counts->text(), QStringLiteral("2 words, 8 characters"));
+
+    auto *page = b->findChild<QTextBrowser *>();
+    QTextCursor flag = page->document()->find(
+        QString::fromUtf8("\xF0\x9F\x87\xA8\xF0\x9F\x87\xA6"));
+    page->setTextCursor(flag);
+    QTRY_COMPARE(counts->text(),
+                 QStringLiteral("0 of 2 words, 1 character (2 code points)"));
+
+    // The other tab comes to the front, with its own counts and no
+    // selection; and back, where the selection still is.
+    group()->setCurrentIndex(group()->indexOf(a));
+    QTRY_COMPARE(counts->text(), QStringLiteral("3 words, 13 characters"));
+    group()->setCurrentIndex(group()->indexOf(b));
+    QTRY_COMPARE(counts->text(),
+                 QStringLiteral("0 of 2 words, 1 character (2 code points)"));
+
+    group()->closeTab(group()->indexOf(b));
+    group()->closeTab(group()->indexOf(a));
+    QTRY_VERIFY(counts->text().isEmpty());
   }
 
   // About shows the running version, the website and the licence, with a

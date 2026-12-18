@@ -15,6 +15,8 @@
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QKeyEvent>
+#include <QLabel>
+#include <QLocale>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMimeData>
@@ -24,6 +26,8 @@
 #include <QSignalBlocker>
 #include <QStatusBar>
 #include <QStyleHints>
+#include <QStyleOptionToolButton>
+#include <QStylePainter>
 #include <QTimer>
 #include <QToolButton>
 #include <QUrl>
@@ -44,6 +48,49 @@
 #include "WindowsChrome.h"
 
 namespace {
+
+// The button in the status bar that shows where the document is kept. Its
+// text is the whole path, for a screen reader and for what clicking it
+// copies; what it draws is as much of that as there is room for, whole
+// folders dropped from the front (mdv::elidedPath()). It asks for the room
+// the whole path needs and makes do with less, so that the bar's other
+// things are never pushed out of the window.
+class PathButton : public QToolButton {
+public:
+  using QToolButton::QToolButton;
+
+  QSize minimumSizeHint() const override {
+    QSize least = QToolButton::sizeHint();
+    least.setWidth(least.width() - fontMetrics().horizontalAdvance(shown()) +
+                   fontMetrics().horizontalAdvance(QStringLiteral("\u2026")));
+    return least;
+  }
+
+protected:
+  void paintEvent(QPaintEvent *) override {
+    QStylePainter painter(this);
+    QStyleOptionToolButton option;
+    initStyleOption(&option);
+    // What the style leaves for the text: its own padding is the difference
+    // between the size it asks for and the text it asked for it with.
+    const int around = QToolButton::sizeHint().width() -
+                       fontMetrics().horizontalAdvance(shown());
+    const QString fits =
+        mdv::elidedPath(shown(), fontMetrics(), width() - around);
+    option.text = literalLabel(fits);
+    // A button centres its text. Drawn only as wide as the text needs, it
+    // starts at the left, and lights up under the pointer no wider than that.
+    option.rect.setWidth(
+        std::min(width(), around + fontMetrics().horizontalAdvance(fits)));
+    painter.drawComplexControl(QStyle::CC_ToolButton, option);
+  }
+
+private:
+  // The text as it reads: text() has each "&" doubled, to show as one.
+  QString shown() const {
+    return text().replace(QLatin1String("&&"), QLatin1String("&"));
+  }
+};
 
 // Calls a function when the watched widget's font changes.
 class FontChangeWatcher : public QObject {
@@ -269,7 +316,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   // message that would overwrite a temporary and never restore it; a normal
   // widget is merely hidden under any temporary message and reappears once
   // the menu closes.
-  m_statusButton = new QToolButton(this);
+  m_statusButton = new PathButton(this);
   m_statusButton->setObjectName(QStringLiteral("documentPath"));
   m_statusButton->setText(tr("No file open."));
   m_statusButton->setEnabled(false);
@@ -294,7 +341,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             // colorScheme() directly (not the palette), so it's fine inline.
             if(ContentTheme::followsSystem()) onPreferencesApplied();
           });
-  statusBar()->addWidget(m_statusButton);
+  // All the room the bar has left over, and no more: see PathButton.
+  statusBar()->addWidget(m_statusButton, 1);
 
   // Left-click copies the full path; the temporary status message reappears as
   // the button once it times out.
@@ -429,6 +477,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   zoomLayout->addWidget(m_zoomOutButton);
   zoomLayout->addWidget(m_zoomResetButton);
   zoomLayout->addWidget(m_zoomInButton);
+  // How long the document is, to the left of the zoom.
+  m_countLabel = new QLabel(this);
+  m_countLabel->setObjectName(QStringLiteral("documentCounts"));
+  m_countLabel->setAccessibleName(tr("Word and character counts"));
+  statusBar()->addPermanentWidget(m_countLabel);
   statusBar()->addPermanentWidget(zoomBox);
   sizeZoomLabel();
   // Re-measure whenever the label's own font changes, however it arrives
@@ -609,6 +662,7 @@ void MainWindow::refreshStatusBarStyle() {
       QStringLiteral(
           "QStatusBar { color: %1; }"
           "QStatusBar::item { border: none; }"
+          "QStatusBar QLabel { color: %1; padding: 0px 8px; }"
           "QStatusBar QToolButton { border: none; background: transparent;"
           " color: %1; padding: 0px 8px 0px 4px; border-radius: 4px; }"
           "QStatusBar #zoomControls QToolButton { padding: 0px 1px; }"
@@ -682,6 +736,7 @@ void MainWindow::onCurrentDocumentChanged(DocumentView *doc) {
   syncPinAction(doc);
   syncPropertiesAction(doc);
   syncZoom(doc);
+  syncCounts(doc);
   disconnect(m_fileStateConn);
   m_pathInRed = false;
 
@@ -755,6 +810,56 @@ void MainWindow::syncZoom(DocumentView *doc) {
   showPercent(doc ? doc->zoomPercent() : 100);
   if(doc)
     m_zoomConn = connect(doc, &DocumentView::zoomChanged, this, showPercent);
+}
+
+namespace {
+
+// "1 word" or "1,240 words", and the like: the number as the reader's part
+// of the world writes it.
+QString counted(qsizetype n, const char *one, const char *many) {
+  return n == 1 ? QCoreApplication::translate("MainWindow", one)
+                : QCoreApplication::translate("MainWindow", many)
+                      .arg(QLocale().toString(n));
+}
+
+}  // namespace
+
+QString MainWindow::countsText(const mdv::TextCount &document,
+                               const std::optional<mdv::TextCount> &selection) {
+  if(!selection) {
+    return tr("%1, %2").arg(
+        counted(document.words, QT_TR_NOOP("1 word"), QT_TR_NOOP("%1 words")),
+        counted(document.characters, QT_TR_NOOP("1 character"),
+                QT_TR_NOOP("%1 characters")));
+  }
+  // "120 of 1,240 words, 702 characters".
+  QString text =
+      tr("%1 of %2, %3")
+          .arg(QLocale().toString(selection->words),
+               counted(document.words, QT_TR_NOOP("1 word"),
+                       QT_TR_NOOP("%1 words")),
+               counted(selection->characters, QT_TR_NOOP("1 character"),
+                       QT_TR_NOOP("%1 characters")));
+  // Only where one character is several code points: an emoji, a flag, a
+  // letter with a separate accent. Then a rule about length may count it
+  // differently from what is seen, and this is the other number.
+  if(selection->codePoints != selection->characters)
+    text += tr(" (%1)").arg(counted(selection->codePoints,
+                                    QT_TR_NOOP("1 code point"),
+                                    QT_TR_NOOP("%1 code points")));
+  return text;
+}
+
+void MainWindow::syncCounts(DocumentView *doc) {
+  if(!m_countLabel) return;
+  disconnect(m_countConn);
+  const auto show = [this, doc] {
+    m_countLabel->setText(
+        doc ? countsText(doc->documentCount(), doc->selectionCount())
+            : QString());
+  };
+  show();
+  if(doc) m_countConn = connect(doc, &DocumentView::countsChanged, this, show);
 }
 
 void MainWindow::syncOutlineAction(DocumentView *doc) {
