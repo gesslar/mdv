@@ -132,6 +132,17 @@ int main(void) {
 }
 ```
 
+## Footnotes
+
+A sentence can carry a note,[^note] and so can another.[^second] The same note
+can be marked more than once.[^note]
+
+The notes are at the end of the page, behind the **Footnotes** bar. Click a
+number to go to its note, and the note's arrow to come back.
+
+[^note]: The note itself, with *emphasis* and a [link](https://commonmark.org).
+[^second]: A second note. They are numbered in the order the text marks them.
+
 ## Horizontal rule
 
 Above the rule.

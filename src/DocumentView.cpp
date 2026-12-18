@@ -40,6 +40,7 @@
 #include <QTextBrowser>
 #include <QTextCharFormat>
 #include <QTextCursor>
+#include <QTextDocumentFragment>
 #include <QTextEdit>
 #include <QTextFragment>
 #include <QTextFrame>
@@ -1089,6 +1090,21 @@ QString DocumentView::linkToolTip(const QPoint &position) const {
                        m_browser->devicePixelRatioF());
     break;
   case mdv::LinkTarget::Kind::Place: {
+    // A footnote's number says the note, as much of it as a line holds: the
+    // notes may be behind their bar, and are at the end of the page if not.
+    // A note's arrow back says nothing more than its own shape does.
+    if(const mdv::Footnote *note = footnoteAt(target.place)) {
+      line = font.elidedText(QTextDocumentFragment::fromHtml(note->html)
+                                 .toPlainText()
+                                 .simplified(),
+                             Qt::ElideRight, width)
+                 .toHtmlEscaped();
+      break;
+    }
+    if(std::ranges::any_of(m_footnotes, [&target](const mdv::Footnote &note) {
+         return note.marks.contains(target.place);
+       }))
+      return {};
     const QString name = QLatin1Char('#') + target.place;
     // A bookmark, the mark of a place on this page as the box and arrow is
     // of one outside, and then the heading at that place.

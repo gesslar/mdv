@@ -341,6 +341,12 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
   viewLayout->addLayout(expandedRow);
   connect(m_propertiesDefault, &QCheckBox::toggled, m_propertiesExpanded,
           &QWidget::setEnabled);
+  m_footnotesExpanded = new QCheckBox(tr("Show footnotes expanded"), viewPage);
+  m_footnotesExpanded->setToolTip(
+      tr("Newly opened documents list their footnotes after the text, "
+         "rather than as a single line to click. Each document can still be "
+         "opened and closed individually."));
+  viewLayout->addWidget(m_footnotesExpanded);
   m_smoothJumping = new QCheckBox(tr("Smooth jumping"), viewPage);
   m_smoothJumping->setToolTip(
       tr("Glide to a new place in the document (from the outline, a link, "
@@ -531,6 +537,8 @@ void PreferencesDialog::reload() {
   m_propertiesExpanded->setChecked(
       s.value(QStringLiteral("properties/expandByDefault"), false).toBool());
   m_propertiesExpanded->setEnabled(m_propertiesDefault->isChecked());
+  m_footnotesExpanded->setChecked(
+      s.value(QStringLiteral("footnotes/expandByDefault"), false).toBool());
   m_smoothJumping->setChecked(
       s.value(QStringLiteral("view/smoothJumping"), true).toBool());
   m_tabStatusColors->setChecked(
@@ -580,6 +588,8 @@ void PreferencesDialog::saveToSettings() {
              m_propertiesDefault->isChecked());
   s.setValue(QStringLiteral("properties/expandByDefault"),
              m_propertiesExpanded->isChecked());
+  s.setValue(QStringLiteral("footnotes/expandByDefault"),
+             m_footnotesExpanded->isChecked());
   s.setValue(QStringLiteral("view/smoothJumping"),
              m_smoothJumping->isChecked());
   s.setValue(QStringLiteral("view/tabStatusColors"),

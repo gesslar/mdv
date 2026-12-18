@@ -2088,6 +2088,142 @@ private slots:
         !browserOf(view)->toPlainText().contains(QLatin1String("Properties")));
   }
 
+  // --- Footnotes -------------------------------------------------------
+
+  // A page with notes, and enough text over them to scroll.
+  static QByteArray withFootnotes() {
+    QByteArray text =
+        "# Tea\n\nTea came first.[^tea] Then coffee.[^coffee]\n\n";
+    for(int i = 0; i < 60; ++i) text += "A paragraph of filling.\n\n";
+    text += "Tea, once more.[^tea]\n\n"
+            "[^tea]: A note on **tea**.\n"
+            "[^coffee]: A note on coffee.\n";
+    return text;
+  }
+  // What the browser has lit up: Find's matches, and where a jump landed.
+  static QString litUp(DocumentView *view) {
+    QStringList parts;
+    for(const auto all = browserOf(view)->extraSelections();
+        const QTextEdit::ExtraSelection &one : all)
+      parts += one.cursor.selectedText().replace(QChar::ParagraphSeparator,
+                                                 QLatin1Char(' '));
+    return parts.join(QLatin1Char('|'));
+  }
+
+  // The notes are behind a bar at the end of the page, which says how many.
+  void footnotesAreBehindABarAtTheEndOfThePage() {
+    DocumentView *view = open(withFootnotes());
+    const auto text = [&] {
+      return browserOf(view)->toPlainText();
+    };
+    QVERIFY(view->hasFootnotes());
+    QVERIFY(!view->footnotesExpanded());
+    QVERIFY(text().trimmed().endsWith(QLatin1String("Footnotes (2)")));
+    QVERIFY(!text().contains(QLatin1String("A note on")));
+
+    view->setFootnotesExpanded(true);
+    QVERIFY(text().contains(QLatin1String("Footnotes (2)")));
+    QVERIFY(text().indexOf(QLatin1String("Footnotes (2)")) >
+            text().indexOf(QLatin1String("Tea, once more.")));
+    QVERIFY(text().indexOf(QLatin1String("A note on tea.")) <
+            text().indexOf(QLatin1String("A note on coffee.")));
+
+    // The bar's own link closes it again.
+    emit browserOf(view)->anchorClicked(
+        QUrl(QStringLiteral("mdv:toggle-footnotes")));
+    QVERIFY(!view->footnotesExpanded());
+    QVERIFY(!text().contains(QLatin1String("A note on")));
+  }
+
+  void aPageWithoutFootnotesHasNoBar() {
+    DocumentView *view = open("# Tea\n\nNo notes here.\n");
+    QVERIFY(!view->hasFootnotes());
+    QVERIFY(
+        !browserOf(view)->toPlainText().contains(QLatin1String("Footnotes")));
+    view->setFootnotesExpanded(true);  // nothing to expand, and no harm
+    QVERIFY(
+        !browserOf(view)->toPlainText().contains(QLatin1String("Footnotes")));
+  }
+
+  // Opening and closing the bar is at the end of the page, and moves nothing
+  // the reader is looking at.
+  void theFootnotesBarLeavesTheReaderWhereTheyAre() {
+    DocumentView *view = open(withFootnotes());
+    QScrollBar *bar = browserOf(view)->verticalScrollBar();
+    bar->setValue(bar->maximum() / 2);
+    const int was = bar->value();
+    QVERIFY(was > 0);
+    view->setFootnotesExpanded(true);
+    QCOMPARE(bar->value(), was);
+    view->setFootnotesExpanded(false);
+    QCOMPARE(bar->value(), was);
+  }
+
+  // A footnote's number opens the bar if it is closed, goes to the note, and
+  // lights it up, so the reader can tell which they were sent to.
+  void aFootnotesNumberGoesToItsNote() {
+    DocumentView *view = open(withFootnotes());
+    QScrollBar *bar = browserOf(view)->verticalScrollBar();
+    QCOMPARE(bar->value(), 0);
+    emit browserOf(view)->anchorClicked(QUrl(QStringLiteral("#fn-2")));
+    QVERIFY(view->footnotesExpanded());
+    QTRY_VERIFY(bar->value() > 0);
+    // The whole note, its number and its way back included, and no other.
+    QVERIFY2(litUp(view).startsWith(QLatin1String("2.")),
+             qPrintable(litUp(view)));
+    QVERIFY(litUp(view).contains(QLatin1String("A note on coffee.")));
+    QVERIFY(!litUp(view).contains(QLatin1String("tea")));
+    // For a moment only.
+    QTRY_COMPARE_WITH_TIMEOUT(litUp(view), QString(), 4000);
+  }
+
+  // A note's arrow goes back to where it was marked, which is lit up too. A
+  // note marked twice has an arrow for each.
+  void aNotesArrowGoesBackToItsMark() {
+    DocumentView *view = open(withFootnotes());
+    view->setFootnotesExpanded(true);
+    const QString html = browserOf(view)->toHtml();
+    QCOMPARE(html.count(QLatin1String("href=\"#fnref-1-")), 2);
+    QCOMPARE(html.count(QLatin1String("href=\"#fnref-2-")), 1);
+
+    QScrollBar *bar = browserOf(view)->verticalScrollBar();
+    bar->setValue(bar->maximum());
+    QVERIFY(bar->value() > 0);
+    emit browserOf(view)->anchorClicked(QUrl(QStringLiteral("#fnref-1-1")));
+    // The first mark is under the title, near the top.
+    QTRY_VERIFY(bar->value() < bar->maximum() / 4);
+    const int nearTop = bar->value();
+    QCOMPARE(litUp(view), QStringLiteral("1"));
+    // The second mark is near the end.
+    emit browserOf(view)->anchorClicked(QUrl(QStringLiteral("#fnref-1-2")));
+    QTRY_VERIFY(bar->value() > nearTop);
+    QCOMPARE(litUp(view), QStringLiteral("1"));
+    QVERIFY(view->footnotesExpanded());
+  }
+
+  // Resting the pointer on a footnote's number says the note, whether the
+  // bar is open or not.
+  void aFootnotesNumberSaysItsNote() {
+    DocumentView *view = open("Tea came first.[^tea]\n\n"
+                              "[^tea]: A note on **tea**, and more.\n");
+    QCOMPARE(tipAt(view, QStringLiteral("1")),
+             QStringLiteral("A note on tea, and more."));
+    view->setFootnotesExpanded(true);
+    QCOMPARE(tipAt(view, QStringLiteral("1")),
+             QStringLiteral("A note on tea, and more."));
+    // Its arrow back has nothing to add.
+    QCOMPARE(view->linkToolTip(middleOf(view, QStringLiteral("\u21A9"))),
+             QString());
+  }
+
+  void theFootnotesBarFollowsItsPreference() {
+    QSettings().setValue(QStringLiteral("footnotes/expandByDefault"), true);
+    DocumentView *view = open(withFootnotes());
+    QVERIFY(view->footnotesExpanded());
+    QVERIFY(browserOf(view)->toPlainText().contains(
+        QLatin1String("A note on tea.")));
+  }
+
   void thePropertiesPanelFollowsThePreferences() {
     QSettings().setValue(QStringLiteral("properties/expandByDefault"), true);
     DocumentView *open1 = open(withFrontMatter("text\n"));

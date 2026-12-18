@@ -55,6 +55,11 @@ yourself with **View → Reload**.
   and a date. mdv shows it as a panel above the text. Click the panel's first
   line to open or close it. A detail that holds others has an arrow of its own
   and opens the same way. Turn it on or off with **View → Show Properties**.
+- **Footnotes:** a small raised number in the text marks a note. The notes
+  are at the end of the document, behind a line that says how many there are;
+  click it to open or close them. Click a number to go to its note, and the
+  arrow after the note to come back. Rest the pointer on a number to read the
+  note where you are.
 - **Copy code:** point at a code block and click the button in its corner.
 - **Find the file:** the bottom left of the window shows where the document is
   kept. Click it to copy that, or right-click it and choose **Open Containing
@@ -116,7 +121,7 @@ To change the text size, hold `Ctrl` and scroll, or use the zoom buttons at the
 bottom right. Click the percentage between them to go back to 100%.
 
 Preferences also sets whether documents open with the outline and the properties
-showing, and whether mdv glides or jumps when you go to another place in a
+showing and their footnotes listed, and whether mdv glides or jumps when you go to another place in a
 document (**Smooth jumping**).
 
 ## Keyboard shortcuts
