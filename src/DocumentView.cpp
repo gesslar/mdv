@@ -1115,11 +1115,28 @@ QString DocumentView::linkToolTip(const QPoint &position) const {
     // notes may be behind their bar, and are at the end of the page if not.
     // A note's arrow back says nothing more than its own shape does.
     if(const mdv::Footnote *note = footnoteAt(target.place)) {
-      line = font.elidedText(QTextDocumentFragment::fromHtml(note->html)
-                                 .toPlainText()
-                                 .simplified(),
-                             Qt::ElideRight, width)
-                 .toHtmlEscaped();
+      // A few lines of it, and the last cut short if there is more: enough
+      // to save the trip for most notes, and not a paragraph over the text.
+      const QString whole = QTextDocumentFragment::fromHtml(note->html)
+                                .toPlainText()
+                                .simplified();
+      constexpr int kLines = 4;
+      QTextLayout wrapped(whole, tipFont);
+      QStringList lines;
+      wrapped.beginLayout();
+      for(QTextLine one = wrapped.createLine(); one.isValid();
+          one = wrapped.createLine()) {
+        one.setLineWidth(width);
+        if(lines.size() == kLines - 1) {
+          // The last: all that is left, cut to fit.
+          lines += font.elidedText(whole.mid(one.textStart()), Qt::ElideRight,
+                                   width);
+          break;
+        }
+        lines += whole.mid(one.textStart(), one.textLength()).trimmed();
+      }
+      wrapped.endLayout();
+      line = lines.join(QLatin1Char('\n')).toHtmlEscaped();
       break;
     }
     if(std::ranges::any_of(m_footnotes, [&target](const mdv::Footnote &note) {
@@ -1439,6 +1456,9 @@ bool DocumentView::updateRendered(const mdv::RenderResult &rendered) {
                                                                : rendered.html;
   const QString html = pageHtml(rendered.html);
   flash(0, 0);  // its place may be another now
+  // Footnotes behind their bar are counted and are not in the page: a change
+  // to one of those changes nothing that the page would tell of.
+  m_countTimer->start();
   // A page keeps the images it has loaded, so one that is new on disk takes a
   // new page.
   if(imagesChanged()) return false;
@@ -2426,6 +2446,27 @@ void DocumentView::runFind(bool reveal, int from) {
     }
   } else {
     if(ww) flags |= QTextDocument::FindWholeWords;
+  }
+
+  // Footnotes behind their bar are not in the page, and are the document's
+  // text all the same: a match in one opens the bar, so that nothing the
+  // document says is missed for being put away. For a search the reader
+  // made, that is: one run again because the page was redrawn leaves the bar
+  // as it is, or it could not be closed while its match was searched for.
+  if(reveal && hasFootnotes() && !m_footnotesExpanded) {
+    QString notes;
+    for(const mdv::Footnote &note : m_footnotes)
+      notes += QStringLiteral("<p>") + note.html + QStringLiteral("</p>");
+    QTextDocument closed;
+    closed.setHtml(notes);
+    const QTextCursor start(&closed);
+    const QTextCursor found =
+        useRe ? closed.find(re, start, flags) : closed.find(text, start, flags);
+    if(!found.isNull()) {
+      setFootnotesExpanded(true);
+      runFind(reveal, from);
+      return;
+    }
   }
 
   QTextCursor c(doc);  // starts at position 0

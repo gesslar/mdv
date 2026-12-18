@@ -2289,6 +2289,59 @@ private slots:
     QCOMPARE(view->documentCount(), closed);
   }
 
+  // A long note is a few lines in its tooltip, and no more.
+  void aLongFootnoteIsAFewLinesInItsToolTip() {
+    QByteArray note;
+    for(int i = 0; i < 80; ++i) note += "word" + QByteArray::number(i) + " ";
+    DocumentView *view = open("Tea.[^tea]\n\n[^tea]: " + note + "\n",
+                              QStringLiteral("doc.md"), 500, 400);
+    const QString tip = tipAt(view, QStringLiteral("1"));
+    const QStringList lines = tip.split(QLatin1Char('\n'));
+    QCOMPARE(lines.size(), 4);
+    QVERIFY(lines.first().startsWith(QLatin1String("word0 word1")));
+    QVERIFY(lines.last().endsWith(QChar(0x2026)));
+    QVERIFY(!tip.contains(QLatin1String("word79")));
+    // Nothing between the lines is lost or said twice.
+    QString joined = lines.join(QLatin1Char(' '));
+    joined.chop(1);
+    QVERIFY2(
+        QString::fromLatin1(note).startsWith(joined.left(joined.size() - 8)),
+        qPrintable(joined));
+    // No line is wider than the page.
+    QFont font = QToolTip::font();
+    font.setPointSizeF(browserOf(view)->document()->defaultFont().pointSizeF() *
+                       0.85);
+    for(const QString &line : lines)
+      QVERIFY(QFontMetrics(font).horizontalAdvance(line) <=
+              browserOf(view)->viewport()->width());
+  }
+
+  // Find looks in the footnotes too. They are not in the page while their
+  // bar is closed, so a match in one opens it.
+  void findOpensTheFootnotesForAMatchInOne() {
+    DocumentView *view = open("Tea came first.[^tea]\n\n"
+                              "[^tea]: A note on *Assam*.\n");
+    view->showFindBar();
+    auto *field = view->findChild<QLineEdit *>();
+    QVERIFY(field);
+    // A match in the text alone leaves the bar as it is.
+    field->setText(QStringLiteral("came"));
+    QTRY_COMPARE(litUp(view), QStringLiteral("came"));
+    QVERIFY(!view->footnotesExpanded());
+    field->setText(QStringLiteral("assam"));
+    QTRY_VERIFY(view->footnotesExpanded());
+    QTRY_COMPARE(litUp(view), QStringLiteral("Assam"));
+    // The reader can close it again, with the search as it is.
+    view->setFootnotesExpanded(false);
+    QTest::qWait(300);
+    QVERIFY(!view->footnotesExpanded());
+    QCOMPARE(litUp(view), QString());
+    // And no match anywhere leaves it closed.
+    field->setText(QStringLiteral("coffee"));
+    QTest::qWait(300);
+    QVERIFY(!view->footnotesExpanded());
+  }
+
   void theFootnotesBarFollowsItsPreference() {
     QSettings().setValue(QStringLiteral("footnotes/expandByDefault"), true);
     DocumentView *view = open(withFootnotes());
@@ -2749,6 +2802,54 @@ private slots:
     QCOMPARE(
         browserOf(view)->document()->defaultTextOption().tabStopDistance(),
         browserOf(fresh)->document()->defaultTextOption().tabStopDistance());
+  }
+
+  // A page with footnotes edited while it is open is what it would be
+  // opened new: a note reworded, one added, the last one taken away, with
+  // the bar closed or open.
+  void anEditedPageKeepsUpWithItsFootnotes_data() {
+    QTest::addColumn<bool>("expanded");
+    QTest::addColumn<QByteArray>("replace");
+    QTest::addColumn<QByteArray>("by");
+    for(const bool expanded : {false, true}) {
+      const QByteArray state = expanded ? " (open)" : " (closed)";
+      QTest::newRow("a note reworded" + state)
+          << expanded << QByteArray("A note on tea.")
+          << QByteArray("Another thing about *tea*.");
+      QTest::newRow("a note added" + state)
+          << expanded << QByteArray("Paragraph 2.2")
+          << QByteArray("Paragraph 2.2[^new]\n\n[^new]: A new note.");
+      QTest::newRow("the only note taken away" + state)
+          << expanded << QByteArray("first.[^tea]") << QByteArray("first.");
+      QTest::newRow("text over the notes" + state)
+          << expanded << QByteArray("Paragraph 3.1")
+          << QByteArray("New text here");
+    }
+  }
+
+  void anEditedPageKeepsUpWithItsFootnotes() {
+    QFETCH(bool, expanded);
+    QFETCH(QByteArray, replace);
+    QFETCH(QByteArray, by);
+    const QByteArray before = "Tea came first.[^tea]\n\n" + longDocument(6, 4) +
+                              "\n[^tea]: A note on tea.\n";
+    QByteArray after = before;
+    after.replace(after.indexOf(replace), replace.size(), by);
+    QVERIFY(after != before);
+
+    DocumentView *view = open(before);
+    view->setFootnotesExpanded(expanded);
+    reloadWith(view, after, false);
+    if(QTest::currentTestFailed()) return;
+    QCOMPARE(view->footnotesExpanded(), expanded);
+
+    DocumentView *fresh = open(after);
+    fresh->setFootnotesExpanded(expanded);
+    QTest::qWait(50);
+    QCOMPARE(browserOf(view)->toPlainText(), browserOf(fresh)->toPlainText());
+    QCOMPARE(browserOf(view)->toHtml(), browserOf(fresh)->toHtml());
+    QCOMPARE(view->hasFootnotes(), fresh->hasFootnotes());
+    QTRY_COMPARE(view->documentCount(), fresh->documentCount());
   }
 
   // An image drawn again under the same name shows, whatever else changed and
