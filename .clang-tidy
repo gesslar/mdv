@@ -35,7 +35,13 @@ Checks: >
 # bugprone-signed-bitwise is there to catch.
 CheckOptions:
   bugprone-signed-bitwise.IgnorePositiveIntegerLiterals: true
+  bugprone-dangling-handle.HandleClasses: 'std::basic_string_view;std::experimental::basic_string_view;std::span;QStringView;QLatin1StringView;QUtf8StringView;QAnyStringView;QByteArrayView'
 
+# bugprone-dangling-handle is told of Qt's views as well as the standard
+# library's: a QStringView of a string that is gone by the next line reads
+# memory that is no longer the string's. It sees "QStringView v = f();" and
+# not "QStringView(f()).sliced(1)", which only the memory check finds.
+#
 # performance-enum-size is off because a byte saved on an enum is nothing
 # here, and a base type on each one is noise.
 #
@@ -55,8 +61,9 @@ CheckOptions:
 # off above with its reason, or mark the one line with NOLINT and why.
 WarningsAsErrors: '*'
 
-# Only diagnose our own headers (src/), never Qt/KSyntaxHighlighting/system ones.
-HeaderFilterRegex: '.*/src/[^/]+\.(h|hpp)$'
+# Only diagnose our own headers (src/ and tests/), never Qt's,
+# KSyntaxHighlighting's or the system's.
+HeaderFilterRegex: '.*/(src|tests)/[^/]+\.(h|hpp)$'
 
 # clang-tidy's check names double as readability-* naming rules; we don't opt
 # into identifier-naming, so nothing is enforced there.

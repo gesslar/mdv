@@ -155,7 +155,8 @@ inline bool clickText(DocumentView *view, const QString &text) {
   const QTextCursor found = b->document()->find(text);
   if(found.isNull()) return false;
   QTextCursor mid(b->document());
-  mid.setPosition(found.selectionStart() + qMax(1, int(text.size()) / 2));
+  mid.setPosition(found.selectionStart() +
+                  qMax(1, static_cast<int>(text.size()) / 2));
   const QRect r = b->cursorRect(mid);
   QTest::mouseClick(b->viewport(), Qt::LeftButton, Qt::NoModifier, r.center());
   return true;

@@ -987,20 +987,31 @@ private slots:
                           << selection.value_or(mdv::TextCount())
                           << QString::fromUtf8(text);
     };
-    row("an empty document", {0, 0, 0}, {}, "0 words, 0 characters");
-    row("one of each", {1, 1, 1}, {}, "1 word, 1 character");
-    row("many", {1240, 7812, 7812}, {}, "1,240 words, 7,812 characters");
+    row("an empty document", {.words = 0, .characters = 0, .codePoints = 0}, {},
+        "0 words, 0 characters");
+    row("one of each", {.words = 1, .characters = 1, .codePoints = 1}, {},
+        "1 word, 1 character");
+    row("many", {.words = 1240, .characters = 7812, .codePoints = 7812}, {},
+        "1,240 words, 7,812 characters");
     // The document's own code points are never shown: only a selection's.
-    row("a document with emoji", {3, 12, 20}, {}, "3 words, 12 characters");
-    row("a selection", {1240, 7812, 7812}, mdv::TextCount{120, 702, 702},
+    row("a document with emoji",
+        {.words = 3, .characters = 12, .codePoints = 20}, {},
+        "3 words, 12 characters");
+    row("a selection", {.words = 1240, .characters = 7812, .codePoints = 7812},
+        mdv::TextCount{.words = 120, .characters = 702, .codePoints = 702},
         "120 of 1,240 words, 702 characters");
-    row("ten characters", {50, 300, 300}, mdv::TextCount{1, 10, 10},
+    row("ten characters", {.words = 50, .characters = 300, .codePoints = 300},
+        mdv::TextCount{.words = 1, .characters = 10, .codePoints = 10},
         "1 of 50 words, 10 characters");
-    row("one character", {50, 300, 300}, mdv::TextCount{1, 1, 1},
+    row("one character", {.words = 50, .characters = 300, .codePoints = 300},
+        mdv::TextCount{.words = 1, .characters = 1, .codePoints = 1},
         "1 of 50 words, 1 character");
-    row("a flag", {50, 300, 300}, mdv::TextCount{0, 1, 2},
+    row("a flag", {.words = 50, .characters = 300, .codePoints = 300},
+        mdv::TextCount{.words = 0, .characters = 1, .codePoints = 2},
         "0 of 50 words, 1 character (2 code points)");
-    row("an accent apart from its letter", {1, 4, 5}, mdv::TextCount{1, 4, 5},
+    row("an accent apart from its letter",
+        {.words = 1, .characters = 4, .codePoints = 5},
+        mdv::TextCount{.words = 1, .characters = 4, .codePoints = 5},
         "1 of 1 word, 4 characters (5 code points)");
   }
   void theCountsAreWordedForOneAndForMany() {
@@ -1064,7 +1075,8 @@ private slots:
     const auto restore = qScopeGuard([&] {
       QCoreApplication::setApplicationVersion(savedVersion);
     });
-    QString title, text;
+    QString title;
+    QString text;
     bool hasGitHubButton = false;
     bool websiteLinkOpens = false;
     QStringList defaultButtons;
@@ -1541,9 +1553,9 @@ private slots:
     pressKey(Qt::Key_F11);
     pressKey(Qt::Key_F11);
     QCOMPARE(outlineOf(b)->width(), widthB);
-    EditorGroup *left = area()->findChildren<EditorGroup *>().first();
+    EditorGroup *left = area()->findChildren<EditorGroup *>().constFirst();
     if(left->indexOf(a) < 0)
-      left = area()->findChildren<EditorGroup *>().last();
+      left = area()->findChildren<EditorGroup *>().constLast();
     left->setCurrentIndex(left->indexOf(a));
     QTest::qWait(20);
     QCOMPARE(outlineOf(a)->width(), widthA);
@@ -1681,12 +1693,14 @@ private slots:
     QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 6000);
 
     QList<qreal> seen;
-    connect(effect, &QGraphicsOpacityEffect::opacityChanged, bar,
+    // Ends the connection with this test, as the variable it writes to ends.
+    const QObject scope;
+    connect(effect, &QGraphicsOpacityEffect::opacityChanged, &scope,
             [&seen](qreal opacity) {
               seen << opacity;
             });
     const auto halfway = [&seen] {
-      return std::any_of(seen.cbegin(), seen.cend(), [](qreal o) {
+      return std::ranges::any_of(seen, [](qreal o) {
         return o > 0.05 && o < 0.95;
       });
     };

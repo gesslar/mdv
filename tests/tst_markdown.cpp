@@ -6,6 +6,7 @@
 // blockquotes turned into, single-cell tables, because that is the only box
 // Qt's document engine will paint a border and padding on.
 
+#include <array>
 #include <functional>
 
 #include <QRegularExpression>
@@ -457,7 +458,7 @@ private slots:
     const mdv::Property *p = &fm.properties[1];
     int levels = 0;
     while(!p->children.isEmpty()) {
-      p = &p->children[0];
+      p = p->children.data();
       ++levels;
     }
     QVERIFY(levels > 0);
@@ -471,8 +472,8 @@ private slots:
     QTest::addColumn<bool>("onOneLine");
     QTest::addColumn<int>("levels");
     QTest::addColumn<QString>("reads");  // "tree", "part" or "written"
-    const std::pair<int, const char *> at[] = {
-        {16, "tree"}, {17, "part"}, {63, "part"}, {64, "written"}};
+    const auto at = std::to_array<std::pair<int, const char *>>(
+        {{16, "tree"}, {17, "part"}, {63, "part"}, {64, "written"}});
     for(const auto &[levels, reads] : at) {
       QTest::addRow("on one line, %d deep", levels)
           << true << levels << QString::fromLatin1(reads);
@@ -496,16 +497,16 @@ private slots:
     const mdv::FrontMatter fm = mdv::parseFrontMatter(
         QStringLiteral("---\n") + yaml + QStringLiteral("\n---\n# Body\n"));
     QCOMPARE(fm.properties.size(), 1);
-    const mdv::Property *p = &fm.properties[0];
+    const mdv::Property *p = fm.properties.data();
     const bool written = p->raw && p->key.isEmpty();
     int shown = 0;
     while(!p->children.isEmpty()) {
-      p = &p->children[0];
+      p = p->children.data();
       ++shown;
     }
-    const QString got = written  ? QStringLiteral("written")
-                        : p->raw ? QStringLiteral("part")
-                                 : QStringLiteral("tree");
+    QString got = QStringLiteral("tree");
+    if(written) got = QStringLiteral("written");
+    else if(p->raw) got = QStringLiteral("part");
     QVERIFY2(
         got == reads,
         qPrintable(

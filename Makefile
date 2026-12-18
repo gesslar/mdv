@@ -215,7 +215,9 @@ distclean:
 # tidy/clazy need build/compile_commands.json, which `make build` writes — so
 # both depend on `build`. Ninja's incremental rebuild makes that near-free.
 LINT_SRCS := $(wildcard src/*.cpp src/*.h tests/*.cpp tests/*.h)
-LINT_CPP  := $(wildcard src/*.cpp)
+LINT_SRC   := $(wildcard src/*.cpp)
+LINT_TESTS := $(wildcard tests/*.cpp)
+LINT_CPP   := $(LINT_SRC) $(LINT_TESTS)
 
 format:
 	clang-format -i $(LINT_SRCS)
@@ -238,12 +240,19 @@ tidy: build
 # clazy ships clazy-standalone, a LibTooling driver that reads the same compile
 # DB. level1 is the sane default tier (level0 = safest, level2 = noisier).
 # No-ops with a hint if clazy isn't installed.
+#
+# The tests go without range-loop-detach. It wants a list that a call returns
+# given a name before it is looped over, in case looping copies it. A list
+# just returned is nobody else's, so nothing is copied, and
+# "for(QAction *a : menu->actions())" is the plainest way to write a test.
 clazy: build
 	@if ! command -v clazy-standalone >/dev/null 2>&1; then \
 	  echo "clazy-standalone not found — install clazy for Qt-specific checks"; \
 	  exit 0; \
 	fi; \
-	out=$$(clazy-standalone -p $(DEV_DIR) -checks=level1 $(LINT_CPP) 2>&1); \
+	out=$$(clazy-standalone -p $(DEV_DIR) -checks=level1 $(LINT_SRC) 2>&1; a=$$?; \
+	  clazy-standalone -p $(DEV_DIR) -checks=level1,no-range-loop-detach $(LINT_TESTS) 2>&1; b=$$?; \
+	  exit $$((a | b))); \
 	status=$$?; \
 	printf '%s\n' "$$out"; \
 	if [ $$status -ne 0 ] || printf '%s' "$$out" | grep -q 'warning:'; then \

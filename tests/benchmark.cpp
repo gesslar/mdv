@@ -40,7 +40,7 @@
 #include "Markdown.h"
 #include "TestSupport.h"
 
-#if defined(Q_OS_WIN)
+#ifdef Q_OS_WIN
 // windows.h first: psapi.h needs it.
 #include <windows.h>
 
@@ -92,7 +92,7 @@ QString firstLine(const QString &path) {
   return QString::fromUtf8(f.readLine()).trimmed();
 }
 
-#if defined(Q_OS_MACOS)
+#ifdef Q_OS_MACOS
 QString sysctlText(const char *name) {
   char text[256] = {};
   size_t size = sizeof(text) - 1;
@@ -104,7 +104,7 @@ QString sysctlText(const char *name) {
 
 // The model, which also gives a virtual machine away. Never its name.
 QString machine() {
-#if defined(Q_OS_WIN)
+#ifdef Q_OS_WIN
   const QSettings bios(
       QStringLiteral("HKEY_LOCAL_MACHINE\\HARDWARE\\DESCRIPTION\\System\\BIOS"),
       QSettings::NativeFormat);
@@ -122,7 +122,7 @@ QString machine() {
 
 QString processor() {
   QString name;
-#if defined(Q_OS_WIN)
+#ifdef Q_OS_WIN
   name = QSettings(QStringLiteral("HKEY_LOCAL_MACHINE\\HARDWARE\\DESCRIPTION\\"
                                   "System\\CentralProcessor\\0"),
                    QSettings::NativeFormat)
@@ -149,7 +149,7 @@ QString processor() {
 
 QString memoryFitted() {
   double bytes = 0;
-#if defined(Q_OS_WIN)
+#ifdef Q_OS_WIN
   MEMORYSTATUSEX status;
   status.dwLength = sizeof(status);
   if(GlobalMemoryStatusEx(&status)) bytes = double(status.ullTotalPhys);
@@ -159,13 +159,14 @@ QString memoryFitted() {
   if(sysctlbyname("hw.memsize", &size, &length, nullptr, 0) == 0)
     bytes = double(size);
 #else
-  bytes = double(sysconf(_SC_PHYS_PAGES)) * double(sysconf(_SC_PAGESIZE));
+  bytes = static_cast<double>(sysconf(_SC_PHYS_PAGES)) *
+          static_cast<double>(sysconf(_SC_PAGESIZE));
 #endif
   return QString::number(bytes / (1 << 30), 'f', 1) + QStringLiteral(" GB");
 }
 
 QString powerSetting() {
-#if defined(Q_OS_WIN)
+#ifdef Q_OS_WIN
   const QString plan =
       QSettings(QStringLiteral("HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\"
                                "Control\\Power\\User\\PowerSchemes"),
@@ -200,7 +201,7 @@ QString powerSetting() {
 }
 
 QString compiler() {
-#if defined(__clang__)
+#ifdef __clang__
   return QStringLiteral("Clang " __clang_version__);
 #elif defined(__GNUC__)
   return QStringLiteral("GCC " __VERSION__);
@@ -215,7 +216,7 @@ QString compiler() {
 
 // What this process holds right now, in MB.
 double memoryNow() {
-#if defined(Q_OS_WIN)
+#ifdef Q_OS_WIN
   PROCESS_MEMORY_COUNTERS counters;
   GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters));
   return double(counters.WorkingSetSize) / (1 << 20);
@@ -226,18 +227,18 @@ double memoryNow() {
             reinterpret_cast<task_info_t>(&info), &count);
   return double(info.resident_size) / (1 << 20);
 #else
-#if defined(__GLIBC__)
+#ifdef __GLIBC__
   malloc_trim(0);  // freed, but not handed back yet
 #endif
   QFile f(QStringLiteral("/proc/self/statm"));
   if(!f.open(QIODevice::ReadOnly)) return 0;
   return f.readAll().split(' ').value(1).toDouble() *
-         double(sysconf(_SC_PAGESIZE)) / (1 << 20);
+         static_cast<double>(sysconf(_SC_PAGESIZE)) / (1 << 20);
 #endif
 }
 
 double memoryPeak() {
-#if defined(Q_OS_WIN)
+#ifdef Q_OS_WIN
   PROCESS_MEMORY_COUNTERS counters;
   GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters));
   return double(counters.PeakWorkingSetSize) / (1 << 20);
@@ -270,32 +271,38 @@ struct Run {
 
   void add(const QString &key, const QString &what, const QString &unit,
            double value) {
-    rows << Row{key, what, unit, value};
+    rows << Row{.key = key, .what = what, .unit = unit, .value = value};
     QTextStream(stderr) << '.' << Qt::flush;
   }
 };
 
-const QStringList kAbout = {
-    QStringLiteral("mdv"),       QStringLiteral("machine"),
-    QStringLiteral("processor"), QStringLiteral("memory"),
-    QStringLiteral("power"),     QStringLiteral("system"),
-    QStringLiteral("qt"),        QStringLiteral("compiler"),
-    QStringLiteral("build"),     QStringLiteral("window"),
-    QStringLiteral("benchmark")};
+const QStringList &aboutKeys() {
+  static const QStringList keys = {
+      QStringLiteral("mdv"),       QStringLiteral("machine"),
+      QStringLiteral("processor"), QStringLiteral("memory"),
+      QStringLiteral("power"),     QStringLiteral("system"),
+      QStringLiteral("qt"),        QStringLiteral("compiler"),
+      QStringLiteral("build"),     QStringLiteral("window"),
+      QStringLiteral("benchmark")};
+  return keys;
+}
 
 // What has to match for two runs to be comparable.
-const QStringList kSame = {
-    QStringLiteral("machine"),  QStringLiteral("processor"),
-    QStringLiteral("memory"),   QStringLiteral("power"),
-    QStringLiteral("build"),    QStringLiteral("window"),
-    QStringLiteral("benchmark")};
+const QStringList &sameKeys() {
+  static const QStringList keys = {
+      QStringLiteral("machine"),  QStringLiteral("processor"),
+      QStringLiteral("memory"),   QStringLiteral("power"),
+      QStringLiteral("build"),    QStringLiteral("window"),
+      QStringLiteral("benchmark")};
+  return keys;
+}
 
 void save(const Run &run, const QString &path) {
   QFile f(path);
   if(!f.open(QIODevice::WriteOnly | QIODevice::Text))
     fail(QStringLiteral("cannot write ") + path);
   QTextStream out(&f);
-  for(const QString &key : kAbout)
+  for(const QString &key : aboutKeys())
     out << "about\t" << key << '\t' << run.about.value(key) << '\n';
   for(const Row &row : run.rows)
     out << "result\t" << row.key << '\t' << row.what << '\t' << row.unit << '\t'
@@ -312,7 +319,10 @@ Run load(const QString &path) {
     if(part.size() == 3 && part[0] == QLatin1String("about"))
       run.about.insert(part[1], part[2]);
     else if(part.size() == 5 && part[0] == QLatin1String("result"))
-      run.rows << Row{part[1], part[2], part[3], part[4].toDouble()};
+      run.rows << Row{.key = part[1],
+                      .what = part[2],
+                      .unit = part[3],
+                      .value = part[4].toDouble()};
   }
   if(run.rows.isEmpty()) fail(path + QStringLiteral(" holds no saved run"));
   return run;
@@ -326,7 +336,7 @@ QString shown(const Row &row) {
 void print(const Run &run, const std::optional<Run> &old = {}) {
   QTextStream out(stdout);
   out << '\n';
-  for(const QString &key : kAbout) {
+  for(const QString &key : aboutKeys()) {
     const QString now = run.about.value(key);
     const QString then = old ? old->about.value(key) : now;
     if(now.isEmpty() && then.isEmpty()) continue;
@@ -384,7 +394,7 @@ double timed(const std::function<void()> &work) {
   QElapsedTimer timer;
   timer.start();
   work();
-  return double(timer.nsecsElapsed()) / 1e6;
+  return static_cast<double>(timer.nsecsElapsed()) / 1e6;
 }
 
 // Let timers and deferred deletes run between two measurements.
@@ -469,9 +479,9 @@ void measureDocument(Run &run, const QString &key, const QString &name,
     require(view != nullptr, "opening");
     QCoreApplication::sendPostedEvents();
     area.repaint();
-    keep("seen", double(opening.nsecsElapsed()) / 1e6);
+    keep("seen", static_cast<double>(opening.nsecsElapsed()) / 1e6);
     finish(&area, view);
-    keep("open", double(opening.nsecsElapsed()) / 1e6);
+    keep("open", static_cast<double>(opening.nsecsElapsed()) / 1e6);
     require(shows(view, QString::fromUtf8(word).trimmed()), "opening");
     view->setWatching(false);  // reloads are timed by hand
     rest();
@@ -550,7 +560,7 @@ void measureDocument(Run &run, const QString &key, const QString &name,
     require(closing.isNull(), "closing");
   }
 
-  const std::pair<const char *, const char *> rows[] = {
+  const auto rows = std::to_array<std::pair<const char *, const char *>>({
       {"seen", "open, until the first screen shows"},
       {"open", "open, until the whole page is ready"},
       {"html", "  of which Markdown to HTML"},
@@ -560,7 +570,7 @@ void measureDocument(Run &run, const QString &key, const QString &name,
       {"font", "change the font size"},
       {"zoom", "zoom in"},
       {"close", "close the tab"},
-  };
+  });
   for(const auto &[id, what] : rows)
     run.add(key + '/' + QString::fromLatin1(id),
             label + QString::fromLatin1(what), QStringLiteral("ms"),
@@ -616,7 +626,9 @@ void measureLive(Run &run) {
   }));
   writer->start();
 
-  int seen = 0, updates = 0, moved = 0;
+  int seen = 0;
+  int updates = 0;
+  int moved = 0;
   double late = 0;
   while(seen < kWrites &&
         clock.durationElapsed() < kWrites * kEvery + kGiveUp) {
@@ -627,7 +639,8 @@ void measureLive(Run &run) {
     moved = std::max(moved, std::abs(y() - start));
     if(now <= seen) continue;
     // The oldest change that hadn't been shown waited the longest.
-    late = std::max(late, double(clock.elapsed() - writtenAt[seen + 1]));
+    late = std::max(late,
+                    static_cast<double>(clock.elapsed() - writtenAt[seen + 1]));
     seen = now;
     ++updates;
   }
@@ -710,7 +723,7 @@ void measureStart(Run &run) {
 }
 
 int startOnce(const QString &path) {
-#if !defined(Q_OS_MACOS)
+#ifndef Q_OS_MACOS
   EmojiFont::install();  // as main() does
 #endif
   MainWindow window;
@@ -766,7 +779,7 @@ Run measure() {
 int main(int argc, char **argv) {
   prepareEnvironment("MdvBenchmark");
   QApplication app(argc, argv);
-  QApplication::setStyle(new TestStyle);
+  useTestStyle();
   const QStringList args = QApplication::arguments().mid(1);
   const auto option = [&](const char *name) {
     const qsizetype i = args.indexOf(QLatin1String(name));
@@ -786,7 +799,7 @@ int main(int argc, char **argv) {
         after.isEmpty() || after.startsWith('-') ? measure() : load(after);
     if(const QString to = option("--save"); !to.isEmpty()) save(run, to);
     if(old) {
-      for(const QString &key : kSame)
+      for(const QString &key : sameKeys())
         if(old->about.value(key) != run.about.value(key))
           fail(QStringLiteral("these runs can't be compared, %1 differs: "
                               "\"%2\" and \"%3\"")

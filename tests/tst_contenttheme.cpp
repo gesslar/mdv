@@ -13,6 +13,7 @@
 #include <QTextDocument>
 #include <QTextFrame>
 #include <QTextTable>
+#include <array>
 
 #include "CodiconFont.h"
 #include "ContentTheme.h"
@@ -82,7 +83,8 @@ private slots:
   void eightThemesAreBundledAsFourPairs() {
     const QStringList ids = ContentTheme::availableThemes();
     QCOMPARE(ids.size(), 8);
-    int light = 0, dark = 0;
+    int light = 0;
+    int dark = 0;
     for(const QString &id : ids) {
       QVERIFY2(ContentTheme::isBundled(id), qPrintable(id));
       const QString type = ContentTheme::typeFor(id);
@@ -283,7 +285,7 @@ private slots:
     const ContentTheme t = loaded(themeJson("T", "dark"));
     QCOMPARE(t.renderedColor(QStringLiteral("fonts.prose")),
              QStringLiteral("sans-serif"));
-#if defined(Q_OS_WIN)
+#ifdef Q_OS_WIN
     const QString mono = QStringLiteral("Consolas");
 #elif defined(Q_OS_MACOS)
     const QString mono = QStringLiteral("Menlo");
@@ -496,7 +498,8 @@ private slots:
     const QString src =
         mdvtest::writeFile(inbox(), QStringLiteral("solar.json"),
                            themeJson("Solar Flare", "light"));
-    QString id, error;
+    QString id;
+    QString error;
     QVERIFY2(ContentTheme::importThemeFile(src, &id, &error),
              qPrintable(error));
     QCOMPARE(id, QStringLiteral("solar"));
@@ -548,7 +551,8 @@ private slots:
     QFETCH(QString, fileName);
     QFETCH(QByteArray, content);
     const QString src = mdvtest::writeFile(inbox(), fileName, content);
-    QString id = QStringLiteral("untouched"), error;
+    QString id = QStringLiteral("untouched");
+    QString error;
     QVERIFY(!ContentTheme::importThemeFile(src, &id, &error));
     QVERIFY2(!error.isEmpty(), "a rejection needs a message for the user");
     QCOMPARE(id, QStringLiteral("untouched"));
@@ -556,7 +560,8 @@ private slots:
   }
 
   void importOfAMissingFileIsRejected() {
-    QString id, error;
+    QString id;
+    QString error;
     QVERIFY(!ContentTheme::importThemeFile(
         inbox() + QStringLiteral("/nope.json"), &id, &error));
     QVERIFY(!error.isEmpty());
@@ -584,7 +589,8 @@ private slots:
     QVERIFY(ContentTheme::importThemeFile(src, nullptr, nullptr));
     const QString inPlace = ContentTheme::userThemePath(QStringLiteral("keep"));
 
-    QString id, error;
+    QString id;
+    QString error;
     QVERIFY2(ContentTheme::importThemeFile(inPlace, &id, &error),
              qPrintable(error));
     QCOMPARE(id, QStringLiteral("keep"));
@@ -1071,11 +1077,12 @@ private slots:
     if(Codicon::family().isEmpty()) QSKIP("the icon font isn't available");
     ContentTheme t;
     QVERIFY(t.loadBundled(QStringLiteral("suit-and-tie")));
-    const std::pair<const char *, char16_t> kinds[] = {{"note", 0xEA74},
-                                                       {"tip", 0xEA61},
-                                                       {"important", 0xEB42},
-                                                       {"warning", 0xEA6C},
-                                                       {"caution", 0xEBA5}};
+    const auto kinds =
+        std::to_array<std::pair<const char *, char16_t>>({{"note", 0xEA74},
+                                                          {"tip", 0xEA61},
+                                                          {"important", 0xEB42},
+                                                          {"warning", 0xEA6C},
+                                                          {"caution", 0xEBA5}});
     for(const auto &[kind, glyph] : kinds) {
       QTextDocument doc;
       doc.setDefaultStyleSheet(t.qss());

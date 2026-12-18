@@ -15,7 +15,7 @@
 #include "EditorGroup.h"
 #include "TestSupport.h"
 
-#if defined(__has_feature)
+#ifdef __has_feature
 #if __has_feature(address_sanitizer)
 #define MDV_ASAN
 #endif
@@ -24,7 +24,7 @@
 #define MDV_ASAN
 #endif
 
-#if defined(MDV_ASAN)
+#ifdef MDV_ASAN
 #include <sanitizer/allocator_interface.h>
 #elif defined(Q_OS_WIN)
 #include <windows.h>
@@ -39,7 +39,7 @@ using namespace mdvtest;
 // Bytes handed out and not given back. Exact, unlike what the system says the
 // process holds, which keeps some of what was freed.
 static qint64 inUse() {
-#if defined(MDV_ASAN)
+#ifdef MDV_ASAN
   return qint64(__sanitizer_get_current_allocated_bytes());
 #elif defined(Q_OS_WIN)
   // A program has several heaps here, and Qt's is not always the first.
@@ -61,7 +61,7 @@ static qint64 inUse() {
   return qint64(stats.size_in_use);
 #elif defined(__GLIBC__)
   const struct mallinfo2 info = mallinfo2();
-  return qint64(info.uordblks + info.hblkhd);
+  return static_cast<qint64>(info.uordblks) + static_cast<qint64>(info.hblkhd);
 #else
   return -1;
 #endif

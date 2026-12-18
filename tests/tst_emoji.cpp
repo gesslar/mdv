@@ -86,7 +86,7 @@ private slots:
       QCOMPARE(runs.size(), 1);
       QCOMPARE(runs[0].rawFont().familyName(), EmojiFont::family());
       QCOMPARE(runs[0].glyphIndexes().size(), 1);
-      QVERIFY(runs[0].glyphIndexes()[0] != 0);
+      QVERIFY(runs[0].glyphIndexes().at(0) != 0);
       // Qt drew flags smaller the higher the display's scale.
       const qreal width = paintedWidth(emoji, font, 1.0);
       QVERIFY(width > 20);

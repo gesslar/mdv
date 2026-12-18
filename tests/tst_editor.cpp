@@ -19,6 +19,7 @@
 #include <QTimer>
 #include <QUuid>
 #include <QVBoxLayout>
+#include <algorithm>
 
 #include "DocumentHarness.h"
 #include "EditorArea.h"
@@ -65,7 +66,7 @@ QMimeData *tabPayload(EditorGroup *source, int index) {
 // A spot on a tab: `fx` of the way along it.
 QPoint onTab(QTabBar *bar, int index, double fx) {
   const QRect r = bar->tabRect(index);
-  return QPoint(r.left() + int(r.width() * fx), r.center().y());
+  return {r.left() + static_cast<int>(r.width() * fx), r.center().y()};
 }
 
 // Deliver a drag-and-drop to `target` at `pos` the way the windowing system
@@ -96,7 +97,8 @@ bool dragAndDrop(QWidget *target, const QPoint &pos, QMimeData *mime) {
 QPoint bodyPoint(EditorGroup *g, double fx, double fy) {
   const int top =
       g->tabBar()->isVisible() ? g->tabBar()->geometry().bottom() + 1 : 0;
-  return QPoint(int(g->width() * fx), top + int((g->height() - top) * fy));
+  return {static_cast<int>(g->width() * fx),
+          top + static_cast<int>((g->height() - top) * fy)};
 }
 
 }  // namespace
@@ -184,7 +186,7 @@ private slots:
 
   void theAreaStartsWithOneEmptyGroup() {
     QCOMPARE(groups().size(), 1);
-    QCOMPARE(area()->activeGroup(), groups().first());
+    QCOMPARE(area()->activeGroup(), groups().constFirst());
     QCOMPARE(area()->activeGroup()->count(), 0);
     QCOMPARE(area()->currentDocument(), nullptr);
     QVERIFY(!area()->hasUnpinnedTabs());
@@ -597,7 +599,7 @@ private slots:
     };
     QVERIFY(shown(doc).contains(QLatin1String("text: New")));
     doc->scrollToAnchor(
-        int(shown(doc).indexOf(QLatin1String("Paragraph 20 "))));
+        static_cast<int>(shown(doc).indexOf(QLatin1String("Paragraph 20 "))));
     const int top = doc->topAnchor();
 
     QMenu menu;
@@ -725,10 +727,10 @@ private slots:
 
   void splittingAddsAnEmptyActiveGroupOnTheChosenSide_data() {
     QTest::addColumn<int>("side");
-    QTest::newRow("left") << int(EditorArea::Left);
-    QTest::newRow("right") << int(EditorArea::Right);
-    QTest::newRow("top") << int(EditorArea::Top);
-    QTest::newRow("bottom") << int(EditorArea::Bottom);
+    QTest::newRow("left") << static_cast<int>(EditorArea::Left);
+    QTest::newRow("right") << static_cast<int>(EditorArea::Right);
+    QTest::newRow("top") << static_cast<int>(EditorArea::Top);
+    QTest::newRow("bottom") << static_cast<int>(EditorArea::Bottom);
   }
 
   void splittingAddsAnEmptyActiveGroupOnTheChosenSide() {
@@ -765,8 +767,8 @@ private slots:
       break;
     }
     // The space is shared evenly.
-    const bool horizontal =
-        side == int(EditorArea::Left) || side == int(EditorArea::Right);
+    const bool horizontal = side == static_cast<int>(EditorArea::Left) ||
+                            side == static_cast<int>(EditorArea::Right);
     const int a1 = horizontal ? first->width() : first->height();
     const int a2 = horizontal ? fresh->width() : fresh->height();
     QVERIFY2(qAbs(a1 - a2) <= 12,
@@ -802,7 +804,7 @@ private slots:
     // Left-to-right order: original, first split, second split.
     QList<int> xs;
     for(EditorGroup *g : groups()) xs << g->mapTo(area(), QPoint(0, 0)).x();
-    std::sort(xs.begin(), xs.end());
+    std::ranges::sort(xs);
     QVERIFY(xs[0] < xs[1] && xs[1] < xs[2]);
   }
 
@@ -840,7 +842,7 @@ private slots:
     settle();
     QCOMPARE(groups().size(), 1);
     QVERIFY(layoutSplitters().isEmpty());
-    QCOMPARE(area()->activeGroup(), groups().first());
+    QCOMPARE(area()->activeGroup(), groups().constFirst());
     QCOMPARE(area()->activeGroup()->count(), 0);
     // Still usable afterwards.
     QVERIFY(area()->openFile(file(QStringLiteral("e.md"))));
@@ -859,7 +861,7 @@ private slots:
     area()->closeAllEverywhere();
     settle();
     QCOMPARE(groups().size(), 1);
-    QCOMPARE(groups().first(), first);
+    QCOMPARE(groups().constFirst(), first);
     QCOMPARE(tabNames(first), QStringList({"a.md"}));
     QCOMPARE(area()->activeGroup(), first);
   }
@@ -1049,9 +1051,12 @@ private slots:
     QByteArray payload;
     {
       QDataStream ds(&payload, QIODevice::WriteOnly);
-      if(kind == 0) ds << qintptr(0x1000) << qint32(0);
+      if(kind == 0)
+        ds << static_cast<qintptr>(0x1000) << static_cast<qint32>(0);
       else if(kind == 1)
-        ds << QUuid::createUuid() << quintptr(second->tabBar()) << qint32(0);
+        ds << QUuid::createUuid()
+           << reinterpret_cast<quintptr>(second->tabBar())
+           << static_cast<qint32>(0);
     }
     if(kind == 2) {
       payload = static_cast<TabBar *>(second->tabBar())->dragPayload(0);
@@ -1640,7 +1645,9 @@ private slots:
     const QString a = file(QStringLiteral("a.md"));
     DocumentView *doc = area()->openFile(a);
     bool deleted = false;
-    connect(doc, &DocumentView::fileStateChanged, doc, [&] {
+    // Ends the connection with this test, as the variable it writes to ends.
+    const QObject scope;
+    connect(doc, &DocumentView::fileStateChanged, &scope, [&] {
       deleted |= doc->fileState() == FileState::Deleted;
     });
     QTest::qWait(50);
