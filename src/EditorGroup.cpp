@@ -700,6 +700,7 @@ void EditorGroup::populateTabContextMenu(QMenu *menu, DocumentView *doc) {
     // The same page, so the same Properties panel: the anchor counts it.
     clone->setPropertiesVisible(doc->propertiesVisible());
     clone->setPropertiesExpanded(doc->propertiesExpanded());
+    clone->setFootnotesExpanded(doc->footnotesExpanded());
     if(!clone->loadFile(doc->filePath())) {
       delete clone;
       return;

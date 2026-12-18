@@ -49,6 +49,12 @@ a {
   text-decoration: underline;
 }
 
+/* A footnote's number. Raised and small, it reads as a mark without a line
+ * under it, which at that size is most of what there is to see. */
+sup a {
+  text-decoration: none;
+}
+
 ul, ol {
   margin: @{spacing.paragraph} 0;
   padding-left: @{spacing.list.indent};
@@ -253,6 +259,47 @@ table.properties p {
 table.properties td.tree span.key,
 table.properties td.tree a {
   color: @{heading.foreground};
+  text-decoration: none;
+}
+
+/* The Footnotes panel: the document's notes, drawn after the text (see
+ * DocumentView::footnotesHtml()). The same bar as the Properties panel's. */
+table.footnotes {
+  margin: @{spacing.paragraph} 0 0 0;
+}
+
+table.footnotes th {
+  background-color: @{code.background};
+  border: none;
+  padding: 0.4em 0.6em;
+  font-weight: normal;
+}
+
+table.footnotes th a {
+  color: @{text.foreground};
+  text-decoration: none;
+}
+
+table.footnotes td {
+  border-bottom: 1px dotted @{table.border};
+  padding: 0.3em 0.6em;
+}
+
+table.footnotes td.number {
+  color: @{heading.foreground};
+  white-space: nowrap;
+}
+
+table.footnotes td.number a {
+  color: @{heading.foreground};
+  text-decoration: none;
+}
+
+table.footnotes p {
+  margin: 0;
+}
+
+table.footnotes a.back {
   text-decoration: none;
 }
 

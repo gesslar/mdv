@@ -60,6 +60,7 @@ struct Controls {
   QCheckBox *outlineDefault = nullptr;
   QCheckBox *propertiesDefault = nullptr;
   QCheckBox *propertiesExpanded = nullptr;
+  QCheckBox *footnotesExpanded = nullptr;
   QCheckBox *smoothJumping = nullptr;
   QCheckBox *tabStatusColors = nullptr;
   QComboBox *theme = nullptr;
@@ -78,6 +79,7 @@ struct Controls {
       if(c->text().contains(QLatin1String("outline"))) outlineDefault = c;
       if(c->text().contains(QLatin1String("properties"))) propertiesDefault = c;
       if(c->text() == QLatin1String("Expanded")) propertiesExpanded = c;
+      if(c->text().contains(QLatin1String("footnotes"))) footnotesExpanded = c;
       if(c->text() == QLatin1String("Smooth jumping")) smoothJumping = c;
       if(c->text().contains(QLatin1String("status colors")))
         tabStatusColors = c;
@@ -105,8 +107,9 @@ struct Controls {
 
   bool complete() const {
     return followSystem && outlineDefault && propertiesDefault &&
-           propertiesExpanded && smoothJumping && tabStatusColors && theme &&
-           light && dark && prose && mono && size && ok && apply && cancel;
+           propertiesExpanded && footnotesExpanded && smoothJumping &&
+           tabStatusColors && theme && light && dark && prose && mono && size &&
+           ok && apply && cancel;
   }
 };
 
@@ -367,6 +370,19 @@ private slots:
     QCOMPARE(applied.count(), 1);
     QVERIFY(!dialog()->isVisible());
     QCOMPARE(dialog()->result(), int(QDialog::Accepted));
+  }
+
+  // Footnotes are behind their bar unless told otherwise.
+  void theFootnotesSettingIsSaved() {
+    const Controls c(dialog());
+    QVERIFY(!c.footnotesExpanded->isChecked());
+    c.footnotesExpanded->setChecked(true);
+    c.ok->click();
+    QCOMPARE(
+        QSettings().value(QStringLiteral("footnotes/expandByDefault")).toBool(),
+        true);
+    reopen();
+    QVERIFY(Controls(dialog()).footnotesExpanded->isChecked());
   }
 
   // Shown but collapsed unless told otherwise; "Expanded" only means
