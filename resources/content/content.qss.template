@@ -49,6 +49,12 @@ a {
   text-decoration: underline;
 }
 
+/* A footnote's number. Raised and small, it reads as a mark without a line
+ * under it, which at that size is most of what there is to see. */
+sup a {
+  text-decoration: none;
+}
+
 ul, ol {
   margin: @{spacing.paragraph} 0;
   padding-left: @{spacing.list.indent};

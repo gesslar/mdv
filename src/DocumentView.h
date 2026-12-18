@@ -292,6 +292,9 @@ private:
   // show which for a moment. False if <place> is neither.
   bool goToFootnote(const QString &place);
   const mdv::Footnote *footnoteAt(const QString &id) const;
+  // The link at a point in the viewport. A footnote's number is small, and
+  // is taken for one from a little way off as well.
+  QString linkAt(const QPoint &viewportPos) const;
   // A part of the page lit up for a moment, so the reader sees where a jump
   // put them. In document positions; nothing if the two are equal.
   // A note is lit as a row of its panel, edge to edge, and not as the text

@@ -2242,6 +2242,36 @@ private slots:
              QString());
   }
 
+  // The number is small. A click a little to either side of it, or under
+  // it, is a click on it; and the tooltip is its note from there too.
+  void aFootnotesNumberIsEasyToHit() {
+    DocumentView *view = open("Tea came first.[^tea] And then more of it.\n\n"
+                              "A second paragraph, further down.\n\n"
+                              "[^tea]: A note on tea.\n");
+    QTextBrowser *browser = browserOf(view);
+    const QPoint on = middleOf(view, QStringLiteral("1"));
+    QVERIFY(!browser->anchorAt(on).isEmpty());
+    const int reach =
+        qRound(QFontMetricsF(browser->document()->defaultFont()).height() / 3);
+    for(const QPoint beside :
+        {on + QPoint(reach, 0), on - QPoint(reach, 0), on + QPoint(0, reach)}) {
+      view->setFootnotesExpanded(false);
+      if(!browser->anchorAt(beside).isEmpty()) continue;  // on it, at this size
+      QCOMPARE(view->linkToolTip(beside), view->linkToolTip(on));
+      QTest::mouseClick(browser->viewport(), Qt::LeftButton, {}, beside);
+      QVERIFY(view->footnotesExpanded());
+    }
+    // Further off is not it.
+    view->setFootnotesExpanded(false);
+    const QPoint away = middleOf(view, QStringLiteral("further"));
+    QCOMPARE(view->linkToolTip(away), QString());
+    QTest::mouseClick(browser->viewport(), Qt::LeftButton, {}, away);
+    QVERIFY(!view->footnotesExpanded());
+    // And it has no line under it.
+    QVERIFY(!browser->toHtml().contains(
+        QRegularExpression(QStringLiteral("href=\"#fn-1\"[^>]*underline"))));
+  }
+
   void theFootnotesBarFollowsItsPreference() {
     QSettings().setValue(QStringLiteral("footnotes/expandByDefault"), true);
     DocumentView *view = open(withFootnotes());

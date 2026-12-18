@@ -7,6 +7,7 @@
 
 #include <QAbstractTextDocumentLayout>
 #include <QAction>
+#include <QApplication>
 #include <QBuffer>
 #include <QClipboard>
 #include <QColor>
@@ -189,6 +190,9 @@ public:
   // Footnotes one, and what a click there does.
   std::function<bool(const QPoint &)> isOnBar;
   std::function<void(const QPoint &)> barClicked;
+  // The link at a point, which is the one under it or a footnote's number
+  // close by.
+  std::function<QString(const QPoint &)> linkAt;
 
 protected:
   // What is copied, without mdv's own icons: a callout's and the Properties
@@ -244,6 +248,7 @@ protected:
   void mousePressEvent(QMouseEvent *e) override {
     if(pressBar(e)) return;
     m_word = QTextCursor();
+    m_pressedAt = e->position().toPoint();
     QTextBrowser::mousePressEvent(e);
   }
 
@@ -263,7 +268,18 @@ protected:
       return;
     }
     m_word = QTextCursor();
+    // A click beside a footnote's number is a click on it. Qt takes a click
+    // on a link itself, and one that ends a selection is not a click.
+    const QPoint pos = e->position().toPoint();
+    const bool beside = e->button() == Qt::LeftButton &&
+                        anchorAt(pos).isEmpty() &&
+                        (pos - m_pressedAt).manhattanLength() <
+                            QApplication::startDragDistance() &&
+                        !textCursor().hasSelection();
     QTextBrowser::mouseReleaseEvent(e);
+    if(beside)
+      if(const QString link = linkAt(pos); !link.isEmpty())
+        emit anchorClicked(QUrl(link));
   }
 
   // Auto-scrolling past the edge of the view comes through here as well.
@@ -275,6 +291,7 @@ protected:
   }
 
 private:
+  QPoint m_pressedAt;
   bool pressBar(QMouseEvent *e) {
     m_barPressed =
         e->button() == Qt::LeftButton && isOnBar(e->position().toPoint());
@@ -287,7 +304,7 @@ private:
   void updatePointer(const QPoint &pos) {
     if(viewport()->cursor().shape() != Qt::PointingHandCursor)
       m_plainPointer = viewport()->cursor();
-    viewport()->setCursor(isOnBar(pos) || !anchorAt(pos).isEmpty()
+    viewport()->setCursor(isOnBar(pos) || !linkAt(pos).isEmpty()
                               ? QCursor(Qt::PointingHandCursor)
                               : m_plainPointer);
   }
@@ -363,6 +380,9 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   auto *browser = new DocumentBrowser(this);
   browser->isOnBar = [this](const QPoint &pos) {
     return isOnPropertiesBar(pos) || isOnFootnotesBar(pos);
+  };
+  browser->linkAt = [this](const QPoint &pos) {
+    return linkAt(pos);
   };
   browser->barClicked = [this](const QPoint &pos) {
     if(isOnFootnotesBar(pos)) setFootnotesExpanded(!m_footnotesExpanded);
@@ -943,7 +963,7 @@ bool DocumentView::eventFilter(QObject *watched, QEvent *event) {
     updateCopyButton(at);
     // A link's tooltip goes as the pointer leaves the link, and not a
     // moment later over something it doesn't describe.
-    if(!m_tipLink.isEmpty() && m_browser->anchorAt(at) != m_tipLink) {
+    if(!m_tipLink.isEmpty() && linkAt(at) != m_tipLink) {
       QToolTip::hideText();
       m_tipLink.clear();
     }
@@ -959,7 +979,7 @@ bool DocumentView::eventFilter(QObject *watched, QEvent *event) {
       event->ignore();
     } else {
       QToolTip::showText(help->globalPos(), tip, m_browser->viewport());
-      m_tipLink = m_browser->anchorAt(help->pos());
+      m_tipLink = linkAt(help->pos());
     }
     return true;
   }
@@ -1067,7 +1087,7 @@ QString DocumentView::textAtPlace(const QString &name) const {
 }
 
 QString DocumentView::linkToolTip(const QPoint &position) const {
-  const QString link = m_browser->anchorAt(position);
+  const QString link = linkAt(position);
   if(link.isEmpty()) return {};
   // In a size that goes with the page's: a tooltip's own is the size of a
   // menu, which beside text set for reading is small, and smaller the more
@@ -1726,6 +1746,23 @@ QTextTable *DocumentView::footnotesTable() const {
   const QList<QTextFrame *> frames =
       m_browser->document()->rootFrame()->childFrames();
   return frames.isEmpty() ? nullptr : qobject_cast<QTextTable *>(frames.last());
+}
+
+QString DocumentView::linkAt(const QPoint &viewportPos) const {
+  const QString under = m_browser->anchorAt(viewportPos);
+  if(!under.isEmpty() || m_footnotes.isEmpty()) return under;
+  // A footnote's number is a raised digit or two, a few pixels each way: a
+  // small thing to point at. Around it, by a third of a line of the page's
+  // text, is taken for it too.
+  const int reach =
+      qRound(QFontMetricsF(m_browser->document()->defaultFont()).height() / 3);
+  for(const int dy : {0, -reach, reach})
+    for(const int dx : {-reach, reach, 0}) {
+      const QString near = m_browser->anchorAt(viewportPos + QPoint(dx, dy));
+      if(near.startsWith(QLatin1Char('#')) && footnoteAt(near.mid(1)))
+        return near;
+    }
+  return {};
 }
 
 const mdv::Footnote *DocumentView::footnoteAt(const QString &id) const {
