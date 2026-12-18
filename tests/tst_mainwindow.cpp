@@ -927,9 +927,13 @@ private slots:
     // As Windows writes it.
     const QString windows =
         QStringLiteral("C:\\Users\\reader\\Documents\\Install Signal.md");
-    QCOMPARE(
-        mdv::elidedPath(windows, font, font.horizontalAdvance(windows) - 1),
-        dots + QStringLiteral("\\Users\\reader\\Documents\\Install Signal.md"));
+    // Given the room its shorter form needs, and not the room of the whole
+    // less a pixel: in some fonts the dots are wider than the "C:" they
+    // would stand for.
+    const QString shorter =
+        dots + QStringLiteral("\\reader\\Documents\\Install Signal.md");
+    QCOMPARE(mdv::elidedPath(windows, font, font.horizontalAdvance(shorter)),
+             shorter);
     // Not a path at all ("No file open.", Help's name): its middle goes.
     const QString name = QStringLiteral("Third-party notices");
     QCOMPARE(mdv::elidedPath(name, font, font.horizontalAdvance(name)), name);
