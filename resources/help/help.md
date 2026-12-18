@@ -13,7 +13,7 @@ or `[!CAUTION]` shows as a callout, the way GitHub shows it.
 - Click a link to another file in a document. It opens in a new tab. Links to
   websites open in your browser.
 - To see where a link goes before you click it, rest the pointer on it. A link
-  that opens in your browser has a small box and arrow after its address.
+  that opens in your browser has a small box and arrow before its address.
   The site's name, up to the first `/`, is always shown whole.
 - Start mdv with file names: `mdv notes.md todo.md`.
 

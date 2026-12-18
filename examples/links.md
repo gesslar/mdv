@@ -5,8 +5,8 @@ This page has one of each kind to try.
 
 ## Links that leave mdv
 
-A link to the web opens in your browser. Its tooltip is the address, and then
-a small box and arrow, the mark of a link that goes outside mdv.
+A link to the web opens in your browser. Its tooltip starts with a small box
+and arrow, the mark of a link that goes outside mdv, and then the address.
 
 - A plain one: [the CommonMark site](https://commonmark.org/)
 - One with a path: [the CommonMark specification](https://spec.commonmark.org/0.31.2/#links)

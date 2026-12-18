@@ -2658,14 +2658,14 @@ private slots:
         .toPlainText();
   }
 
-  // <address> as the tooltip of a link that leaves mdv has it: before the
+  // <address> as the tooltip of a link that leaves mdv has it: after the
   // icon, where the icon font is there. The icon is a picture, which as
   // plain text is the character that stands for one.
   static QString outside(const QString &address) {
     return Codicon::family().isEmpty()
                ? address
-               : address + QLatin1Char(' ') +
-                     QString(QChar::ObjectReplacementCharacter);
+               : QString(QChar::ObjectReplacementCharacter) + QLatin1Char(' ') +
+                     address;
   }
 
   void aLinksToolTipSaysWhereItGoes() {

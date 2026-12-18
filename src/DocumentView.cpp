@@ -111,7 +111,7 @@ QString toolTipIcon(char16_t glyph, const QFont &textFont, qreal pixelRatio) {
   const QFontMetricsF icons(iconFont);
   const QFontMetricsF letters(textFont);
   const QString text{QChar(glyph)};
-  // The icon goes after the text. Two clear pixels before it: with only a
+  // The icon goes before the text. Two clear pixels after it: with only a
   // space between them, it is a little close.
   const int gap = 2;
   const int width = qCeil(icons.horizontalAdvance(text)) + gap;
@@ -129,8 +129,7 @@ QString toolTipIcon(char16_t glyph, const QFont &textFont, qreal pixelRatio) {
     painter.setPen(QToolTip::palette().color(QPalette::ToolTipText));
     const qreal middle = qCeil(letters.ascent()) - letters.capHeight() / 2;
     painter.drawText(
-        QPointF(gap, middle - icons.tightBoundingRect(text).center().y()),
-        text);
+        QPointF(0, middle - icons.tightBoundingRect(text).center().y()), text);
   }
   QByteArray png;
   QBuffer buffer(&png);
@@ -1104,7 +1103,7 @@ QString DocumentView::linkToolTip(const QPoint &position) const {
       QStringLiteral("<div style=\"white-space:pre; font-size:%1pt\">%2</div>")
           .arg(QString::number(tipFont.pointSizeF(), 'f', 1));
   QString goesTo = oneLine.arg(
-      icon.isEmpty() ? line : line + QStringLiteral("&nbsp;") + icon);
+      icon.isEmpty() ? line : icon + QStringLiteral("&nbsp;") + line);
   // What the document's author says of the link goes first, and where it
   // goes under that.
   const QPointF inPage(position.x() + m_browser->horizontalScrollBar()->value(),
