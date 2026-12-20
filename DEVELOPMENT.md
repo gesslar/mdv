@@ -183,17 +183,30 @@ The first configure also clones and locally installs **extra-cmake-modules** int
 The repo ships a `Makefile` that wraps CMake (Ninja generator):
 
 ```bash
-make            # dev build (Debug) → build/mdv
-make run        # build, then launch
-make release    # optimized build → build-release/mdv
-make install    # install the release build to ~/.local
-make clean      # remove build artifacts
-make distclean  # remove the build directories
+make               # dev build (Debug) → build/mdv
+make run           # build, then launch
+make release       # optimized build → build-release/mdv
+make install       # install the release build to ~/.local
+make clean         # remove dev build artifacts, keeping the CMake configuration
+make distclean     # remove build directories and packaging output
+make clear-ccache  # clear only the mdv namespace in ccache
 ```
 
 Ninja parallelizes automatically, and the dev build emits
 `build/compile_commands.json` for clangd / Qt Creator. Debug and Release use
 separate directories because the build type is fixed at configure time.
+
+When ccache is installed, the default Debug and Release builds share the
+`mdv` namespace. `make clear-ccache` requires ccache and leaves other
+namespaces and older unnamespaced entries untouched. Clearing the cache
+alone leaves Ninja's up-to-date build outputs in place.
+
+To time a full dev rebuild with a cold compiler cache while keeping the
+current CMake configuration, run this in Bash.
+
+```bash
+make clean && make clear-ccache && time make
+```
 
 Run the binary directly:
 
