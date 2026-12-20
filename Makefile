@@ -54,7 +54,7 @@ EXE :=
 DIST_INCLUDE := Makefile.dist.linux
 endif
 
-.PHONY: all build release run test benchmark memcheck install uninstall clean distclean \
+.PHONY: all build release run test benchmark memcheck install uninstall clean distclean clear-ccache \
         format format-check theme-check tidy clazy lint
 
 # `make` on its own gives you a dev build.
@@ -197,6 +197,10 @@ uninstall:
 # Remove compiled objects but keep the configured dev directory.
 clean:
 	cmake --build $(DEV_DIR) --target clean
+
+# Clear only compiler cache entries in the mdv namespace.
+clear-ccache:
+	ccache --evict-namespace mdv
 
 # Remove every build directory and the packaging output.
 distclean:
