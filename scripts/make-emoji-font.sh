@@ -9,7 +9,10 @@
 # The font is COLRv0 on purpose. Qt (6.12, FreeType) draws the layered glyphs of
 # the newer COLRv1, which is what flags are in Noto Color Emoji, without the
 # display's scale, so on a scaled display they come out too small. COLRv0 has
-# no such layers.
+# no such layers. Reported to Qt as QTBUG-153364
+# (https://qt-project.atlassian.net/browse/QTBUG-153364); it is the only reason
+# Linux ships this font, so Linux can go back to the system's emoji once every
+# Qt that mdv builds against there has the fix.
 #
 # The compiler is Google's nanoemoji, run in a container so that nothing has to
 # be installed and everyone gets the same versions.
