@@ -49,6 +49,7 @@
 #include <QTextOption>
 #include <QTextStream>
 #include <QTextTable>
+#include <QTimeZone>
 #include <QTimer>
 #include <QToolButton>
 #include <QToolTip>
@@ -2113,20 +2114,59 @@ void DocumentView::armWatch() {
   // after each reload re-points us at the new inode.)
   const QStringList watched = m_watcher->files() + m_watcher->directories();
   if(!watched.isEmpty()) m_watcher->removePaths(watched);
+  m_foldersAbove.clear();
   if(!m_watching || m_filePath.isEmpty() || isBundled()) return;
 
   const bool exists = QFileInfo::exists(m_filePath);
   setFileFlags(m_updatedUnseen, !exists);
-  if(exists && m_watcher->addPath(m_filePath)) return;
+  // The stamp first: a change between the two is then either reported by the
+  // watch or shows as a stamp that no longer fits.
+  m_watchedStamp = exists ? FileStamp::of(m_filePath) : FileStamp();
+  if(exists) m_watcher->addPath(m_filePath);
 
-  // The file can't be watched right now. Either it is gone — deleted, or
-  // between the "delete" and the "write a fresh one" of an editor that saves
-  // that way — or it is there but unreadable (the system refuses to watch a
-  // file we may not read). Watch its folder instead; onDirectoryChanged
-  // switches back to the file as soon as that works again. Without this the
-  // watch was simply dropped and the document never updated again.
-  const QString dir = QFileInfo(m_filePath).absolutePath();
-  if(QFileInfo::exists(dir)) m_watcher->addPath(dir);
+  // The folders above the file are watched as well, all the way up, for two
+  // things the watch on the file can't tell us.
+  //
+  // One is a folder above it being renamed or moved: the file is then gone
+  // from its path, though nothing happened to the file itself, so no change
+  // is reported for it. The folder that held the renamed one does report it.
+  //
+  // The other is the file coming back while it can't be watched. Either it is
+  // gone — deleted, or between the "delete" and the "write a fresh one" of an
+  // editor that saves that way — or it is there but unreadable (the system
+  // refuses to watch a file we may not read). Without its folder under watch
+  // the document never updated again.
+  //
+  // A third comes with those: a folder swapped for another of the same name.
+  // The path leads to a file throughout, but to a different one, and the
+  // watch stays with the one it was put on.
+  //
+  // onDirectoryChanged sorts out which of these, if any, a change was.
+  m_foldersAbove = foldersAbove();
+  if(!m_foldersAbove.isEmpty()) m_watcher->addPaths(m_foldersAbove);
+}
+
+DocumentView::FileStamp DocumentView::FileStamp::of(const QString &path) {
+  const QFileInfo info(path);
+  return {.size = info.size(),
+          .modified = info.lastModified(QTimeZone::UTC),
+          .changed = info.metadataChangeTime(QTimeZone::UTC),
+          .born = info.birthTime(QTimeZone::UTC)};
+}
+
+QStringList DocumentView::foldersAbove() const {
+  // Those that are there, and that we may read: the system refuses to watch
+  // any other, and Qt says so on stderr every time it is asked.
+  QStringList folders;
+  QString dir = QFileInfo(m_filePath).absolutePath();
+  while(true) {
+    const QFileInfo info(dir);
+    if(info.isDir() && info.isReadable()) folders << dir;
+    const QString up = info.absolutePath();
+    if(up.size() >= dir.size()) break;  // the top: it is its own parent
+    dir = up;
+  }
+  return folders;
 }
 
 void DocumentView::onFileChanged(const QString &) {
@@ -2151,11 +2191,35 @@ void DocumentView::scheduleReload() {
   m_reloadTimer->start(static_cast<int>(wait));
 }
 
-void DocumentView::onDirectoryChanged(const QString &) {
-  // Only armed while the file itself can't be watched (see armWatch).
-  // Anything in the folder changing fires this; act only if OUR file exists.
+void DocumentView::onDirectoryChanged(const QString &path) {
+  // Anything changing in any folder above the file fires this (see armWatch),
+  // and most of it has nothing to do with the file.
   if(!m_watching || m_filePath.isEmpty()) return;
-  if(!QFileInfo::exists(m_filePath)) return;
+
+  if(!QFileInfo::exists(m_filePath)) {
+    if(!m_deleted) {
+      // Gone from its path. Not marked here, though: an editor that saves by
+      // deleting the file and writing a new one is between the two right
+      // now, and the tab would flash red at every save. The reload finds out
+      // which it is, in its own time, and marks the file if it is gone.
+      scheduleReload();
+    } else if(foldersAbove() != m_foldersAbove) {
+      // Known to be gone, and a folder on the way to it has come or gone:
+      // watch what there is to watch now.
+      armWatch();
+    }
+    return;
+  }
+
+  if(!m_watcher->files().isEmpty()) {
+    // Under watch, and its own changes are reported for it. All that is left
+    // to find out is whether the file there now is the one being watched.
+    if(FileStamp::of(m_filePath) == m_watchedStamp) return;
+  } else if(!m_deleted && path != QFileInfo(m_filePath).absolutePath()) {
+    // There all along, but not to be read. Only its own folder says anything
+    // about that.
+    return;
+  }
   armWatch();        // back to watching the file itself
   scheduleReload();  // and pick up its new content
 }
@@ -2171,17 +2235,17 @@ void DocumentView::reloadFromDisk() {
   if(!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
     // Mid-save the file can be briefly unreadable (atomic rename in flight)
     // or missing altogether — bail quietly and re-arm. armWatch watches the
-    // file if it exists and its folder if it doesn't, so a later change brings
-    // us back either way. If the file is already there again (it reappeared
+    // file if it exists and the folders above it either way, so a later change
+    // brings us back. If the file is already there again (it reappeared
     // between the failed open and the re-arm), no further event is coming for
     // it: retry on the timer instead of waiting for one.
     //
     // Only a few times, though. A file that exists but stays unreadable (a
     // permissions change, another program holding it locked) would otherwise
     // be re-read every 120 ms for as long as the tab is open. Once the budget
-    // is spent we stop and wait: armWatch has the file (or, if it can't be
-    // watched, its folder) under watch, so the next change starts over with a
-    // fresh budget.
+    // is spent we stop and wait: armWatch has the file (and, for when it
+    // can't be watched, its folder) under watch, so the next change starts
+    // over with a fresh budget.
     armWatch();
     if(QFileInfo::exists(m_filePath) && m_reloadRetriesLeft > 0) {
       --m_reloadRetriesLeft;
