@@ -5,6 +5,7 @@
 #include <optional>
 #include <utility>
 
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QList>
@@ -13,6 +14,7 @@
 #include <QSet>
 #include <QSizeF>
 #include <QString>
+#include <QStringList>
 #include <QWidget>
 
 #include "Markdown.h"
@@ -399,6 +401,17 @@ private:
   // and what that was when the watch was last armed.
   QStringList foldersAbove() const;
   QStringList m_foldersAbove;
+  // What tells the file the watch was put on from another that has taken its
+  // place at the same path.
+  struct FileStamp {
+    qint64 size = -1;
+    QDateTime modified;
+    QDateTime changed;
+    QDateTime born;
+    bool operator==(const FileStamp &) const = default;
+    static FileStamp of(const QString &path);
+  };
+  FileStamp m_watchedStamp;
 
   // The text between two places in the page, as it is counted: without mdv's
   // own icons.

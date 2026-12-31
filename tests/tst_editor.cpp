@@ -1687,6 +1687,77 @@ private slots:
         3000);
   }
 
+  // A folder above the file is swapped for another of the same name, in one
+  // go: the path never stops leading to a file, but it is a different file.
+  void aSwappedFolderAboveShowsTheFileNowThere() {
+    QDir top(m_dir);
+    QVERIFY(top.mkpath(QStringLiteral("swap/inner")));
+    QDir swap(top.filePath(QStringLiteral("swap")));
+    const QString a = writeFile(swap.filePath(QStringLiteral("inner")),
+                                QStringLiteral("a.md"), "# first\n");
+    DocumentView *doc = area()->openFile(a);
+    QTest::qWait(300);
+
+    // The folder the file is in.
+    writeFile(swap.filePath(QStringLiteral("next")), QStringLiteral("a.md"),
+              "# second, and longer\n");
+    QVERIFY(swap.rename(QStringLiteral("inner"), QStringLiteral("old")));
+    QVERIFY(swap.rename(QStringLiteral("next"), QStringLiteral("inner")));
+    QTRY_VERIFY_WITH_TIMEOUT(
+        browserOf(doc)->toPlainText().contains(QLatin1String("second")), 3000);
+    // It is this file that is watched from here on.
+    QTest::qWait(150);
+    write(a, "# second, saved again\n");
+    QTRY_VERIFY_WITH_TIMEOUT(
+        browserOf(doc)->toPlainText().contains(QLatin1String("saved again")),
+        3000);
+
+    // The one above that, which Windows doesn't let go of (see above).
+    writeFile(top.filePath(QStringLiteral("swap2/inner")),
+              QStringLiteral("a.md"), "# third, and longer still\n");
+    if(!top.rename(QStringLiteral("swap"), QStringLiteral("swap-old"))) {
+#ifdef Q_OS_WIN
+      return;
+#else
+      QFAIL("the folder could not be renamed");
+#endif
+    }
+    QVERIFY(top.rename(QStringLiteral("swap2"), QStringLiteral("swap")));
+    QTRY_VERIFY_WITH_TIMEOUT(
+        browserOf(doc)->toPlainText().contains(QLatin1String("third")), 3000);
+    QTest::qWait(150);
+    write(a, "# third, saved again\n");
+    QTRY_VERIFY_WITH_TIMEOUT(
+        browserOf(doc)->toPlainText().contains(QLatin1String("saved again")),
+        3000);
+    QCOMPARE(doc->fileState(), FileState::Normal);
+  }
+
+  // Editors that save by deleting the file and writing a new one must not
+  // make the tab flash red either, though the folder says at once that the
+  // file is gone.
+  void aDeletedAndRewrittenFileIsNeverShownAsDeleted() {
+    const QString a = file(QStringLiteral("a.md"));
+    DocumentView *doc = area()->openFile(a);
+    bool deleted = false;
+    // Ends the connection with this test, as the variable it writes to ends.
+    const QObject scope;
+    connect(doc, &DocumentView::fileStateChanged, &scope, [&] {
+      deleted |= doc->fileState() == FileState::Deleted;
+    });
+    QTest::qWait(300);
+    for(int i = 0; i < 3; ++i) {
+      QVERIFY(QFile::remove(a));
+      QTest::qWait(40);  // the deletion is noticed, its reload not yet run
+      write(a, "# Save " + QByteArray::number(i) + "\n");
+      QTRY_VERIFY_WITH_TIMEOUT(browserOf(doc)->toPlainText().contains(
+                                   QStringLiteral("Save %1").arg(i)),
+                               3000);
+      QTest::qWait(150);
+    }
+    QVERIFY(!deleted);
+  }
+
   // What else goes on in the folders above the file is none of its business.
   void otherFilesInTheFoldersAboveDoNotReloadTheDocument() {
     QDir top(m_dir);

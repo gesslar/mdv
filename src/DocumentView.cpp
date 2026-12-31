@@ -49,6 +49,7 @@
 #include <QTextOption>
 #include <QTextStream>
 #include <QTextTable>
+#include <QTimeZone>
 #include <QTimer>
 #include <QToolButton>
 #include <QToolTip>
@@ -2118,6 +2119,9 @@ void DocumentView::armWatch() {
 
   const bool exists = QFileInfo::exists(m_filePath);
   setFileFlags(m_updatedUnseen, !exists);
+  // The stamp first: a change between the two is then either reported by the
+  // watch or shows as a stamp that no longer fits.
+  m_watchedStamp = exists ? FileStamp::of(m_filePath) : FileStamp();
   if(exists) m_watcher->addPath(m_filePath);
 
   // The folders above the file are watched as well, all the way up, for two
@@ -2133,9 +2137,20 @@ void DocumentView::armWatch() {
   // refuses to watch a file we may not read). Without its folder under watch
   // the document never updated again.
   //
+  // A third comes with those: a folder swapped for another of the same name.
+  // The path leads to a file throughout, but to a different one, and the
+  // watch stays with the one it was put on.
+  //
   // onDirectoryChanged sorts out which of these, if any, a change was.
   m_foldersAbove = foldersAbove();
   if(!m_foldersAbove.isEmpty()) m_watcher->addPaths(m_foldersAbove);
+}
+
+DocumentView::FileStamp DocumentView::FileStamp::of(const QString &path) {
+  const QFileInfo info(path);
+  return {info.size(), info.lastModified(QTimeZone::UTC),
+          info.metadataChangeTime(QTimeZone::UTC),
+          info.birthTime(QTimeZone::UTC)};
 }
 
 QStringList DocumentView::foldersAbove() const {
@@ -2179,21 +2194,33 @@ void DocumentView::onDirectoryChanged(const QString &path) {
   // Anything changing in any folder above the file fires this (see armWatch),
   // and most of it has nothing to do with the file.
   if(!m_watching || m_filePath.isEmpty()) return;
-  const bool exists = QFileInfo::exists(m_filePath);
-  if(exists) {
-    // Under watch already: its own changes are reported for it.
-    if(!m_watcher->files().isEmpty()) return;
-    // There all along, but not to be read. Only its own folder says anything
-    // about that.
-    if(!m_deleted && path != QFileInfo(m_filePath).absolutePath()) return;
-  } else if(m_deleted && foldersAbove() == m_foldersAbove) {
-    // Known to be gone, and no folder on the way to it has come or gone.
+
+  if(!QFileInfo::exists(m_filePath)) {
+    if(!m_deleted) {
+      // Gone from its path. Not marked here, though: an editor that saves by
+      // deleting the file and writing a new one is between the two right
+      // now, and the tab would flash red at every save. The reload finds out
+      // which it is, in its own time, and marks the file if it is gone.
+      scheduleReload();
+    } else if(foldersAbove() != m_foldersAbove) {
+      // Known to be gone, and a folder on the way to it has come or gone:
+      // watch what there is to watch now.
+      armWatch();
+    }
     return;
   }
-  // Gone from its path, back on it, or a step closer to either: mark it, and
-  // watch what there is to watch now.
-  armWatch();
-  if(exists) scheduleReload();  // and pick up its new content
+
+  if(!m_watcher->files().isEmpty()) {
+    // Under watch, and its own changes are reported for it. All that is left
+    // to find out is whether the file there now is the one being watched.
+    if(FileStamp::of(m_filePath) == m_watchedStamp) return;
+  } else if(!m_deleted && path != QFileInfo(m_filePath).absolutePath()) {
+    // There all along, but not to be read. Only its own folder says anything
+    // about that.
+    return;
+  }
+  armWatch();        // back to watching the file itself
+  scheduleReload();  // and pick up its new content
 }
 
 void DocumentView::reloadFromDisk() {
