@@ -395,6 +395,10 @@ private:
   // the burst of events editors emit before we re-render in place.
   QFileSystemWatcher *m_watcher = nullptr;
   QTimer *m_reloadTimer = nullptr;
+  // The folders above the file, nearest first, that are there to be watched;
+  // and what that was when the watch was last armed.
+  QStringList foldersAbove() const;
+  QStringList m_foldersAbove;
 
   // The text between two places in the page, as it is counted: without mdv's
   // own icons.
