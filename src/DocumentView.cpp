@@ -2148,9 +2148,10 @@ void DocumentView::armWatch() {
 
 DocumentView::FileStamp DocumentView::FileStamp::of(const QString &path) {
   const QFileInfo info(path);
-  return {info.size(), info.lastModified(QTimeZone::UTC),
-          info.metadataChangeTime(QTimeZone::UTC),
-          info.birthTime(QTimeZone::UTC)};
+  return {.size = info.size(),
+          .modified = info.lastModified(QTimeZone::UTC),
+          .changed = info.metadataChangeTime(QTimeZone::UTC),
+          .born = info.birthTime(QTimeZone::UTC)};
 }
 
 QStringList DocumentView::foldersAbove() const {
