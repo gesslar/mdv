@@ -598,18 +598,24 @@ QStringList associatedApps(const QString &mimeType, const DesktopDirs &dirs) {
 
   QStringList defaults;
   QStringList others;
-  // Taken off the type by a folder before: what later folders say of it
-  // doesn't count.
+  // Taken off the type by a list before: what later lists say of it doesn't
+  // count, as a default or as anything else.
   QStringList removed;
-  const auto add = [&](const QStringList &ids) {
+  const auto kept = [&removed](const QStringList &ids) {
+    QStringList out;
     for(const QString &id : ids)
-      if(!removed.contains(id)) others << id;
+      if(!removed.contains(id)) out << id;
+    return out;
+  };
+  const auto add = [&](const QStringList &ids) {
+    others << kept(ids);
   };
   for(const QString &folder : std::as_const(folders)) {
     for(const QString &list : std::as_const(lists)) {
       const KeyFile groups = readKeyFile(folder + QLatin1Char('/') + list);
-      defaults << listed(
-          groups.value(QStringLiteral("Default Applications")).value(mimeType));
+      defaults << kept(
+          listed(groups.value(QStringLiteral("Default Applications"))
+                     .value(mimeType)));
       add(listed(
           groups.value(QStringLiteral("Added Associations")).value(mimeType)));
       removed << listed(

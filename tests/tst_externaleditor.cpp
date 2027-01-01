@@ -418,6 +418,36 @@ private slots:
         QStringList());
   }
 
+  // Taken off Markdown by the reader: a list further down that names it as
+  // the default doesn't bring it back.
+  void aProgramTakenOffATypeIsNoDefaultFurtherDown() {
+    writeFile(m_dir + QStringLiteral("/config"),
+              QStringLiteral("mimeapps.list"),
+              "[Removed Associations]\n"
+              "text/markdown=unwanted.desktop;\n");
+    writeFile(m_dir + QStringLiteral("/system/applications"),
+              QStringLiteral("mimeapps.list"),
+              "[Default Applications]\n"
+              "text/markdown=unwanted.desktop;kept.desktop;\n");
+    cache("text/markdown=unwanted.desktop;cached.desktop;\n");
+    QCOMPARE(
+        ExternalEditor::associatedApps(QStringLiteral("text/markdown"), dirs()),
+        (QStringList{QStringLiteral("kept.desktop"),
+                     QStringLiteral("cached.desktop")}));
+
+    // In the list that makes it the default, it is one.
+    writeFile(m_dir + QStringLiteral("/config"),
+              QStringLiteral("mimeapps.list"),
+              "[Default Applications]\n"
+              "text/markdown=unwanted.desktop;\n"
+              "[Removed Associations]\n"
+              "text/markdown=unwanted.desktop;\n");
+    QCOMPARE(
+        ExternalEditor::associatedApps(QStringLiteral("text/markdown"), dirs())
+            .first(),
+        QStringLiteral("unwanted.desktop"));
+  }
+
   // === Which of them is the editor =======================================
 
   // mdv opens Markdown and so does another viewer; the one that writes it
