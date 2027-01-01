@@ -99,7 +99,7 @@ signals:
 
   // Re-emission of a contained document's openFileRequested — a local-file
   // link was clicked and should open as a new tab.
-  void openFileRequested(const QString &path);
+  void openFileRequested(const QString &path, const QString &place);
 
   // Re-emission of a contained document's editRequested: its page was
   // clicked with the middle button.

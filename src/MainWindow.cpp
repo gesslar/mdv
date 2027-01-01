@@ -153,8 +153,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   // A local-file link clicked in a document opens as a new tab (and lands in
   // Recent Files) through the same path as any other open.
   connect(m_area, &EditorArea::openFileRequested, this,
-          [this](const QString &path) {
-            openFile(path);
+          [this](const QString &path, const QString &place) {
+            openFile(path, place);
           });
 
   // A middle click on a page asks for its document in an editor.
@@ -561,10 +561,13 @@ void MainWindow::onOpen() {
   for(const QString &path : paths) openFile(path);
 }
 
-DocumentView *MainWindow::openFile(const QString &path) {
+DocumentView *MainWindow::openFile(const QString &path, const QString &place) {
   DocumentView *doc = m_area->openFile(path);
   if(doc) {
     if(!doc->isBundled()) addToRecentFiles(doc->filePath());
+    // A place that isn't in it is no reason not to show the document: it
+    // opens at its top, or stays where it was if it was open already.
+    if(!place.isEmpty()) doc->goToPlace(place);
     return doc;
   }
 

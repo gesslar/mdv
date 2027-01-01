@@ -178,6 +178,62 @@ private slots:
     QCOMPARE(target.machine, machine);
   }
 
+  // A link to a file may name a place in it, as one to this page does.
+  void aLinkToAFileKeepsThePlaceItNames() {
+    const QString page = QStringLiteral("/docs/guide/page.md");
+    const LinkTarget there =
+        mdv::linkTarget(QUrl(QStringLiteral("notes.md#next-steps")), page);
+    QCOMPARE(there.kind, LinkTarget::Kind::File);
+    QCOMPARE(there.path, onThisDrive(QStringLiteral("/docs/guide/notes.md")));
+    QCOMPARE(there.place, QStringLiteral("next-steps"));
+    const LinkTarget top =
+        mdv::linkTarget(QUrl(QStringLiteral("notes.md")), page);
+    QCOMPARE(top.place, QString());
+    // Written with its letters encoded, it is the name they spell.
+    const LinkTarget spelled =
+        mdv::linkTarget(QUrl(QStringLiteral("notes.md#caf%C3%A9")), page);
+    QCOMPARE(spelled.place, QString::fromUtf8("caf\xc3\xa9"));
+  }
+
+  // On the command line a file may be followed by "#" and a place in it. A
+  // file's own name may have a "#" in it too, so the disk decides which.
+  void aFileNamedFromOutsideMayEndInAPlace() {
+    const QString dir = mdvtest::sandbox().path() + QStringLiteral("/places");
+    const QString plain =
+        mdvtest::writeFile(dir, QStringLiteral("notes.md"), "# a\n");
+    const QString hashed =
+        mdvtest::writeFile(dir, QStringLiteral("issue#12.md"), "# b\n");
+    const auto told = [](const QString &argument) {
+      const mdv::FileAndPlace file = mdv::fileAndPlace(argument);
+      return QStringList{file.path, file.place};
+    };
+    QCOMPARE(told(plain), (QStringList{plain, QString()}));
+    QCOMPARE(told(plain + QStringLiteral("#intro")),
+             (QStringList{plain, QStringLiteral("intro")}));
+    // A file with a "#" in its name is that file, with or without a place.
+    QCOMPARE(told(hashed), (QStringList{hashed, QString()}));
+    QCOMPARE(told(hashed + QStringLiteral("#intro")),
+             (QStringList{hashed, QStringLiteral("intro")}));
+    // The place is what follows the file, up to the next "#".
+    QCOMPARE(told(plain + QStringLiteral("#intro#more")),
+             (QStringList{plain, QStringLiteral("intro")}));
+    QCOMPARE(told(hashed + QStringLiteral("#intro#more")),
+             (QStringList{hashed, QStringLiteral("intro")}));
+    // Nothing after the "#" is no place.
+    QCOMPARE(told(plain + QStringLiteral("#")),
+             (QStringList{plain, QString()}));
+    // A folder is not a file to open at a place.
+    QCOMPARE(told(dir + QStringLiteral("#intro")),
+             (QStringList{dir + QStringLiteral("#intro"), QString()}));
+    // With no file to be found it is all path, for opening it to report.
+    const QString missing = dir + QStringLiteral("/gone.md#intro");
+    QCOMPARE(told(missing), (QStringList{missing, QString()}));
+    // mdv's own pages are files to it as well.
+    QCOMPARE(told(QStringLiteral(":/help/help.md#keyboard-shortcuts")),
+             (QStringList{QStringLiteral(":/help/help.md"),
+                          QStringLiteral("keyboard-shortcuts")}));
+  }
+
   // A document that is itself on a share: the files beside it are there too.
   void aLinkBesideADocumentOnAShareIsOnThatShare() {
     const QString page = QStringLiteral("//server/share/docs/page.md");

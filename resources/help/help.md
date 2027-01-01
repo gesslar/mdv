@@ -16,7 +16,9 @@ or `[!CAUTION]` shows as a callout, the way GitHub shows it.
   that opens in your browser has a small box and arrow before its address,
   one to another file a page, and one to a place on the same page a bookmark.
   A site's name, up to the first `/`, is always shown whole.
-- Start mdv with file names: `mdv notes.md todo.md`.
+- Start mdv with file names: `mdv notes.md todo.md`. To open one at a heading,
+  add `#` and the heading in small letters, with hyphens for its spaces:
+  `mdv notes.md#next-steps`.
 
 **File → Open Recent** lists what you had open before. **Reopen All** at the top
 of that list brings every one of them back.

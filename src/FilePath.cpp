@@ -119,4 +119,17 @@ QString elidedPath(const QString &path, const QFontMetrics &font, int width,
                          std::max(0, width - font.horizontalAdvance(lead)));
 }
 
+FileAndPlace fileAndPlace(const QString &argument) {
+  if(QFileInfo::exists(argument)) return {.path = argument, .place = {}};
+  for(qsizetype cut = argument.lastIndexOf(QLatin1Char('#')); cut > 0;
+      cut = argument.lastIndexOf(QLatin1Char('#'), cut - 1)) {
+    const QString path = argument.left(cut);
+    if(!QFileInfo(path).isFile()) continue;
+    const qsizetype end = argument.indexOf(QLatin1Char('#'), cut + 1);
+    return {.path = path,
+            .place = argument.mid(cut + 1, end < 0 ? -1 : end - cut - 1)};
+  }
+  return {.path = argument, .place = {}};
+}
+
 }  // namespace mdv

@@ -134,6 +134,7 @@ LinkTarget linkTarget(const QUrl &url, const QString &documentPath) {
   // the system as an unknown protocol.
   if(scheme.size() == 1 && scheme.at(0).isLetter())
     return {.kind = LinkTarget::Kind::File,
+            .place = url.fragment(),
             .path = QDir::cleanPath(scheme.toUpper() + QLatin1Char(':') +
                                     url.path())};
 #endif
@@ -146,7 +147,7 @@ LinkTarget linkTarget(const QUrl &url, const QString &documentPath) {
     return {.kind = LinkTarget::Kind::Place, .place = url.fragment()};
 
   // A file, from the folder of this document if it doesn't say where from.
-  // Any #fragment is dropped: the file is opened, at its top.
+  // Any #fragment is the place in it to open it at.
   // "file://localhost/…" is this machine, by its own name for itself.
   const bool here =
       url.host().compare(QLatin1String("localhost"), Qt::CaseInsensitive) == 0;
@@ -177,8 +178,10 @@ LinkTarget linkTarget(const QUrl &url, const QString &documentPath) {
   path = QDir::cleanPath(share ? path.mid(1) : path);
   if(share && !path.startsWith(QLatin1String("//")))
     path.prepend(QLatin1Char('/'));
-  return {
-      .kind = LinkTarget::Kind::File, .path = path, .machine = machineOf(path)};
+  return {.kind = LinkTarget::Kind::File,
+          .place = url.fragment(),
+          .path = path,
+          .machine = machineOf(path)};
 }
 
 QString shownHost(const QString &host) {

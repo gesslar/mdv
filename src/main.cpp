@@ -7,6 +7,7 @@
 
 #ifndef Q_OS_MACOS
 #include "EmojiFont.h"
+#include "FilePath.h"
 #endif
 #include "MainWindow.h"
 
@@ -80,8 +81,11 @@ int main(int argc, char *argv[]) {
   window.show();
 
   DocumentView *shown = nullptr;
-  for(const QString &path : args)
-    if(DocumentView *doc = window.openFile(path)) shown = doc;
+  for(const QString &arg : args) {
+    // "notes.md#intro" opens notes.md at its heading "intro".
+    const mdv::FileAndPlace file = mdv::fileAndPlace(arg);
+    if(DocumentView *doc = window.openFile(file.path, file.place)) shown = doc;
+  }
   // Nothing to fill the screen with.
   if(!shown) window.setFullScreen(false);
 

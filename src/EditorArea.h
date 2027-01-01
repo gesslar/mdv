@@ -79,7 +79,7 @@ signals:
 
   // Re-emission of a group's openFileRequested — a local-file link was
   // clicked; subscribers open it through their normal openFile path.
-  void openFileRequested(const QString &path);
+  void openFileRequested(const QString &path, const QString &place);
 
   // Re-emission of a group's editRequested: a page was clicked with the
   // middle button, and its document is wanted in an editor.
