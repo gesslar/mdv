@@ -123,29 +123,32 @@ QVBoxLayout *PreferencesDialog::addPage(char16_t glyph, const QString &name) {
 QList<QKeySequence>
 PreferencesDialog::pageKeys(int step, const QList<QKeySequence> &systems) {
   // The system's own keys for the next and the previous pane of a window
-  // come first. They are not the same everywhere: KDE has Ctrl+PgDown and
-  // Ctrl+] and no Ctrl+Tab, which is what most people reach for. So that one
-  // is always there, and so are the keys that go from tab to tab in mdv's
-  // own window.
+  // come first, then the ones people reach for there, which the system
+  // doesn't always name, and the keys that go from tab to tab in mdv's own
+  // window.
+  const bool forward = step > 0;
+#ifdef Q_OS_MACOS
+  // A Mac's way from tab to tab is Command with } and {, and that is all
+  // that is added for it: Command with Tab goes from app to app.
+  const QList<QKeySequence> always{
+      QKeySequence(Qt::CTRL |
+                   (forward ? Qt::Key_BraceRight : Qt::Key_BraceLeft)),
+      QKeySequence(Qt::CTRL | (forward ? Qt::Key_PageDown : Qt::Key_PageUp))};
+#else
+  // Ctrl+Tab, which KDE leaves out: its own are Ctrl+PgDown and Ctrl+].
   //
   // Going back it is spelled twice. Shift with Tab arrives as Backtab, and
   // what a key press is matched against differs: on X11 it is Ctrl+Shift+Tab
   // and never Ctrl+Shift+Backtab, though that is the spelling Qt gives for
   // the previous pane, and the one a test can send.
-#ifdef Q_OS_MACOS
-  // The key marked control, which Qt calls Meta on a Mac: Command with Tab
-  // goes from app to app and never gets here.
-  const Qt::Modifier tabWith = Qt::META;
-#else
-  const Qt::Modifier tabWith = Qt::CTRL;
-#endif
   const QList<QKeySequence> always =
-      step > 0 ? QList<QKeySequence>{QKeySequence(tabWith | Qt::Key_Tab),
-                                     QKeySequence(Qt::CTRL | Qt::Key_PageDown)}
-               : QList<QKeySequence>{
-                     QKeySequence(tabWith | Qt::SHIFT | Qt::Key_Tab),
-                     QKeySequence(tabWith | Qt::SHIFT | Qt::Key_Backtab),
-                     QKeySequence(Qt::CTRL | Qt::Key_PageUp)};
+      forward ? QList<QKeySequence>{QKeySequence(Qt::CTRL | Qt::Key_Tab),
+                                    QKeySequence(Qt::CTRL | Qt::Key_PageDown)}
+              : QList<QKeySequence>{
+                    QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Tab),
+                    QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Backtab),
+                    QKeySequence(Qt::CTRL | Qt::Key_PageUp)};
+#endif
   QList<QKeySequence> keys = systems;
   for(const QKeySequence &key : always)
     if(!keys.contains(key)) keys << key;

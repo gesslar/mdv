@@ -303,9 +303,9 @@ private slots:
   }
 
   // KDE's keys for the next and the previous pane are Ctrl+PgDown and
-  // Ctrl+], with no Ctrl+Tab. Whatever the system has, Ctrl+Tab is there, and
-  // the system's own come first.
-  void ctrlTabGoesThroughThePagesWhateverTheSystemsKeysAre() {
+  // Ctrl+], with no Ctrl+Tab. Whatever the system names, the keys people
+  // reach for there are bound, and the system's own come first.
+  void theKeysPeopleReachForGoThroughThePagesWhateverTheSystemNames() {
     const QKeySequence bracket(QStringLiteral("Ctrl+]"));
     const QKeySequence pageDown(QStringLiteral("Ctrl+PgDown"));
     const QList<QKeySequence> forward =
@@ -315,15 +315,20 @@ private slots:
     QCOMPARE(forward.count(pageDown), 1);
     const QList<QKeySequence> back = PreferencesDialog::pageKeys(-1, {});
 #ifdef Q_OS_MACOS
-    const Qt::Modifier with = Qt::META;
+    // A Mac's own way from tab to tab, and no Tab: with Command, that goes
+    // from app to app.
+    QVERIFY(forward.contains(QKeySequence(Qt::CTRL | Qt::Key_BraceRight)));
+    QVERIFY(back.contains(QKeySequence(Qt::CTRL | Qt::Key_BraceLeft)));
+    QVERIFY(!forward.contains(QKeySequence(Qt::CTRL | Qt::Key_Tab)));
+    QVERIFY(!forward.contains(QKeySequence(Qt::META | Qt::Key_Tab)));
 #else
-    const Qt::Modifier with = Qt::CTRL;
-#endif
-    QVERIFY(forward.contains(QKeySequence(with | Qt::Key_Tab)));
+    QVERIFY(forward.contains(QKeySequence(Qt::CTRL | Qt::Key_Tab)));
     // Both spellings: a real press on X11 answers to the first alone, and
     // one sent by a test to the second.
-    QVERIFY(back.contains(QKeySequence(with | Qt::SHIFT | Qt::Key_Tab)));
-    QVERIFY(back.contains(QKeySequence(with | Qt::SHIFT | Qt::Key_Backtab)));
+    QVERIFY(back.contains(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Tab)));
+    QVERIFY(
+        back.contains(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Backtab)));
+#endif
     QVERIFY(back.contains(QKeySequence(Qt::CTRL | Qt::Key_PageUp)));
     QVERIFY(!back.contains(pageDown));
   }
@@ -342,9 +347,9 @@ private slots:
     QTest::newRow("mdv's") << QKeySequence(QStringLiteral("Ctrl+PgDown"))
                            << QKeySequence(QStringLiteral("Ctrl+PgUp"));
 #ifdef Q_OS_MACOS
-    QTest::newRow("control and Tab")
-        << QKeySequence(Qt::META | Qt::Key_Tab)
-        << QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Backtab);
+    QTest::newRow("a Mac's braces")
+        << QKeySequence(Qt::CTRL | Qt::Key_BraceRight)
+        << QKeySequence(Qt::CTRL | Qt::Key_BraceLeft);
 #else
     QTest::newRow("Ctrl+Tab")
         << QKeySequence(Qt::CTRL | Qt::Key_Tab)
@@ -382,19 +387,38 @@ private slots:
     auto *list = dialog()->findChild<QListWidget *>();
     auto *pages = dialog()->findChild<QStackedWidget *>();
     const QKeySequence next(QStringLiteral("Ctrl+PgDown"));
+    const QKeySequence previous(QStringLiteral("Ctrl+PgUp"));
     const Controls c(dialog());
     const QList<QWidget *> onPage{c.theme, c.smoothJumping,
                                   dialog()->findChild<QTableWidget *>(),
                                   folderBox(dialog())};
+    // The keyboard is on the list of pages, and Tab goes from there into
+    // the page now shown.
+    const auto tabGoesIntoThePage = [&] {
+      if(!list->hasFocus()) return false;
+      if(pages->isAncestorOf(QApplication::focusWidget())) return false;
+      QTest::keyClick(QApplication::focusWidget(), Qt::Key_Tab);
+      return pages->currentWidget()->isAncestorOf(QApplication::focusWidget());
+    };
     for(int page = 0; page < onPage.size(); ++page) {
       list->setCurrentRow(page);
       onPage.at(page)->setFocus();
       QTRY_VERIFY(onPage.at(page)->hasFocus());
       QTest::keySequence(onPage.at(page), next);
       QCOMPARE(list->currentRow(), page + 1);
-      QVERIFY(!pages->isAncestorOf(QApplication::focusWidget()));
-      QVERIFY(list->hasFocus());
+      QVERIFY(tabGoesIntoThePage());
     }
+    // Backwards, and round the end: from the first page to the last.
+    list->setCurrentRow(1);
+    onPage.at(1)->setFocus();
+    QTRY_VERIFY(onPage.at(1)->hasFocus());
+    QTest::keySequence(onPage.at(1), previous);
+    QCOMPARE(list->currentRow(), 0);
+    QVERIFY(tabGoesIntoThePage());
+    QTest::keySequence(QApplication::focusWidget(), previous);
+    QCOMPARE(list->currentRow(), list->count() - 1);
+    QVERIFY(tabGoesIntoThePage());
+
     // On a button under the pages, it stays there.
     c.ok->setFocus();
     QTest::keySequence(c.ok, next);
