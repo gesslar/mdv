@@ -31,7 +31,7 @@ release" notice and builds nothing.
 
 | File | Where it ends up | Built on |
 | --- | --- | --- |
-| `mdv-<v>-win64.exe` (NSIS installer) | GitHub Release | Windows runner, official Qt + MinGW |
+| `mdv-<v>-win64.exe` (NSIS installer) | GitHub Release, then winget by pull request | Windows runner, official Qt + MinGW |
 | `mdv-<v>-macos-arm64.dmg` | GitHub Release | macOS runner (Apple Silicon), official Qt; signed with Developer ID, notarized and stapled |
 | `mdv-<v>-x86_64.deb` | GitHub Release, then deb.gesslar.dev automatically | Ubuntu container |
 | `mdv-<v>-fc44-x86_64.rpm`, `mdv-<v>-fc45-x86_64.rpm` | GitHub Release, then rpm.gesslar.dev automatically | one Fedora container per release |
@@ -205,6 +205,37 @@ locally.
 
 Do **not** add `signtool` or certificate steps to either Windows build.
 
+## winget
+
+`winget install gesslar.mdv` installs the NSIS installer from the GitHub
+Release. winget's community repository
+([microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs)) does not
+follow the Release or the Store: each version is a set of manifest files added
+there by pull request.
+
+After a release, the `winget` job opens that pull request
+(`.github/workflows/Winget.yml`, which calls
+[`PublishWinget`](https://github.com/gesslar/Maint/blob/main/docs/Publish-Winget.md)
+in gesslar/Maint). It runs [komac](https://github.com/russellbanks/Komac),
+which reads the installer, copies the rest of the manifest from the newest
+version winget has, sets the release page as the release notes link, and
+opens the pull request from the fork `gesslar/winget-pkgs`. Microsoft's
+checks and a moderator merge it later; the job does not wait for that, and the
+run's summary links to the pull request.
+
+To change what winget shows for mdv (description, tags, installer switches),
+edit the manifest in a pull request to winget-pkgs. The next release copies
+from it.
+
+The **Winget** workflow also runs on its own (Actions → Winget → Run
+workflow) with a tag, to submit an existing release; tick the dry run box to
+print the manifest without opening a pull request. A version winget already
+has is skipped. While a pull request for the version is still open, the job
+fails with a link to it.
+
+It uses the `WINGET_TOKEN` secret: a classic personal access token with the
+`public_repo` scope. A fine-grained token can't open the pull request.
+
 ## How the workflow is put together
 
 `.github/workflows/release.yml` has six jobs:
@@ -218,6 +249,7 @@ Do **not** add `signtool` or certificate steps to either Windows build.
 | `tag` | Creates and pushes `v<version>`. Runs only if every build passed and it is not a dry run. |
 | `release` | Downloads the artifacts and creates the GitHub Release with generated notes, attaching everything except the Store `.msix`. |
 | `store` | Calls `Store.yml`, which submits the run's MSIX to the Microsoft Store. |
+| `winget` | Calls `Winget.yml`, which opens the pull request that adds the release to winget. |
 
 The four `linux` entries, the `windows` job and the `macos` job run in parallel, so a run takes
 as long as its slowest job: about 6 minutes with a warm cache. The matrix uses
