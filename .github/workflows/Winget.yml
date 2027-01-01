@@ -1,0 +1,56 @@
+# Winget: open the pull request that adds a release to winget.
+#
+# Called by the Release workflow after each new release, and runs on its own
+# (Actions → Winget → Run workflow) to submit an existing release, or to see
+# the manifest a release would get (dry_run).
+#
+# winget's community repository (microsoft/winget-pkgs) does not follow the
+# GitHub Release or the Store: each version is added there by pull request.
+# The work is in gesslar/Maint's PublishWinget workflow, which runs komac: it
+# reads the release's installer, copies the rest of the manifest from the
+# newest version winget has, and opens the pull request from the fork
+# gesslar/winget-pkgs. Microsoft's checks and a moderator merge it later.
+#
+# A version winget already has is skipped. While a pull request for the
+# version is still open, the job fails with a link to it.
+#
+# Repository secret: WINGET_TOKEN, a classic personal access token with the
+# public_repo scope (see RELEASE.md).
+
+name: Winget
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to submit, e.g. v2.14.2"
+        type: string
+        required: true
+      dry_run:
+        description: "Build the manifest and print it; open no pull request"
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      dry_run:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  winget:
+    uses: gesslar/Maint/.github/workflows/PublishWinget.yaml@main
+    with:
+      tag: ${{ inputs.tag }}
+      package: gesslar.mdv
+      # The NSIS installer; the only .exe on a Release, named here so that
+      # stays true if another one is ever attached.
+      pattern: "mdv-*-win64.exe"
+      dry_run: ${{ inputs.dry_run }}
+    secrets:
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}

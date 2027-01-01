@@ -495,6 +495,18 @@ jobs:
       mode: submit
     secrets: inherit
 
+  # Open the pull request that adds this release to winget (see Winget.yml).
+  # Microsoft merges it in its own time, so nothing here waits on it, and a
+  # problem with it holds up nothing else.
+  winget:
+    name: Submit to winget
+    needs: [tag, release]
+    if: ${{ needs.tag.outputs.new_tag != '🙅🏻‍♂️' && !inputs.dry_run }}
+    uses: ./.github/workflows/Winget.yml
+    with:
+      tag: ${{ needs.tag.outputs.new_tag }}
+    secrets: inherit
+
   # Rebuild https://m-d-v.app, which reads its version, download links and
   # themes from the latest Release when it builds. Nothing waits on this job;
   # the site also rebuilds daily, so a missed run catches up by itself.
