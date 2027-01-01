@@ -1491,24 +1491,30 @@ private slots:
       table->setStyle(nullptr);
     });
     table->setFocus();
-    // Just inside two corners of a cell, clear of its text and of the lines
-    // between cells.
+    // Three places in a cell that its text doesn't reach: just inside two
+    // of its corners, clear of the lines between cells, and further in at
+    // its right, where a style that draws chosen cells one by one paints.
     const auto corners = [table](int row, int column) {
       const QRect cell = table->visualItemRect(table->item(row, column))
                              .adjusted(2, 2, -3, -3);
       const QImage shown = table->viewport()->grab().toImage();
-      return QList<QColor>{shown.pixelColor(cell.topLeft()),
-                           shown.pixelColor(cell.bottomRight())};
+      // The picture is in the screen's own dots, which on a scaled display
+      // are more than the widget's.
+      const auto at = [&shown](QPoint point) {
+        return shown.pixelColor(point * shown.devicePixelRatio());
+      };
+      return QList<QColor>{at(cell.topLeft()), at(cell.bottomRight()),
+                           at(cell.bottomRight() - QPoint(8, 8))};
     };
     const QList<QColor> plain = corners(1, 0);
-    QCOMPARE(plain.at(0), plain.at(1));
+    QCOMPARE(plain, (QList<QColor>{plain.at(0), plain.at(0), plain.at(0)}));
 
     for(int clicked = 0; clicked < table->columnCount(); ++clicked) {
       table->setCurrentCell(1, clicked);
       const QColor chosen = corners(1, 0).at(0);
       QVERIFY(chosen != plain.at(0));
       for(int column = 0; column < table->columnCount(); ++column) {
-        QCOMPARE(corners(1, column), (QList<QColor>{chosen, chosen}));
+        QCOMPARE(corners(1, column), (QList<QColor>{chosen, chosen, chosen}));
         QCOMPARE(corners(0, column), plain);
       }
     }
