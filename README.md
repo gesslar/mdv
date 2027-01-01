@@ -45,6 +45,10 @@ The packages and repositories are signed with the key published at
 - **Find** — with match case, whole word and regular expressions
 - **Drag-and-drop** — drop markdown files onto the window to open them
 - **Recent files** — with reopen-last-closed and reopen-all
+- **Open in Editor** — `Ctrl+Shift+E`, or a middle click on the page, opens the
+  document in your system's editor for Markdown or plain text, or in one you
+  name in Preferences; mdv shows each save as you make it (not in the Flatpak
+  version, which can't start other programs)
 - **Familiar shortcuts** — `Ctrl+W` close (mdv stays open when the
   last document closes), `Ctrl+Alt+Shift+W` close all, `Ctrl+T`
   reopen, `Ctrl+Shift+T` reopen all recent, `Ctrl+\` split, `Ctrl+PgUp`/`PgDn`

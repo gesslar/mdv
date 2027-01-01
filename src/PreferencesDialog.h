@@ -8,9 +8,11 @@ class QCheckBox;
 class QComboBox;
 class QFontComboBox;
 class QHBoxLayout;
+class QLabel;
 class QLineEdit;
 class QListWidget;
 class QPushButton;
+class QRadioButton;
 class QSpinBox;
 class QStackedWidget;
 class QTableWidget;
@@ -55,6 +57,7 @@ private slots:
   void onRemoveLanguage();
   void onBrowseContentFolder();
   void onOpenContentFolder();
+  void onChooseEditor();
 
 private:
   // Add a page to the list at the side, and return the layout its settings go
@@ -62,6 +65,8 @@ private:
   QVBoxLayout *addPage(char16_t glyph, const QString &name);
   // Color the list at the side from the system palette.
   void refreshPageList();
+  // Write the help under the editor's command, in the palette's colors.
+  void refreshEditorHelp();
 
   void saveToSettings();
 
@@ -164,4 +169,12 @@ private:
   QCheckBox *m_footnotesExpanded = nullptr;
   QCheckBox *m_smoothJumping = nullptr;
   QCheckBox *m_tabStatusColors = nullptr;
+  // What File ▸ Open in Editor starts: the system's editor or a custom one,
+  // and the command for the custom one, with its help underneath. None of
+  // it is there where mdv can't start other programs.
+  QRadioButton *m_editorSystem = nullptr;
+  QRadioButton *m_editorCustom = nullptr;
+  QWidget *m_editorDetails = nullptr;
+  QLineEdit *m_editor = nullptr;
+  QLabel *m_editorHelp = nullptr;
 };

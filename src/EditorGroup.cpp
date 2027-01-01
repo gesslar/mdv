@@ -178,6 +178,8 @@ int EditorGroup::addDocument(DocumentView *doc, int at) {
   // tab can pass through addDocument again when dragged between groups.
   connect(doc, &DocumentView::openFileRequested, this,
           &EditorGroup::openFileRequested, Qt::UniqueConnection);
+  connect(doc, &DocumentView::editRequested, this, &EditorGroup::editRequested,
+          Qt::UniqueConnection);
 
   // Swap the tab's close/pin button when a contained doc's pin flips.
   // UniqueConnection requires a PMF slot — it asserts on a lambda.

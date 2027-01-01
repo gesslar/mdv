@@ -11,6 +11,7 @@
 #include <QFileInfo>
 #include <QFont>
 #include <QFontComboBox>
+#include <QFontDatabase>
 #include <QFontInfo>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -26,6 +27,7 @@
 #include <QPalette>
 #include <QPixmap>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QSettings>
 #include <QSizePolicy>
 #include <QSpinBox>
@@ -41,6 +43,8 @@
 #include "ChromeStyle.h"
 #include "CodiconFont.h"
 #include "ContentTheme.h"
+#include "ExternalEditor.h"
+#include "Labels.h"
 #include "UserContent.h"
 #include "UserGrammars.h"
 #include "WindowsChrome.h"
@@ -144,8 +148,49 @@ QListWidget::item:selected { background: %3; color: %2; }
 void PreferencesDialog::changeEvent(QEvent *e) {
   QDialog::changeEvent(e);
   if(m_pageList && (e->type() == QEvent::ApplicationPaletteChange ||
-                    e->type() == QEvent::PaletteChange))
+                    e->type() == QEvent::PaletteChange)) {
     refreshPageList();
+    refreshEditorHelp();
+  }
+}
+
+void PreferencesDialog::refreshEditorHelp() {
+  if(!m_editorHelp) return;
+  // Something to type, set off from the words around it: the fixed-width
+  // font on a wash of the text's own color, which reads on light and dark.
+  const QColor text = QGuiApplication::palette().color(QPalette::WindowText);
+  const auto typed = [&text](const QString &what) {
+    return QStringLiteral("<span style=\"font-family: '%1'; "
+                          "background-color: %2;\">&nbsp;%3&nbsp;</span>")
+        .arg(QFontDatabase::systemFont(QFontDatabase::FixedFont).family(),
+             cssRgba(text, 0.1), what.toHtmlEscaped());
+  };
+  const QString place = typed(QStringLiteral("%f"));
+  // A path of the kind this system has, in the quotes it needs.
+#ifdef Q_OS_WIN
+  const QString quotedExample =
+      QStringLiteral("\"C:\\Program Files\\Editor\\editor.exe\" %f");
+#elif defined(Q_OS_MACOS)
+  const QString quotedExample =
+      QStringLiteral("\"/Applications/My Editor.app\" %f");
+#else
+  const QString quotedExample = QStringLiteral("\"/opt/My Editor/editor\" %f");
+#endif
+  const QStringList lines{
+      tr("Include any command-line arguments after the program name. Use %1 "
+         "for the document path. If omitted, the path is appended "
+         "automatically.")
+          .arg(place),
+      tr("If the program's path has spaces in it, put the path in quotes. "
+         "%1 never needs them.")
+          .arg(place),
+      tr("Examples:") + QStringLiteral("<br>") +
+          typed(QStringLiteral("code --reuse-window %f")) +
+          QStringLiteral("<br>") + typed(quotedExample)};
+  QString html;
+  for(const QString &line : lines)
+    html += QStringLiteral("<p style=\"margin: 0 0 6px 0;\">%1</p>").arg(line);
+  if(html != m_editorHelp->text()) m_editorHelp->setText(html);
 }
 
 QHBoxLayout *PreferencesDialog::makeThemeRow(QComboBox *combo,
@@ -437,6 +482,60 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
   connect(open, &QPushButton::clicked, this,
           &PreferencesDialog::onOpenContentFolder);
 
+  // === External editor ===
+  if(ExternalEditor::available()) {
+    QVBoxLayout *editorLayout = addPage(Codicon::Edit, tr("External editor"));
+    QWidget *editorPage = editorLayout->parentWidget();
+    editorLayout->addWidget(new QLabel(
+        tr("Choose how documents are opened for editing."), editorPage));
+    // Named in reload(), for the editor the system has at that moment.
+    m_editorSystem = new QRadioButton(editorPage);
+    m_editorSystem->setObjectName(QStringLiteral("externalEditorSystem"));
+    m_editorCustom = new QRadioButton(tr("Use a custom editor"), editorPage);
+    m_editorCustom->setObjectName(QStringLiteral("externalEditorCustom"));
+    editorLayout->addWidget(m_editorSystem);
+    editorLayout->addWidget(m_editorCustom);
+
+    // What a custom editor needs, indented under its button, and greyed
+    // while the system's is the one in use.
+    m_editorDetails = new QWidget(editorPage);
+    auto *details = new QVBoxLayout(m_editorDetails);
+    details->setContentsMargins(
+        style()->pixelMetric(QStyle::PM_ExclusiveIndicatorWidth) +
+            style()->pixelMetric(QStyle::PM_RadioButtonLabelSpacing),
+        0, 0, 0);
+    details->addWidget(new QLabel(tr("Editor command"), m_editorDetails));
+    m_editor = new QLineEdit(m_editorDetails);
+    m_editor->setObjectName(QStringLiteral("externalEditor"));
+    auto *browseEditor = new QPushButton(tr("Browse..."), m_editorDetails);
+    browseEditor->setObjectName(QStringLiteral("externalEditorBrowse"));
+    browseEditor->setToolTip(tr("Pick the program from your files."));
+    browseEditor->setAutoDefault(false);  // Enter in the box means OK
+    auto *commandRow = new QHBoxLayout;
+    commandRow->addWidget(m_editor, /*stretch=*/1);
+    commandRow->addWidget(browseEditor);
+    details->addLayout(commandRow);
+    m_editorHelp = new QLabel(m_editorDetails);
+    m_editorHelp->setObjectName(QStringLiteral("externalEditorHelp"));
+    m_editorHelp->setTextFormat(Qt::RichText);
+    m_editorHelp->setWordWrap(true);
+    // As wide as the row above it, whatever it says. A label that wraps
+    // otherwise asks for room to be wide in, and the dialog grows to give it.
+    m_editorHelp->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    details->addWidget(m_editorHelp);
+    editorLayout->addWidget(m_editorDetails);
+    editorLayout->addStretch();
+    refreshEditorHelp();
+
+    connect(m_editorCustom, &QRadioButton::toggled, m_editorDetails,
+            &QWidget::setEnabled);
+    // Chosen by hand, the next thing is to type the command.
+    connect(m_editorCustom, &QRadioButton::clicked, m_editor,
+            qOverload<>(&QWidget::setFocus));
+    connect(browseEditor, &QPushButton::clicked, this,
+            &PreferencesDialog::onChooseEditor);
+  }
+
   // As wide as the longest name needs, and no wider.
   int widest = 0;
   for(int i = 0; i < m_pageList->count(); ++i)
@@ -543,6 +642,21 @@ void PreferencesDialog::reload() {
       s.value(QStringLiteral("view/smoothJumping"), true).toBool());
   m_tabStatusColors->setChecked(
       s.value(QStringLiteral("view/tabStatusColors"), true).toBool());
+
+  if(m_editor) {
+    // The system's editor by name, where it gives one.
+    const std::optional<QString> system = ExternalEditor::systemEditorName();
+    QString label = tr("Use system default");
+    if(!system) label = tr("Use system default (none found)");
+    else if(!system->isEmpty())
+      label = tr("Use system default (%1)").arg(literalLabel(*system));
+    m_editorSystem->setText(label);
+    const bool custom = s.value(ExternalEditor::customKey(), false).toBool();
+    m_editorCustom->setChecked(custom);
+    m_editorSystem->setChecked(!custom);
+    m_editorDetails->setEnabled(custom);
+    m_editor->setText(s.value(ExternalEditor::commandKey()).toString());
+  }
 }
 
 void PreferencesDialog::saveThemeSelection() {
@@ -594,6 +708,16 @@ void PreferencesDialog::saveToSettings() {
              m_smoothJumping->isChecked());
   s.setValue(QStringLiteral("view/tabStatusColors"),
              m_tabStatusColors->isChecked());
+  if(m_editor) {
+    // The command is kept while the system's editor is in use, to come back
+    // to. A custom editor with no command is the system's.
+    const QString typed = m_editor->text().trimmed();
+    if(typed.isEmpty()) s.remove(ExternalEditor::commandKey());
+    else s.setValue(ExternalEditor::commandKey(), typed);
+    if(m_editorCustom->isChecked() && !typed.isEmpty())
+      s.setValue(ExternalEditor::customKey(), true);
+    else s.remove(ExternalEditor::customKey());
+  }
 }
 
 void PreferencesDialog::onApply() {
@@ -914,4 +1038,24 @@ void PreferencesDialog::onOpenContentFolder() {
     return;
   }
   QDesktopServices::openUrl(QUrl::fromLocalFile(dir));
+}
+
+void PreferencesDialog::onChooseEditor() {
+#ifdef Q_OS_WIN
+  const QString from = qEnvironmentVariable("ProgramFiles");
+  const QString kinds = tr("Programs (*.exe *.cmd *.bat);;All files (*)");
+#elif defined(Q_OS_MACOS)
+  const QString from = QStringLiteral("/Applications");
+  const QString kinds;
+#else
+  const QString from = QStringLiteral("/usr/bin");
+  const QString kinds;
+#endif
+  const QString path =
+      QFileDialog::getOpenFileName(this, tr("Choose an Editor"), from, kinds);
+  if(path.isEmpty()) return;
+  // In quotes, so that it reads as one thing with whatever options are
+  // typed after it, spaces in it or not: the pattern to follow is on show.
+  m_editor->setText(QLatin1Char('"') + QDir::toNativeSeparators(path) +
+                    QLatin1Char('"'));
 }

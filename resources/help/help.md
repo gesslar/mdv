@@ -43,6 +43,20 @@ To stop one document from updating by itself, right-click its tab, or the page
 itself, and turn off **Watch for changes**. You can still bring it up to date
 yourself with **View → Reload**.
 
+## Change a document
+
+mdv shows a document and leaves the writing to another program. Choose **File →
+Open in Editor**, press `Ctrl+Shift+E`, or click the page with the middle mouse
+button, and the document opens in one. Each time you save there, mdv shows the
+new version.
+
+mdv uses the program your system has for editing Markdown, or else the one it
+has for plain text. To use another, name it under **External editor** in
+**File → Preferences**.
+
+The Flatpak version of mdv can't start other programs, so it has no **Open in
+Editor** and no **External editor** in Preferences.
+
 ## Find your way around
 
 - **Outline:** choose **View → Show Outline**, or press `F9`, for a list of the
@@ -131,6 +145,7 @@ menus show the right one.
 | To do this | Press |
 | --- | --- |
 | Open a document | `Ctrl+O` |
+| Open the document in an editor | `Ctrl+Shift+E` |
 | Reopen the tab you closed last | `Ctrl+T` |
 | Reopen all recent documents | `Ctrl+Shift+T` |
 | Close the tab | `Ctrl+W` |
