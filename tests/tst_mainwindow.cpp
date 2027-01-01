@@ -713,6 +713,72 @@ private slots:
     QCOMPARE(tabNames(), QStringList({"a.md", "b.md"}));
   }
 
+  // A window that has just started has closed nothing, and Ctrl+T walks
+  // back through what was open before it: Open Recent, most recent first.
+  void reopenClosedTabBringsBackRecentFilesAfterAFreshStart() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    window()->openFile(file(QStringLiteral("b.md")));
+    window()->openFile(file(QStringLiteral("c.md")));
+    relaunch();
+    QCOMPARE(area()->documentCount(), 0);
+    QAction *reopen = actionFor(QKeySequence(QStringLiteral("Ctrl+T")));
+    QVERIFY(reopen->isEnabled());
+    QTest::keyClick(window(), Qt::Key_T, Qt::ControlModifier);
+    QCOMPARE(tabNames(), QStringList({"c.md"}));
+    QTest::keyClick(window(), Qt::Key_T, Qt::ControlModifier);
+    QTest::keyClick(window(), Qt::Key_T, Qt::ControlModifier);
+    QCOMPARE(tabNames(), QStringList({"c.md", "b.md", "a.md"}));
+    // Every one is back, and there is nothing more to bring.
+    QVERIFY(!reopen->isEnabled());
+    QTest::keyClick(window(), Qt::Key_T, Qt::ControlModifier);
+    QCOMPARE(area()->documentCount(), 3);
+  }
+
+  // What was closed in this window comes first, and only then the rest.
+  void reopenClosedTabTakesThisWindowsClosedTabsFirst() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    window()->openFile(file(QStringLiteral("b.md")));
+    relaunch();
+    window()->openFile(file(QStringLiteral("c.md")));
+    window()->openFile(file(QStringLiteral("a.md")));
+    actionFor(QKeySequence(Qt::CTRL | Qt::Key_W))->trigger();  // closes a.md
+    settle();
+    QAction *reopen = actionFor(QKeySequence(QStringLiteral("Ctrl+T")));
+    reopen->trigger();
+    QCOMPARE(tabNames(), QStringList({"c.md", "a.md"}));
+    // One that is open is passed over: b.md is the only one left.
+    QVERIFY(reopen->isEnabled());
+    reopen->trigger();
+    QCOMPARE(tabNames(), QStringList({"c.md", "a.md", "b.md"}));
+    QVERIFY(!reopen->isEnabled());
+  }
+
+  // With nothing in Open Recent either, there is nothing to reopen.
+  void reopenClosedTabIsOffWithNothingToBringBack() {
+    QAction *reopen = actionFor(QKeySequence(QStringLiteral("Ctrl+T")));
+    QVERIFY(!reopen->isEnabled());
+    window()->openFile(file(QStringLiteral("a.md")));
+    QVERIFY(!reopen->isEnabled());
+  }
+
+  // A recent file that has gone is reported as it is from Open Recent, and
+  // taken off the list.
+  void reopenClosedTabSaysSoWhenTheRecentFileHasGone() {
+    const QString gone = file(QStringLiteral("gone.md"));
+    window()->openFile(file(QStringLiteral("a.md")));
+    window()->openFile(gone);
+    relaunch();
+    QVERIFY(QFile::remove(gone));
+    bool warned = false;
+    answerNextMessageBox(QMessageBox::Ok, &warned);
+    actionFor(QKeySequence(QStringLiteral("Ctrl+T")))->trigger();
+    QVERIFY(warned);
+    QCOMPARE(area()->documentCount(), 0);
+    QCOMPARE(recentEntries(), QStringList({"a.md"}));
+    actionFor(QKeySequence(QStringLiteral("Ctrl+T")))->trigger();
+    QCOMPARE(tabNames(), QStringList({"a.md"}));
+  }
+
   void closeAllShortcutsRespectPins() {
     DocumentView *a = window()->openFile(file(QStringLiteral("a.md")));
     window()->openFile(file(QStringLiteral("b.md")));

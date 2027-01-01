@@ -83,6 +83,8 @@ private slots:
   void updateFileMenuState();
 
 private:
+  // The most recent file in Open Recent that isn't open, or "" for none.
+  QString lastRecentNotOpen() const;
   // The window has become full screen, or stopped being it, whoever asked.
   void applyFullScreen();
 
