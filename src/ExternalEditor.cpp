@@ -714,9 +714,13 @@ QStringList associatedApps(const QString &mimeType, const DesktopDirs &dirs) {
   for(const QString &desktop : dirs.desktops)
     lists << desktop + QLatin1String("-mimeapps.list");
   lists << QStringLiteral("mimeapps.list");
+  // The lists are kept with the settings and with the programs. The
+  // programs themselves are in the second kind of folder alone.
   QStringList folders = dirs.config;
+  QStringList programFolders;
   for(const QString &data : dirs.data)
-    folders << data + QLatin1String("/applications");
+    programFolders << data + QLatin1String("/applications");
+  folders << programFolders;
 
   QStringList defaults;
   QStringList others;
@@ -743,6 +747,9 @@ QStringList associatedApps(const QString &mimeType, const DesktopDirs &dirs) {
       removed << listed(
           groups.value(QStringLiteral("Removed Associations")).value(mimeType));
     }
+    // A settings folder holds everything else a person has, and no
+    // programs: it is not gone through for any.
+    if(!programFolders.contains(folder)) continue;
     // What the programs in the folder say of themselves. The system gathers
     // that into one file; where it hasn't, each program is asked.
     const QString cache = folder + QLatin1String("/mimeinfo.cache");

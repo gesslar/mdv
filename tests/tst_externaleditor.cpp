@@ -640,6 +640,19 @@ private slots:
             QStringLiteral("text/markdown;"), QStringLiteral("TextEditor;"));
     install(QStringLiteral("plain.desktop"), QStringLiteral("text/plain;"),
             QStringLiteral("TextEditor;"));
+    // The settings folder is read for its lists and is not a place for
+    // programs: a desktop file there, as one started at login is, is no
+    // editor, and nothing under it is gone through.
+    writeFile(m_dir + QStringLiteral("/config/autostart"),
+              QStringLiteral("starter.desktop"),
+              "[Desktop Entry]\nType=Application\nName=starter\n"
+              "MimeType=text/markdown;\nCategories=TextEditor;\n"
+              "Exec=/bin/true %U\n");
+    writeFile(m_dir + QStringLiteral("/config"),
+              QStringLiteral("loose.desktop"),
+              "[Desktop Entry]\nType=Application\nName=loose\n"
+              "MimeType=text/markdown;\nCategories=TextEditor;\n"
+              "Exec=/bin/true %U\n");
     QCOMPARE(
         ExternalEditor::associatedApps(QStringLiteral("text/markdown"), dirs()),
         QStringList{QStringLiteral("kde-write.desktop")});
