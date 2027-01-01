@@ -61,6 +61,10 @@ class PathButton : public QToolButton {
 public:
   using QToolButton::QToolButton;
 
+  // Called for a click with the middle button, which a button otherwise
+  // takes no notice of.
+  std::function<void()> middleClicked;
+
   QSize minimumSizeHint() const override {
     QSize least = QToolButton::sizeHint();
     least.setWidth(least.width() - fontMetrics().horizontalAdvance(shown()) +
@@ -69,6 +73,28 @@ public:
   }
 
 protected:
+  void mousePressEvent(QMouseEvent *e) override {
+    // A button lets any press but the left one go by, to whatever is under
+    // it. The middle one is kept, so that its release comes here too.
+    if(e->button() == Qt::MiddleButton) {
+      e->accept();
+      return;
+    }
+    QToolButton::mousePressEvent(e);
+  }
+
+  void mouseReleaseEvent(QMouseEvent *e) override {
+    if(e->button() != Qt::MiddleButton) {
+      QToolButton::mouseReleaseEvent(e);
+      return;
+    }
+    e->accept();
+    // A click is a press and a release in one place: let go elsewhere, it
+    // was thought better of.
+    if(middleClicked && rect().contains(e->position().toPoint()))
+      middleClicked();
+  }
+
   void paintEvent(QPaintEvent *) override {
     QStylePainter painter(this);
     QStyleOptionToolButton option;
@@ -113,9 +139,19 @@ private:
 constexpr int kRecentFilesLimit = 10;
 constexpr const char *kRecentFilesKey = "recentFiles";
 
+// What the tests have revealInFileManager() do instead.
+std::function<void(const QString &)> &folderOpener() {
+  static std::function<void(const QString &)> function;
+  return function;
+}
+
 // Open the platform file manager with the file highlighted. Windows/macOS can
 // select the file itself; elsewhere we fall back to opening its folder.
 void revealInFileManager(const QString &path) {
+  if(folderOpener()) {
+    folderOpener()(path);
+    return;
+  }
   const QFileInfo info(path);
   // With the file gone there is nothing to point at, but the folder still
   // opens.
@@ -138,6 +174,11 @@ void revealInFileManager(const QString &path) {
 #endif
 }
 }  // namespace
+
+void MainWindow::setFolderOpener(
+    std::function<void(const QString &path)> opener) {
+  folderOpener() = std::move(opener);
+}
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   setWindowTitle(tr("mdv"));
@@ -333,7 +374,15 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   // message that would overwrite a temporary and never restore it; a normal
   // widget is merely hidden under any temporary message and reappears once
   // the menu closes.
-  m_statusButton = new PathButton(this);
+  auto *pathButton = new PathButton(this);
+  // The middle button opens the folder the document is in, as the menu's
+  // Open Containing Folder does, and like it only while there is one.
+  pathButton->middleClicked = [this] {
+    if(m_currentPath.isEmpty()) return;
+    if(!QFileInfo(m_currentPath).dir().exists()) return;
+    revealInFileManager(m_currentPath);
+  };
+  m_statusButton = pathButton;
   m_statusButton->setObjectName(QStringLiteral("documentPath"));
   m_statusButton->setText(tr("No file open."));
   m_statusButton->setEnabled(false);

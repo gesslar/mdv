@@ -76,9 +76,10 @@ Editor** and no **External editor** in Preferences.
   note where you are, or on an arrow to see the words it goes back to.
 - **Copy code:** point at a code block and click the button in its corner.
 - **Find the file:** the bottom left of the window shows where the document is
-  kept. Click it to copy that, or right-click it and choose **Open Containing
-  Folder**. In a narrow window its first folders are left out; what is copied
-  is always the whole of it.
+  kept. Click it to copy that. To open the folder it is in, click it with the
+  middle mouse button, or right-click it and choose **Open Containing Folder**.
+  In a narrow window its first folders are left out; what is copied is always
+  the whole of it.
 - **How long something is:** select some text, and the bottom right of the
   window shows how many words and characters it is, code included.
 
