@@ -37,6 +37,7 @@
 #include "DocumentHarness.h"
 #include "EditorArea.h"
 #include "EditorGroup.h"
+#include "ExternalEditor.h"
 #include "FilePath.h"
 #include "FindBar.h"
 #include "JumpScrollBar.h"
@@ -80,6 +81,9 @@ class TestMainWindow : public QObject {
   QString m_dir;
   int m_serial = 0;
   QPointer<MainWindow> m_window;
+  // The documents handed to the editor, and how it says that went.
+  QStringList m_edited;
+  ExternalEditor::Outcome m_editing;
 
   QString file(const QString &name, const QByteArray &content = QByteArray()) {
     return writeFile(m_dir, name,
@@ -183,6 +187,13 @@ class TestMainWindow : public QObject {
 private slots:
   void init() {
     resetState();
+    // No test in this file starts a real editor: this stands in for it.
+    m_edited.clear();
+    m_editing = {};
+    ExternalEditor::setOpener([this](const QString &path) {
+      m_edited << path;
+      return m_editing;
+    });
     m_dir = sandbox().path() + QStringLiteral("/window%1").arg(++m_serial);
     QDir().mkpath(m_dir);
   }
@@ -195,6 +206,7 @@ private slots:
       QTest::qFail(qPrintable(wrong), __FILE__, __LINE__);
     delete m_window;
     settle();
+    ExternalEditor::setOpener({});
     if(const QString wrong = documentsLeftOver(); !wrong.isEmpty())
       QTest::qFail(qPrintable(wrong), __FILE__, __LINE__);
   }
@@ -867,7 +879,7 @@ private slots:
         ++checked;
       }
     }
-    QCOMPARE(checked, 25);
+    QCOMPARE(checked, 26);
   }
 
   void preferencesCanBeOpenedFromTheKeyboard() {
@@ -1224,6 +1236,127 @@ private slots:
       }
     }
     QVERIFY(seen.size() >= 10);
+  }
+
+  // === Open in Editor ====================================================
+
+  void openInEditorNeedsAFileToEdit() {
+    QAction *edit = fileAction(QStringLiteral("Open in Editor"));
+    QVERIFY(edit);
+    QVERIFY(!edit->isEnabled());
+    DocumentView *doc = window()->openFile(file(QStringLiteral("a.md")));
+    QVERIFY(edit->isEnabled());
+    edit->trigger();
+    QCOMPARE(m_edited, QStringList{doc->filePath()});
+
+    // The help page is part of mdv, and not a file anyone can change.
+    window()->openFile(QStringLiteral(":/help/help.md"));
+    QVERIFY(!edit->isEnabled());
+    group()->setCurrentIndex(0);
+    QVERIFY(edit->isEnabled());
+    group()->closeTab(0);
+    group()->closeTab(0);
+    QVERIFY(!edit->isEnabled());
+  }
+
+  void ctrlShiftEOpensTheDocumentInTheEditor() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    DocumentView *b = window()->openFile(file(QStringLiteral("b.md")));
+    QTest::keyClick(window(), Qt::Key_E,
+                    Qt::ControlModifier | Qt::ShiftModifier);
+    QCOMPARE(m_edited, QStringList{b->filePath()});
+  }
+
+  void aMiddleClickOnThePageOpensItInTheEditor() {
+    DocumentView *doc = window()->openFile(file(QStringLiteral("a.md")));
+    QTest::qWait(50);
+    QWidget *page = browserOf(doc)->viewport();
+    QTest::mouseClick(page, Qt::MiddleButton, Qt::NoModifier,
+                      page->rect().center());
+    QCOMPARE(m_edited, QStringList{doc->filePath()});
+
+    // The other buttons are for other things.
+    QTest::mouseClick(page, Qt::LeftButton, Qt::NoModifier,
+                      page->rect().center());
+    QCOMPARE(m_edited.size(), 1);
+    // Pressed in one place and let go in another is not a click.
+    QTest::mousePress(page, Qt::MiddleButton, Qt::NoModifier, QPoint(20, 20));
+    QTest::mouseRelease(page, Qt::MiddleButton, Qt::NoModifier,
+                        QPoint(200, 200));
+    QCOMPARE(m_edited.size(), 1);
+  }
+
+  // The page clicked, which in a split window needn't be the one File ▸
+  // Open in Editor would take.
+  void aMiddleClickEditsThePageItIsOn() {
+    DocumentView *a = window()->openFile(file(QStringLiteral("a.md")));
+    actionFor(QKeySequence(QStringLiteral("Ctrl+\\")))->trigger();
+    settle();
+    DocumentView *b = window()->openFile(file(QStringLiteral("b.md")));
+    QTest::qWait(50);
+    QCOMPARE(area()->currentDocument(), b);
+    QWidget *page = browserOf(a)->viewport();
+    QTest::mouseClick(page, Qt::MiddleButton, Qt::NoModifier,
+                      page->rect().center());
+    QCOMPARE(m_edited, QStringList{a->filePath()});
+  }
+
+  void aMiddleClickOnTheHelpPageDoesNothing() {
+    DocumentView *help = window()->openFile(QStringLiteral(":/help/help.md"));
+    QTest::qWait(50);
+    QWidget *page = browserOf(help)->viewport();
+    QTest::mouseClick(page, Qt::MiddleButton, Qt::NoModifier,
+                      page->rect().center());
+    QVERIFY(m_edited.isEmpty());
+  }
+
+  // Saving in the editor is what changes the page: mdv is told nothing.
+  void theEditorsSavesShowOnThePage() {
+    const QString path = file(QStringLiteral("a.md"), "before\n");
+    DocumentView *doc = window()->openFile(path);
+    ExternalEditor::setOpener([](const QString &edited) {
+      writeFile(QFileInfo(edited).absolutePath(), QFileInfo(edited).fileName(),
+                "after\n");
+      return ExternalEditor::Outcome{};
+    });
+    QTest::keyClick(window(), Qt::Key_E,
+                    Qt::ControlModifier | Qt::ShiftModifier);
+    QTRY_VERIFY(browserOf(doc)->toPlainText().contains(QLatin1String("after")));
+  }
+
+  void anEditorThatDoesntStartIsReported_data() {
+    QTest::addColumn<int>("what");
+    QTest::addColumn<QString>("program");
+    QTest::addColumn<QString>("says");
+    QTest::newRow("none found")
+        << static_cast<int>(ExternalEditor::Outcome::NoneFound) << QString()
+        << QStringLiteral("couldn't find a program");
+    QTest::newRow("could not start")
+        << static_cast<int>(ExternalEditor::Outcome::CouldNotStart)
+        << QStringLiteral("no-such-editor")
+        << QStringLiteral("Couldn't start no-such-editor.");
+    // The system's editor may go without a name.
+    QTest::newRow("could not start, unnamed")
+        << static_cast<int>(ExternalEditor::Outcome::CouldNotStart) << QString()
+        << QStringLiteral("Couldn't start the editor.");
+  }
+  void anEditorThatDoesntStartIsReported() {
+    QFETCH(int, what);
+    QFETCH(QString, program);
+    QFETCH(QString, says);
+    window()->openFile(file(QStringLiteral("a.md")));
+    m_editing = {.what = static_cast<ExternalEditor::Outcome::What>(what),
+                 .program = program};
+    bool warned = false;
+    QString text;
+    answerNextMessageBox(QMessageBox::Ok, &warned, &text);
+    QTest::keyClick(window(), Qt::Key_E,
+                    Qt::ControlModifier | Qt::ShiftModifier);
+    QVERIFY(warned);
+    QVERIFY2(text.contains(says), qPrintable(text));
+    // And where to put it right.
+    QVERIFY2(text.contains(QLatin1String("External editor in Preferences")),
+             qPrintable(text));
   }
 
   // === How files arrive ==================================================

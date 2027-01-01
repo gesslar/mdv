@@ -467,6 +467,8 @@ qt_add_library(mdv_core OBJECT
     src/UserGrammars.h
     src/PreferencesDialog.cpp
     src/PreferencesDialog.h
+    src/ExternalEditor.cpp
+    src/ExternalEditor.h
     resources/resources.qrc
 )
 
@@ -488,6 +490,15 @@ if(WIN32)
     # titlebar opt-in. Ships with the OS since Vista; safe to link
     # unconditionally on Windows.
     target_link_libraries(mdv_core PUBLIC dwmapi)
+    # shlwapi: AssocQueryString, which says what Windows edits a kind of file
+    # with. shell32: ShellExecuteEx, which starts it. See src/ExternalEditor.cpp.
+    target_link_libraries(mdv_core PUBLIC shlwapi shell32)
+endif()
+
+if(APPLE)
+    # Launch Services, which says what app edits a kind of file. See
+    # src/ExternalEditor.cpp.
+    target_link_libraries(mdv_core PUBLIC "-framework CoreServices")
 endif()
 
 # Qt autogen is scoped to our own targets (rather than set globally) so the

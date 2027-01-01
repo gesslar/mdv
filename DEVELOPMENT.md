@@ -265,6 +265,7 @@ QT_QPA_PLATFORM=offscreen build/tests/tst_markdown slugs
 | `tst_mainwindow` | Title/status bar, zoom buttons, recent files, menus, shortcuts |
 | `tst_memory` | Doing the same thing hundreds of times: memory must not pile up |
 | `tst_preferences` | The Preferences dialog |
+| `tst_externaleditor` | Open in Editor: the command typed in Preferences, and finding the system's editor on Linux |
 | `tst_emoji` | The bundled emoji font (not built on macOS) |
 
 **Fixtures.** Most tests write their Markdown inline. Documents whose shape
@@ -761,6 +762,8 @@ src/                        # the app
   CodiconFont.{h,cpp}       # bundled icon font
   EmojiFont.{h,cpp}         # bundled emoji font (Windows and Linux)
   PreferencesDialog.{h,cpp} # theme picker/import + follow-system + font settings
+  ExternalEditor.{h,cpp}    # finds the system's editor, or the one named in
+                            # Preferences, and opens a document in it
 tests/                      # Qt Test suite (`make test`)
 resources/
   content/content.qss.template  # structural CSS for rendered markdown
@@ -795,7 +798,8 @@ Makefile.dist.windows
 ## Settings & state
 
 Preferences (theme selection, follow-system toggle, prose/mono fonts, outline
-and properties defaults, smooth jumping) and recent files persist via `QSettings`:
+and properties defaults, smooth jumping, the external editor) and recent files
+persist via `QSettings`:
 
 - **Linux**: `~/.config/gesslar/mdv.conf`
 - **Windows**: `HKEY_CURRENT_USER\Software\gesslar\mdv`

@@ -35,6 +35,9 @@ public:
   // Fill the screen with the current document's page, or go back.
   void setFullScreen(bool on);
 
+  // Open a file in a program that can change it, and say so if none starts.
+  void editFile(const QString &path);
+
 protected:
   void dragEnterEvent(QDragEnterEvent *e) override;
   void dropEvent(QDropEvent *e) override;
@@ -116,6 +119,9 @@ private:
   // Open Recent ▸ Reopen All (Ctrl+Shift+T). One lasting action, so its
   // shortcut works while the submenu (rebuilt on every show) is closed.
   QAction *m_reopenAllAction = nullptr;
+  // File ▸ Open in Editor, enabled while the document in front is a file.
+  // Not there at all where mdv can't start other programs.
+  QAction *m_editAction = nullptr;
   // View ▸ Reload, enabled while a document is open.
   QAction *m_reloadAction = nullptr;
   // View ▸ Full Screen, enabled while a document is open, and to leave it.

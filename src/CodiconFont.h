@@ -39,4 +39,5 @@ constexpr char16_t SymbolColor = 0xEB5C;
 constexpr char16_t Eye = 0xEA70;
 constexpr char16_t Folder = 0xEA83;
 constexpr char16_t Code = 0xEAC4;
+constexpr char16_t Edit = 0xEA73;
 }  // namespace Codicon

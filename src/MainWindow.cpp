@@ -19,6 +19,7 @@
 #include <QLocale>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QMimeData>
 #include <QPalette>
 #include <QProcess>
@@ -40,6 +41,7 @@
 #include "DocumentView.h"
 #include "EditorArea.h"
 #include "EditorGroup.h"
+#include "ExternalEditor.h"
 #include "FilePath.h"
 #include "FindBar.h"
 #include "Labels.h"
@@ -155,6 +157,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             openFile(path);
           });
 
+  // A middle click on a page asks for its document in an editor.
+  connect(m_area, &EditorArea::editRequested, this, &MainWindow::editFile);
+
   // Catch-all for drops that miss the EditorArea (menubar, status bar,
   // any chrome). Drops anywhere on the window get routed to the
   // currently active group via openFile().
@@ -182,6 +187,18 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   // was changed via openFile / Clear since the menu was last shown.
   connect(m_recentMenu, &QMenu::aboutToShow, this,
           &MainWindow::rebuildRecentMenu);
+
+  // mdv only shows a document. This hands it to a program that changes it;
+  // mdv then shows each save as it happens.
+  if(ExternalEditor::available()) {
+    m_editAction = fileMenu->addAction(tr("Open in &Editor"));
+    m_editAction->setShortcut(QKeySequence(tr("Ctrl+Shift+E")));
+    m_editAction->setEnabled(false);
+    connect(m_editAction, &QAction::triggered, this, [this] {
+      if(auto *doc = m_area->currentDocument(); doc && !doc->isBundled())
+        editFile(doc->filePath());
+    });
+  }
 
   fileMenu->addSeparator();
 
@@ -564,6 +581,29 @@ DocumentView *MainWindow::openFile(const QString &path) {
   return doc;
 }
 
+void MainWindow::editFile(const QString &path) {
+  if(!ExternalEditor::available()) return;
+  const ExternalEditor::Outcome outcome = ExternalEditor::open(path);
+  switch(outcome.what) {
+  case ExternalEditor::Outcome::Started:
+    break;
+  case ExternalEditor::Outcome::NoneFound:
+    QMessageBox::warning(
+        this, tr("Open in Editor"),
+        tr("mdv couldn't find a program to edit this document with.\n\n"
+           "Choose one under External editor in Preferences."));
+    break;
+  case ExternalEditor::Outcome::CouldNotStart:
+    QMessageBox::warning(
+        this, tr("Open in Editor"),
+        tr("Couldn't start %1.\n\n"
+           "Choose another program under External editor in Preferences.")
+            .arg(outcome.program.isEmpty() ? tr("the editor")
+                                           : outcome.program));
+    break;
+  }
+}
+
 void MainWindow::onCloseCurrentTab() {
   EditorGroup *group = m_area->activeGroup();
   if(!group || group->count() == 0) return;
@@ -733,6 +773,7 @@ void MainWindow::keyPressEvent(QKeyEvent *e) {
 void MainWindow::onCurrentDocumentChanged(DocumentView *doc) {
   if(m_fullScreenAction) m_fullScreenAction->setEnabled(doc || isFullScreen());
   m_reloadAction->setEnabled(doc != nullptr);
+  if(m_editAction) m_editAction->setEnabled(doc && !doc->isBundled());
   syncOutlineAction(doc);
   syncPinAction(doc);
   syncPropertiesAction(doc);

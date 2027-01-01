@@ -101,6 +101,10 @@ signals:
   // link was clicked and should open as a new tab.
   void openFileRequested(const QString &path);
 
+  // Re-emission of a contained document's editRequested: its page was
+  // clicked with the middle button.
+  void editRequested(const QString &path);
+
   // A contained document's pinned state changed. Surfaced so the window can
   // refresh menu/shortcut enable-state (bulk closes skip pinned tabs).
   void pinStateChanged();

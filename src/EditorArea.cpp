@@ -304,6 +304,7 @@ void EditorArea::registerGroup(EditorGroup *group) const {
   connect(group, &EditorGroup::filesDropped, this, &EditorArea::filesDropped);
   connect(group, &EditorGroup::openFileRequested, this,
           &EditorArea::openFileRequested);
+  connect(group, &EditorGroup::editRequested, this, &EditorArea::editRequested);
   connect(group, &EditorGroup::pinStateChanged, this,
           &EditorArea::pinStateChanged);
 }

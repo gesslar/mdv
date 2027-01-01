@@ -229,6 +229,10 @@ signals:
   // against this document's directory; the owner opens it as a new tab.
   void openFileRequested(const QString &path);
 
+  // The page was clicked with the middle button, which asks for the document
+  // in a program that can change it. Not sent for a page that isn't a file.
+  void editRequested(const QString &path);
+
 protected:
   // Intercept Ctrl+wheel on the browser viewport to zoom and then re-apply
   // heading sizes (which don't scale with the default font on their own).

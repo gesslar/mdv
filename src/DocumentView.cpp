@@ -194,6 +194,8 @@ public:
   // The link at a point, which is the one under it or a footnote's number
   // close by.
   std::function<QString(const QPoint &)> linkAt;
+  // The page was clicked with the middle button.
+  std::function<void()> middleClicked;
 
 protected:
   // What is copied, without mdv's own icons: a callout's and the Properties
@@ -272,15 +274,18 @@ protected:
     // A click beside a footnote's number is a click on it. Qt takes a click
     // on a link itself, and one that ends a selection is not a click.
     const QPoint pos = e->position().toPoint();
+    const bool inPlace = (pos - m_pressedAt).manhattanLength() <
+                         QApplication::startDragDistance();
     const bool beside = e->button() == Qt::LeftButton &&
-                        anchorAt(pos).isEmpty() &&
-                        (pos - m_pressedAt).manhattanLength() <
-                            QApplication::startDragDistance() &&
+                        anchorAt(pos).isEmpty() && inPlace &&
                         !textCursor().hasSelection();
     QTextBrowser::mouseReleaseEvent(e);
     if(beside)
       if(const QString link = linkAt(pos); !link.isEmpty())
         emit anchorClicked(QUrl(link));
+    // Qt has no use of its own for the middle button here: it pastes with
+    // it, and only into text that can be changed.
+    if(e->button() == Qt::MiddleButton && inPlace) middleClicked();
   }
 
   // Auto-scrolling past the edge of the view comes through here as well.
@@ -388,6 +393,10 @@ DocumentView::DocumentView(QWidget *parent) : QWidget(parent) {
   browser->barClicked = [this](const QPoint &pos) {
     if(isOnFootnotesBar(pos)) setFootnotesExpanded(!m_footnotesExpanded);
     else setPropertiesExpanded(!m_propertiesExpanded);
+  };
+  browser->middleClicked = [this] {
+    // Only a file on disk is there to edit: the help page isn't one.
+    if(!m_filePath.isEmpty() && !isBundled()) emit editRequested(m_filePath);
   };
   m_browser = browser;
   m_vbar = new JumpScrollBar(Qt::Vertical, m_browser);

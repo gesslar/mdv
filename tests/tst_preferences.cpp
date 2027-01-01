@@ -7,8 +7,10 @@
 #include <QDesktopServices>
 #include <QDialogButtonBox>
 #include <QFontComboBox>
+#include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QStackedWidget>
@@ -18,6 +20,7 @@
 #include "DocumentHarness.h"
 #include "EditorArea.h"
 #include "EditorGroup.h"
+#include "ExternalEditor.h"
 #include "MainWindow.h"
 #include "PreferencesDialog.h"
 #include "TestSupport.h"
@@ -127,10 +130,44 @@ QToolButton *toolButton(QWidget *dialog, const QString &tipStart,
   return nullptr;
 }
 
+// The box holding the program documents are edited with.
+QLineEdit *editorBox(QWidget *dialog) {
+  return dialog->findChild<QLineEdit *>(QStringLiteral("externalEditor"));
+}
+
+// The External editor page: which editor, and the command for a custom one.
+struct EditorControls {
+  QRadioButton *system = nullptr;
+  QRadioButton *custom = nullptr;
+  QLineEdit *box = nullptr;
+  QPushButton *browse = nullptr;
+  QLabel *help = nullptr;
+
+  explicit EditorControls(QWidget *d)
+      : system(d->findChild<QRadioButton *>(
+            QStringLiteral("externalEditorSystem"))),
+        custom(d->findChild<QRadioButton *>(
+            QStringLiteral("externalEditorCustom"))),
+        box(editorBox(d)), browse(d->findChild<QPushButton *>(
+                               QStringLiteral("externalEditorBrowse"))),
+        help(d->findChild<QLabel *>(QStringLiteral("externalEditorHelp"))) {}
+
+  bool complete() const { return system && custom && box && browse && help; }
+};
+
 // The box holding the custom content folder, and the buttons beside it.
 QLineEdit *folderBox(QWidget *dialog) {
   for(QLineEdit *e : dialog->findChildren<QLineEdit *>())
     if(e->toolTip().startsWith(QLatin1String("Where mdv keeps"))) return e;
+  return nullptr;
+}
+
+// The button beside it that chooses another folder. There is a "Browse..."
+// on the External editor page too, so its label doesn't tell them apart.
+QPushButton *folderBrowse(QWidget *dialog) {
+  for(QPushButton *b : dialog->findChildren<QPushButton *>())
+    if(b->toolTip().startsWith(QLatin1String("Choose a different folder")))
+      return b;
   return nullptr;
 }
 
@@ -193,6 +230,13 @@ class TestPreferences : public QObject {
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
   }
 
+  // Bring the External editor page, the last one, to the front.
+  void showEditorPage() {
+    auto *list = dialog()->findChild<QListWidget *>();
+    list->setCurrentRow(list->count() - 1);
+    QTest::qWait(20);
+  }
+
   QString themeFile(const QString &fileName, const QByteArray &json) {
     return writeFile(m_dir, fileName, json);
   }
@@ -225,14 +269,15 @@ private slots:
     QCOMPARE(names,
              (QStringList{QStringLiteral("Appearance"), QStringLiteral("View"),
                           QStringLiteral("Languages"),
-                          QStringLiteral("Custom content")}));
+                          QStringLiteral("Custom content"),
+                          QStringLiteral("External editor")}));
     QCOMPARE(pages->count(), list->count());
 
     // Each name is readable in full, and shows its own page.
     const Controls c(dialog());
     const QList<QWidget *> onPage{c.theme, c.smoothJumping,
                                   dialog()->findChild<QTableWidget *>(),
-                                  folderBox(dialog())};
+                                  folderBox(dialog()), editorBox(dialog())};
     QCOMPARE(list->currentRow(), 0);
     for(int i = 0; i < list->count(); ++i) {
       QVERIFY(list->visualItemRect(list->item(i)).width() >
@@ -887,7 +932,7 @@ private slots:
     const auto before = storedSettings();
     const Controls c(dialog());
     answerNextFileDialog(m_dir);
-    pushButton(dialog(), QStringLiteral("Browse..."))->click();
+    folderBrowse(dialog())->click();
     QCOMPARE(folderBox(dialog())->text(), QDir::toNativeSeparators(m_dir));
     QVERIFY(!itemsOf(c.theme).contains(QStringLiteral("night")));
     QCOMPARE(c.theme->currentData().toString(), QStringLiteral("suit-and-tie"));
@@ -1031,6 +1076,156 @@ private slots:
     toolButton(dialog(), QStringLiteral("Import"))->click();
     QVERIFY(QFile::exists(m_dir +
                           QStringLiteral("/new/themes/night.content.json")));
+  }
+
+  // === External editor ==================================================
+
+  // The system's editor, until the reader says otherwise.
+  void theSystemsEditorIsTheDefault() {
+    const EditorControls e(dialog());
+    QVERIFY(e.complete());
+    QVERIFY(e.system->isChecked());
+    QVERIFY(!e.custom->isChecked());
+    QVERIFY(e.system->text().startsWith(QLatin1String("Use system default")));
+    // The command is for a custom editor, and greyed without one.
+    QCOMPARE(e.box->text(), QString());
+    QVERIFY(!e.box->isEnabled());
+    QVERIFY(!e.browse->isEnabled());
+    QVERIFY(!e.help->isEnabled());
+    Controls(dialog()).ok->click();
+    QVERIFY(!QSettings().contains(ExternalEditor::customKey()));
+    QVERIFY(!QSettings().contains(ExternalEditor::commandKey()));
+  }
+
+  void choosingACustomEditorOpensItsCommand() {
+    const EditorControls e(dialog());
+    showEditorPage();
+    e.custom->click();
+    QVERIFY(e.box->isEnabled());
+    QVERIFY(e.browse->isEnabled());
+    QVERIFY(e.box->hasFocus());
+    e.system->click();
+    QVERIFY(!e.box->isEnabled());
+  }
+
+  void aCustomEditorIsSavedAndShownAgain() {
+    {
+      const EditorControls e(dialog());
+      e.custom->click();
+      e.box->setText(QStringLiteral("  code --reuse-window %f "));
+      Controls(dialog()).ok->click();
+    }
+    QVERIFY(QSettings().value(ExternalEditor::customKey()).toBool());
+    QCOMPARE(QSettings().value(ExternalEditor::commandKey()).toString(),
+             QStringLiteral("code --reuse-window %f"));
+    reopen();
+    const EditorControls e(dialog());
+    QVERIFY(e.custom->isChecked());
+    QVERIFY(e.box->isEnabled());
+    QCOMPARE(e.box->text(), QStringLiteral("code --reuse-window %f"));
+  }
+
+  // Back on the system's editor, the command is still there to come back to.
+  void theCommandIsKeptWhileTheSystemsEditorIsUsed() {
+    QSettings().setValue(ExternalEditor::customKey(), true);
+    QSettings().setValue(ExternalEditor::commandKey(), QStringLiteral("kate"));
+    reopen();
+    {
+      const EditorControls e(dialog());
+      e.system->click();
+      Controls(dialog()).ok->click();
+    }
+    QVERIFY(!QSettings().contains(ExternalEditor::customKey()));
+    QCOMPARE(QSettings().value(ExternalEditor::commandKey()).toString(),
+             QStringLiteral("kate"));
+    reopen();
+    const EditorControls e(dialog());
+    QVERIFY(e.system->isChecked());
+    QCOMPARE(e.box->text(), QStringLiteral("kate"));
+    QVERIFY(!e.box->isEnabled());
+  }
+
+  // There is nothing to start, so it is the system's editor after all.
+  void aCustomEditorWithNoCommandIsTheSystems() {
+    {
+      const EditorControls e(dialog());
+      e.custom->click();
+      e.box->setText(QStringLiteral("   "));
+      Controls(dialog()).ok->click();
+    }
+    QVERIFY(!QSettings().contains(ExternalEditor::customKey()));
+    QVERIFY(!QSettings().contains(ExternalEditor::commandKey()));
+    reopen();
+    QVERIFY(EditorControls(dialog()).system->isChecked());
+  }
+
+  void cancelForgetsAChangeOfEditor() {
+    {
+      const EditorControls e(dialog());
+      e.custom->click();
+      e.box->setText(QStringLiteral("kate"));
+      Controls(dialog()).cancel->click();
+    }
+    QVERIFY(!QSettings().contains(ExternalEditor::customKey()));
+    QVERIFY(!QSettings().contains(ExternalEditor::commandKey()));
+    reopen();
+    const EditorControls e(dialog());
+    QVERIFY(e.system->isChecked());
+    QCOMPARE(e.box->text(), QString());
+  }
+
+  // Under the command, where it can be read while typing.
+  void theEditorPageSaysHowToPlaceTheDocument() {
+    const EditorControls e(dialog());
+    showEditorPage();
+    e.custom->click();
+    QVERIFY(e.help->isVisible());
+    QVERIFY(e.help->text().contains(QLatin1String("%f")));
+    QVERIFY(e.help->text().contains(QLatin1String("code --reuse-window %f")));
+    // What a path with spaces in it needs, and an example written that way.
+    QVERIFY(e.help->text().contains(QLatin1String("put the path in quotes")));
+    QVERIFY(e.help->text().contains(QLatin1String("&quot; %f")));
+    QVERIFY(e.help->wordWrap());
+    // It runs from the box's left edge to the Browse button's right one,
+    // under both, and all of it shows as wrapped.
+    QVERIFY(e.help->geometry().top() >= e.box->geometry().bottom());
+    QCOMPARE(e.help->geometry().left(), e.box->geometry().left());
+    QCOMPARE(e.help->geometry().right(), e.browse->geometry().right());
+    QVERIFY(e.help->height() >= e.help->heightForWidth(e.help->width()));
+    // And the command is indented under its radio button.
+    QVERIFY(e.box->mapTo(dialog(), QPoint(0, 0)).x() >
+            e.custom->mapTo(dialog(), QPoint(0, 0)).x());
+    // It wraps to the room there is, and doesn't make the dialog wider to
+    // fit more on a line.
+    const int before = dialog()->sizeHint().width();
+    e.help->setText(QStringLiteral("many words ").repeated(200));
+    QCOMPARE(dialog()->sizeHint().width(), before);
+  }
+
+  // In quotes, spaces in it or not, so that it reads as one thing whatever
+  // is typed after it, and shows how a path is written.
+  void aBrowsedEditorGoesInTheBoxInQuotes() {
+    const EditorControls e(dialog());
+    e.custom->click();
+    const auto quoted = [](const QString &path) {
+      return QLatin1Char('"') + QDir::toNativeSeparators(path) +
+             QLatin1Char('"');
+    };
+    const QString plain = writeFile(m_dir, QStringLiteral("editor"), "x");
+    const QString spaced = writeFile(m_dir + QStringLiteral("/my programs"),
+                                     QStringLiteral("editor"), "x");
+    bool asked = false;
+    answerNextFileDialog(plain, &asked);
+    e.browse->click();
+    if(!asked) QSKIP("the file chooser could not be driven on this platform");
+    QCOMPARE(e.box->text(), quoted(plain));
+    answerNextFileDialog(spaced);
+    e.browse->click();
+    QCOMPARE(e.box->text(), quoted(spaced));
+    // Cancelling the choice leaves the box alone.
+    answerNextFileDialog(QString());
+    e.browse->click();
+    QCOMPARE(e.box->text(), quoted(spaced));
   }
 
   void theOpenButtonOpensTheFolder() {
