@@ -4,6 +4,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -44,47 +45,42 @@ struct SystemEditor {
 
 #ifdef Q_OS_WIN
 
-// One argument as Windows wants it written on a command line.
-QString quoted(const QString &argument) {
-  if(!argument.isEmpty() && !argument.contains(QLatin1Char(' ')) &&
-     !argument.contains(QLatin1Char('\t')) &&
-     !argument.contains(QLatin1Char('"')))
-    return argument;
-  // Backslashes count only before a quote, where each is written twice.
-  QString out(QLatin1Char('"'));
-  qsizetype slashes = 0;
-  for(const QChar c : argument) {
-    if(c == QLatin1Char('\\')) {
-      ++slashes;
-      continue;
-    }
-    if(c == QLatin1Char('"'))
-      out += QString(slashes * 2 + 1, QLatin1Char('\\'));
-    else out += QString(slashes, QLatin1Char('\\'));
-    out += c;
-    slashes = 0;
+// A program Windows knows by a name of its own, as "notepad++" is: it is
+// on no folder list, and says in the registry where it is.
+QString registeredProgram(const QString &name) {
+  const QString key =
+      name.contains(QLatin1Char('.')) ? name : name + QLatin1String(".exe");
+  for(const char *root : {"HKEY_CURRENT_USER", "HKEY_LOCAL_MACHINE"}) {
+    const QSettings registry(
+        QLatin1String(root) +
+            QLatin1String("\\Software\\Microsoft\\Windows\\CurrentVersion\\"
+                          "App Paths\\") +
+            key,
+        QSettings::NativeFormat);
+    QString path = registry.value(QStringLiteral(".")).toString().trimmed();
+    if(path.size() > 1 && path.startsWith(QLatin1Char('"')) &&
+       path.endsWith(QLatin1Char('"')))
+      path = path.mid(1, path.size() - 2);
+    if(path.isEmpty()) continue;
+    // It may be written with %ProgramFiles% and the like in it.
+    const std::wstring written = path.toStdWString();
+    std::wstring filled(32768, L'\0');
+    const DWORD length = ExpandEnvironmentStringsW(
+        written.c_str(), filled.data(), static_cast<DWORD>(filled.size()));
+    if(length > 0 && length <= filled.size())
+      path = QString::fromWCharArray(filled.c_str());
+    if(QFileInfo(path).isFile()) return QDir::toNativeSeparators(path);
   }
-  return out + QString(slashes * 2, QLatin1Char('\\')) + QLatin1Char('"');
+  return {};
 }
 
-// Start a program the way the Run box does. That finds what starting it
-// directly doesn't: a program known to Windows by its name alone, and a
-// script, which is how "code" is installed.
-bool startThroughShell(const Command &command) {
-  QStringList arguments;
-  for(const QString &argument : command.arguments)
-    arguments << quoted(argument);
-  const std::wstring program =
-      QDir::toNativeSeparators(command.program).toStdWString();
-  const std::wstring parameters =
-      arguments.join(QLatin1Char(' ')).toStdWString();
-  SHELLEXECUTEINFOW info = {};
-  info.cbSize = sizeof(info);
-  info.fMask = SEE_MASK_FLAG_NO_UI;  // mdv says so itself if it fails
-  info.lpFile = program.c_str();
-  info.lpParameters = parameters.c_str();
-  info.nShow = SW_SHOWNORMAL;
-  return ShellExecuteExW(&info) != FALSE;
+// cmd.exe, by its full path.
+QString commandInterpreter() {
+  std::wstring folder(MAX_PATH, L'\0');
+  const UINT length =
+      GetSystemDirectoryW(folder.data(), static_cast<UINT>(folder.size()));
+  if(length == 0 || length >= folder.size()) return {};
+  return QString::fromWCharArray(folder.c_str()) + QLatin1String("\\cmd.exe");
 }
 
 #endif
@@ -111,19 +107,42 @@ QProcessEnvironment environmentForOthers() {
 bool start(const Command &command) {
   if(command.program.isEmpty()) return false;
   QProcess process;
+#ifdef Q_OS_WIN
+  // Found here and started by its full path. Left to find it, Windows would
+  // look first in the folder mdv is running in, which can be the document's.
+  const QString program = locatedProgram(command.program);
+  if(program.isEmpty()) return false;
+  const QString kind = QFileInfo(program).suffix().toLower();
+  if(kind == QLatin1String("cmd") || kind == QLatin1String("bat")) {
+    // A script, which is how "code" is installed. cmd reads it, and reads
+    // what is handed to it too, so that is written for cmd.
+    const QString line = batchCommandLine(program, command.arguments);
+    const QString interpreter = commandInterpreter();
+    if(line.isEmpty() || interpreter.isEmpty()) return false;
+    process.setProgram(interpreter);
+    process.setNativeArguments(line);
+    // And no console window for it.
+    process.setCreateProcessArgumentsModifier(
+        [](QProcess::CreateProcessArguments *arguments) {
+          arguments->flags =
+              (arguments->flags & ~static_cast<DWORD>(CREATE_NEW_CONSOLE)) |
+              CREATE_NO_WINDOW;
+        });
+  } else {
+    process.setProgram(program);
+    process.setArguments(command.arguments);
+  }
+#else
   process.setProgram(command.program);
   process.setArguments(command.arguments);
+#endif
   process.setStandardInputFile(QProcess::nullDevice());
   process.setStandardOutputFile(QProcess::nullDevice());
   process.setStandardErrorFile(QProcess::nullDevice());
 #if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
   process.setProcessEnvironment(environmentForOthers());
 #endif
-#ifdef Q_OS_WIN
-  return process.startDetached() || startThroughShell(command);
-#else
   return process.startDetached();
-#endif
 }
 
 #if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
@@ -434,6 +453,92 @@ QString customKey() { return QStringLiteral("editor/custom"); }
 
 QString commandKey() { return QStringLiteral("editor/command"); }
 
+namespace {
+
+// One argument as cmd and a batch script take it. In quotes wherever it has
+// anything in it that cmd could read as its own: inside them "&", "^", "|"
+// and the rest are text. "%" is not, even there, so each is followed by a
+// variable that stands for nothing, which leaves cmd no pair of them to fill
+// in. That is how Rust's standard library and yt-dlp write it.
+QString batchArgument(const QString &argument) {
+  static const QLatin1String plain("#$*+-./:?@\\_");
+  bool quote = argument.isEmpty() || argument.endsWith(QLatin1Char('\\'));
+  for(const QChar c : argument) {
+    if(c.unicode() < 0x80 ? !(c.isLetterOrNumber() || plain.contains(c))
+                          : c.category() == QChar::Other_Control)
+      quote = true;
+  }
+  QString out;
+  if(quote) out += QLatin1Char('"');
+  // Backslashes count only before a quote, where each is written twice.
+  qsizetype slashes = 0;
+  for(const QChar c : argument) {
+    if(c == QLatin1Char('\\')) {
+      ++slashes;
+    } else {
+      if(c == QLatin1Char('"'))
+        out += QString(slashes, QLatin1Char('\\')) + QLatin1Char('"');
+      else if(c == QLatin1Char('%')) out += QLatin1String("%%cd:~,");
+      slashes = 0;
+    }
+    out += c;
+  }
+  if(quote) out += QString(slashes, QLatin1Char('\\')) + QLatin1Char('"');
+  return out;
+}
+
+}  // namespace
+
+QString batchCommandLine(const QString &script, const QStringList &arguments) {
+  // No file is called either of these, and neither can be written for cmd.
+  if(script.isEmpty() || script.contains(QLatin1Char('"')) ||
+     script.endsWith(QLatin1Char('\\')))
+    return {};
+  // /e:ON for the variable batchArgument() leans on, /v:OFF so that "!" is
+  // text, /d so that nothing set to run with every cmd runs with this one.
+  // cmd takes off the outermost pair of quotes and reads what is inside.
+  QString line =
+      QLatin1String("/e:ON /v:OFF /d /c \"\"") + script + QLatin1Char('"');
+  for(const QString &argument : arguments) {
+    // A line break would end the command, and what follows it would be run.
+    if(argument.contains(QLatin1Char('\r')) ||
+       argument.contains(QLatin1Char('\n')) || argument.contains(QChar(0)))
+      return {};
+    line += QLatin1Char(' ') + batchArgument(argument);
+  }
+  return line + QLatin1Char('"');
+}
+
+#ifdef Q_OS_WIN
+
+QString locatedProgram(const QString &typed) {
+  if(typed.isEmpty()) return {};
+  const bool path = typed.contains(QLatin1Char('/')) ||
+                    typed.contains(QLatin1Char('\\')) ||
+                    typed.contains(QLatin1Char(':'));
+  if(!path) {
+    // On the folder list, with the endings Windows tries, and never in the
+    // folder mdv happens to be running in.
+    const QString found = QStandardPaths::findExecutable(typed);
+    if(!found.isEmpty()) return QDir::toNativeSeparators(found);
+    return registeredProgram(typed);
+  }
+  // A path says where, in full: "tools\\ed.exe" would be looked for from
+  // wherever mdv is running.
+  if(!QDir::isAbsolutePath(typed)) return {};
+  if(QFileInfo(typed).isFile()) return QDir::toNativeSeparators(typed);
+  // "C:\\tools\\ed" for ed.cmd, as the Run box takes it.
+  const QStringList endings =
+      qEnvironmentVariable("PATHEXT", QStringLiteral(".COM;.EXE;.BAT;.CMD"))
+          .split(QLatin1Char(';'), Qt::SkipEmptyParts);
+  for(const QString &ending : endings)
+    if(QFileInfo(typed + ending).isFile())
+      return QDir::toNativeSeparators(typed + ending);
+  return {};
+}
+
+#endif
+
 Command fromText(const QString &typed, const QString &path) {
   const QString text = typed.trimmed();
   if(text.isEmpty()) return {};
@@ -460,13 +565,33 @@ Command fromText(const QString &typed, const QString &path) {
 #ifdef Q_OS_MACOS
   // An app is a folder, and "open" is what starts one.
   if(command.program.endsWith(QLatin1String(".app")) &&
-     QFileInfo(command.program).isDir()) {
-    command.arguments.prepend(command.program);
-    command.arguments.prepend(QStringLiteral("-a"));
-    command.program = QStringLiteral("/usr/bin/open");
-  }
+     QFileInfo(command.program).isDir())
+    return appCommand(command.program, command.arguments, document);
 #endif
   return command;
+}
+
+Command appCommand(const QString &app, const QStringList &arguments,
+                   const QString &document) {
+  // "open" takes the document as a file to open, and hands the app only
+  // what comes after "--args". Anything else before that it reads as an
+  // option of its own, and refuses.
+  QStringList documents;
+  QStringList options;
+  for(const QString &argument : arguments)
+    (argument == document ? documents : options) << argument;
+  Command command;
+  command.program = QStringLiteral("/usr/bin/open");
+  command.arguments = QStringList{QStringLiteral("-a"), app} + documents;
+  if(!options.isEmpty())
+    command.arguments << QStringLiteral("--args") << options;
+  return command;
+}
+
+QString customCommand() {
+  const QSettings settings;
+  if(!settings.value(customKey(), false).toBool()) return {};
+  return settings.value(commandKey()).toString().trimmed();
 }
 
 std::optional<QString> systemEditorName() {
@@ -477,10 +602,7 @@ std::optional<QString> systemEditorName() {
 
 Outcome open(const QString &path) {
   if(replacement()) return replacement()(path);
-  const QSettings settings;
-  const QString typed = settings.value(customKey(), false).toBool()
-                            ? settings.value(commandKey()).toString().trimmed()
-                            : QString();
+  const QString typed = customCommand();
   if(!typed.isEmpty()) {
     const Command command = fromText(typed, path);
     if(start(command)) return {};
@@ -630,11 +752,17 @@ QStringList associatedApps(const QString &mimeType, const DesktopDirs &dirs) {
                      .value(mimeType)));
       continue;
     }
-    const QStringList files = QDir(folder).entryList(
-        {QStringLiteral("*.desktop")}, QDir::Files, QDir::Name);
-    for(const QString &file : files)
+    // One in a folder inside is known by that folder's name, a dash, and
+    // its own: kde/write.desktop is kde-write.desktop.
+    QStringList files;
+    QDirIterator inside(folder, {QStringLiteral("*.desktop")}, QDir::Files,
+                        QDirIterator::Subdirectories);
+    while(inside.hasNext())
+      files << QDir(folder).relativeFilePath(inside.next());
+    files.sort();
+    for(const QString &file : std::as_const(files))
       if(typesOf(folder + QLatin1Char('/') + file).contains(mimeType))
-        add({file});
+        add({QString(file).replace(QLatin1Char('/'), QLatin1Char('-'))});
   }
   QStringList all = defaults + others;
   all.removeDuplicates();

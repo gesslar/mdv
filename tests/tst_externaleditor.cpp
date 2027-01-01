@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QTest>
 #include <QUrl>
 
@@ -206,6 +207,174 @@ private slots:
     QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(made), 10000);
   }
 
+  // How a script's command line is written for cmd, which runs on Windows
+  // alone but is text anywhere.
+  void aScriptsCommandLineIsWrittenForCmd_data() {
+    QTest::addColumn<QStringList>("arguments");
+    QTest::addColumn<QString>("written");
+    const auto row = [](const char *name, const QStringList &arguments,
+                        const char *written) {
+      QTest::newRow(name) << arguments << QString::fromLatin1(written);
+    };
+    // Plain words stay bare: a script may compare them as they are.
+    row("plain", {QStringLiteral("-n"), QStringLiteral("C:\\notes\\a.md")},
+        "-n C:\\notes\\a.md");
+    row("space", {QStringLiteral("C:\\my notes\\a.md")},
+        "\"C:\\my notes\\a.md\"");
+    row("ampersand", {QStringLiteral("C:\\n\\x&calc.exe&.md")},
+        "\"C:\\n\\x&calc.exe&.md\"");
+    row("caret, brackets", {QStringLiteral("a^b(c).md")}, "\"a^b(c).md\"");
+    row("variable", {QStringLiteral("100%TEMP%.md")},
+        "\"100%%cd:~,%TEMP%%cd:~,%.md\"");
+    row("empty", {QString()}, "\"\"");
+    row("ends in a backslash", {QStringLiteral("C:\\dir\\")},
+        "\"C:\\dir\\\\\"");
+    row("quotes", {QStringLiteral("say \"hi\"")}, "\"say \"\"hi\"\"\"");
+  }
+  void aScriptsCommandLineIsWrittenForCmd() {
+    QFETCH(QStringList, arguments);
+    QFETCH(QString, written);
+    QCOMPARE(ExternalEditor::batchCommandLine(
+                 QStringLiteral("C:\\my tools\\ed.cmd"), arguments),
+             QStringLiteral("/e:ON /v:OFF /d /c \"\"C:\\my tools\\ed.cmd\" ") +
+                 written + QLatin1Char('"'));
+  }
+
+  // A line break would end the command and start another.
+  void aScriptIsNotStartedOnWhatCantBeWrittenForCmd() {
+    const QString script = QStringLiteral("C:\\tools\\ed.cmd");
+    QCOMPARE(ExternalEditor::batchCommandLine(
+                 script, {QStringLiteral("a.md\ncalc.exe")}),
+             QString());
+    QCOMPARE(ExternalEditor::batchCommandLine(
+                 script, {QStringLiteral("a.md\rcalc.exe")}),
+             QString());
+    QCOMPARE(ExternalEditor::batchCommandLine(
+                 QStringLiteral("C:\\tools\\e\"d.cmd"), {}),
+             QString());
+  }
+
+#ifdef Q_OS_WIN
+  // A bare name is looked for on the folder list and nowhere else: not in
+  // the folder mdv is running in, which can be the document's own.
+  void aNameIsFoundOnTheFolderListAndNotBesideTheDocument() {
+    const QString listed = m_dir + QStringLiteral("/on the list");
+    const QString wanted = writeFile(
+        listed, QStringLiteral("mdv-test-editor.cmd"), "@copy NUL %1 >NUL\r\n");
+    writeFile(m_dir, QStringLiteral("mdv-test-planted.cmd"),
+              "@copy NUL %1 >NUL\r\n");
+    const QByteArray path = qgetenv("PATH");
+    qputenv("PATH",
+            QDir::toNativeSeparators(listed).toLocal8Bit() + ';' + path);
+    const QString before = QDir::currentPath();
+    QVERIFY(QDir::setCurrent(m_dir));
+    const QString found =
+        ExternalEditor::locatedProgram(QStringLiteral("mdv-test-editor"));
+    const QString planted =
+        ExternalEditor::locatedProgram(QStringLiteral("mdv-test-planted"));
+    const QString made = m_dir + QStringLiteral("/made.md");
+    useCustom(QStringLiteral("mdv-test-planted %f"));
+    const Outcome::What refused = ExternalEditor::open(made).what;
+    QTest::qWait(500);
+    const bool plantedRan = QFile::exists(made);
+    useCustom(QStringLiteral("mdv-test-editor %f"));
+    const Outcome::What started = ExternalEditor::open(made).what;
+    QVERIFY(QDir::setCurrent(before));
+    qputenv("PATH", path);
+
+    QCOMPARE(found, QDir::toNativeSeparators(wanted));
+    QCOMPARE(planted, QString());
+    QCOMPARE(refused, Outcome::CouldNotStart);
+    QVERIFY(!plantedRan);
+    QCOMPARE(started, Outcome::Started);
+    QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(made), 10000);
+  }
+
+  void aProgramsPathIsTakenAsItStands() {
+    const QString script = writeFile(m_dir + QStringLiteral("/my tools"),
+                                     QStringLiteral("ed.cmd"), "@rem\r\n");
+    const QString native = QDir::toNativeSeparators(script);
+    QCOMPARE(ExternalEditor::locatedProgram(native), native);
+    // Without its ending, as the Run box takes it. Windows lists the
+    // endings in capitals, and doesn't tell the two apart.
+    QCOMPARE(ExternalEditor::locatedProgram(native.chopped(4)).toLower(),
+             native.toLower());
+    QCOMPARE(ExternalEditor::locatedProgram(native + QStringLiteral("x")),
+             QString());
+    // Not a full path: from where it would be looked for is anyone's guess.
+    const QString before = QDir::currentPath();
+    QVERIFY(QDir::setCurrent(m_dir));
+    const QString relative =
+        ExternalEditor::locatedProgram(QStringLiteral("my tools\\ed.cmd"));
+    QVERIFY(QDir::setCurrent(before));
+    QCOMPARE(relative, QString());
+  }
+
+  // "notepad++" is on no folder list: it says in the registry where it is.
+  void aNameAProgramRegisteredIsFound() {
+    const QString paths = QStringLiteral(
+        "HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\"
+        "App Paths");
+    const QSettings registry(paths, QSettings::NativeFormat);
+    for(const QString &name : registry.childGroups()) {
+      if(!name.endsWith(QLatin1String(".exe"), Qt::CaseInsensitive)) continue;
+      // One that only the registry knows, so that this is what found it.
+      if(!QStandardPaths::findExecutable(name).isEmpty()) continue;
+      QString path = registry.value(name + QStringLiteral("/.")).toString();
+      if(path.contains(QLatin1Char('%')) || path.isEmpty()) continue;
+      path.remove(QLatin1Char('"'));
+      if(!QFileInfo(path).isFile()) continue;
+      QCOMPARE(ExternalEditor::locatedProgram(name.chopped(4)).toLower(),
+               QDir::toNativeSeparators(path).toLower());
+      return;
+    }
+    QSKIP("no program on this system is known by name alone");
+  }
+
+  // "code" on Windows is a script, and a script is read by cmd, to which
+  // "&", "%" and more mean something. A document can be called anything a
+  // file can, and its name is still only a name: the script is handed it
+  // whole, and nothing in it is run.
+  void aScriptIsHandedADocumentsNameWhatevertIsCalled_data() {
+    QTest::addColumn<QString>("name");
+    const auto row = [](const char *name) {
+      QTest::newRow(name) << QString::fromLatin1(name);
+    };
+    row("plain.md");
+    row("R&D.md");
+    row("two words & more.md");
+    // Would make a folder called "pwned" where mdv is running.
+    row("x&md;pwned&.md");
+    row("%OS%&md;pwned&.md");
+    row("100%TEMP%.md");
+    row("50%.md");
+    row("a^b.md");
+    row("(notes).md");
+    row("!TEMP!.md");
+    row("a,b;c=d.md");
+    row("it's.md");
+  }
+  void aScriptIsHandedADocumentsNameWhatevertIsCalled() {
+    QFETCH(QString, name);
+    const QString editor =
+        writeFile(m_dir + QStringLiteral("/programs"),
+                  QStringLiteral("make-it.cmd"), "@copy NUL %1 >NUL\r\n");
+    const QString made = m_dir + QLatin1Char('/') + name;
+    const QString before = QDir::currentPath();
+    QVERIFY(QDir::setCurrent(m_dir));
+    useCustom(QDir::toNativeSeparators(editor) + QStringLiteral(" %f"));
+    const Outcome::What what = ExternalEditor::open(made).what;
+    QTest::qWait(1500);  // time for anything in the name to be run, too
+    QVERIFY(QDir::setCurrent(before));
+    QCOMPARE(what, Outcome::Started);
+    QVERIFY2(!QFileInfo::exists(m_dir + QStringLiteral("/pwned")),
+             "part of the document's name was run as a command");
+    QVERIFY(QFile::exists(made));
+    // And by the name it has, not one with a variable filled in.
+    QVERIFY(QDir(m_dir).entryList(QDir::Files).contains(name));
+  }
+#endif
+
   // The real thing, with a program every system has standing in for the
   // editor: it makes the file it is handed.
   void theTypedProgramIsStartedOnTheDocument() {
@@ -221,26 +390,42 @@ private slots:
   }
 
   // The command stays in Preferences while the system's editor is in use,
-  // and starts nothing then.
-  void aCommandNotInUseIsNotStarted() {
-    const QString made = m_dir + QStringLiteral("/made.md");
-#ifdef Q_OS_WIN
-    QSettings().setValue(ExternalEditor::commandKey(),
-                         QStringLiteral("cmd /c copy NUL"));
-#else
-    QSettings().setValue(ExternalEditor::commandKey(), QStringLiteral("touch"));
-#endif
-    // Whatever the system has is not to be started by a test either: only
-    // how far open() gets is looked at.
-    QStringList asked;
-    ExternalEditor::setOpener([&asked](const QString &path) {
-      asked << path;
-      return Outcome{};
-    });
-    ExternalEditor::open(made);
-    ExternalEditor::setOpener({});
-    QTest::qWait(200);
-    QVERIFY(!QFile::exists(made));
+  // and is not the one to start then.
+  void aCommandIsInUseOnlyWhileACustomEditorIsChosen() {
+    QCOMPARE(ExternalEditor::customCommand(), QString());
+    QSettings().setValue(ExternalEditor::commandKey(), QStringLiteral("kate"));
+    QCOMPARE(ExternalEditor::customCommand(), QString());
+    QSettings().setValue(ExternalEditor::customKey(), true);
+    QCOMPARE(ExternalEditor::customCommand(), QStringLiteral("kate"));
+    QSettings().setValue(ExternalEditor::commandKey(), QStringLiteral("  "));
+    QCOMPARE(ExternalEditor::customCommand(), QString());
+    QSettings().setValue(ExternalEditor::customKey(), false);
+    QSettings().setValue(ExternalEditor::commandKey(), QStringLiteral("kate"));
+    QCOMPARE(ExternalEditor::customCommand(), QString());
+  }
+
+  // A Mac app is started through "open", which opens the document and
+  // hands the app only what follows "--args".
+  void aMacAppGetsItsOptionsAfterTheDocument() {
+    const QString app = QStringLiteral("/Applications/My Editor.app");
+    const QString doc = QStringLiteral("/notes/to do.md");
+    const QString open = QStringLiteral("/usr/bin/open");
+    const QString a = QStringLiteral("-a");
+    Command got = ExternalEditor::appCommand(app, {doc}, doc);
+    QCOMPARE(got.program, open);
+    QCOMPARE(got.arguments, (QStringList{a, app, doc}));
+    // Wherever the document was asked for, it is what "open" opens.
+    got = ExternalEditor::appCommand(
+        app, {QStringLiteral("--reuse-window"), doc, QStringLiteral("-w")},
+        doc);
+    QCOMPARE(got.arguments, (QStringList{a, app, doc, QStringLiteral("--args"),
+                                         QStringLiteral("--reuse-window"),
+                                         QStringLiteral("-w")}));
+    // Inside an option, it is the app's to read.
+    const QString option = QStringLiteral("--file=") + doc;
+    got = ExternalEditor::appCommand(app, {option}, doc);
+    QCOMPARE(got.arguments,
+             (QStringList{a, app, QStringLiteral("--args"), option}));
   }
 
   void aProgramThatIsntThereIsReported() {
@@ -442,10 +627,23 @@ private slots:
               "text/markdown=unwanted.desktop;\n"
               "[Removed Associations]\n"
               "text/markdown=unwanted.desktop;\n");
+    const QStringList apps =
+        ExternalEditor::associatedApps(QStringLiteral("text/markdown"), dirs());
+    QVERIFY(!apps.isEmpty());
+    QCOMPARE(apps.constFirst(), QStringLiteral("unwanted.desktop"));
+  }
+
+  // Where the system has gathered no list of what opens what, each program
+  // is asked, those in folders inside too.
+  void withNoListGatheredProgramsInFoldersInsideAreFoundToo() {
+    install(QStringLiteral("kde/write.desktop"),
+            QStringLiteral("text/markdown;"), QStringLiteral("TextEditor;"));
+    install(QStringLiteral("plain.desktop"), QStringLiteral("text/plain;"),
+            QStringLiteral("TextEditor;"));
     QCOMPARE(
-        ExternalEditor::associatedApps(QStringLiteral("text/markdown"), dirs())
-            .first(),
-        QStringLiteral("unwanted.desktop"));
+        ExternalEditor::associatedApps(QStringLiteral("text/markdown"), dirs()),
+        QStringList{QStringLiteral("kde-write.desktop")});
+    QCOMPARE(editorFor(), QStringLiteral("write"));
   }
 
   // === Which of them is the editor =======================================

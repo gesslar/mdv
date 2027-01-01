@@ -46,6 +46,31 @@ QString commandKey();
 // is always one argument, whatever its path and with quotes or without.
 Command fromText(const QString &typed, const QString &path);
 
+// The custom command in use: what was typed in Preferences, or empty while
+// the system's editor is the one chosen, whatever is kept there.
+QString customCommand();
+
+// What starts a Mac app on a document with some options, through "open":
+// the document is what "open" is to open, and the options go to the app.
+// <arguments> is a command's, with the document where it was asked for.
+Command appCommand(const QString &app, const QStringList &arguments,
+                   const QString &document);
+
+// What follows "cmd.exe" on the command line that runs a batch script (.cmd
+// or .bat) on some arguments. cmd reads that line before the script does,
+// and "&", "%", "^" and more mean something to it, so it is written for each
+// argument to reach the script as it is, a document's name included. Empty
+// if that can't be done: an argument with a line break in it.
+QString batchCommandLine(const QString &script, const QStringList &arguments);
+
+#ifdef Q_OS_WIN
+// Where the program that a typed command names is, by its full path: a path
+// as it stands, and a bare name on the folder list (PATH) or among the
+// programs Windows knows by name. Never in the folder mdv happens to be
+// running in. Empty if it isn't found.
+QString locatedProgram(const QString &typed);
+#endif
+
 // The system's editor by name ("KWrite", "Notepad"), for Preferences to show.
 // Nothing if it has none, and empty for one that goes without a name.
 std::optional<QString> systemEditorName();
