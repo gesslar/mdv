@@ -112,7 +112,8 @@ open another one, and `Ctrl+T` brings back the one you closed.
 ## Change how it looks
 
 Choose **File → Preferences**, or press `Ctrl+,`, to pick a theme and fonts. On a
-Mac, it is in the **mdv** menu. mdv follows your system's light or dark setting,
+Mac, it is in the **mdv** menu. Inside it, `Ctrl+Tab` goes to the next page and
+`Ctrl+Shift+Tab` to the one before. mdv follows your system's light or dark setting,
 with one theme for each. Turn off **Follow system color scheme** to use one
 theme all the time.
 

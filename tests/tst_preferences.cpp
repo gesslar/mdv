@@ -302,6 +302,105 @@ private slots:
 #endif
   }
 
+  // KDE's keys for the next and the previous pane are Ctrl+PgDown and
+  // Ctrl+], with no Ctrl+Tab. Whatever the system has, Ctrl+Tab is there, and
+  // the system's own come first.
+  void ctrlTabGoesThroughThePagesWhateverTheSystemsKeysAre() {
+    const QKeySequence bracket(QStringLiteral("Ctrl+]"));
+    const QKeySequence pageDown(QStringLiteral("Ctrl+PgDown"));
+    const QList<QKeySequence> forward =
+        PreferencesDialog::pageKeys(+1, {pageDown, bracket});
+    QCOMPARE(forward.value(0), pageDown);
+    QCOMPARE(forward.value(1), bracket);
+    QCOMPARE(forward.count(pageDown), 1);
+    const QList<QKeySequence> back = PreferencesDialog::pageKeys(-1, {});
+#ifdef Q_OS_MACOS
+    const Qt::Modifier with = Qt::META;
+#else
+    const Qt::Modifier with = Qt::CTRL;
+#endif
+    QVERIFY(forward.contains(QKeySequence(with | Qt::Key_Tab)));
+    // Both spellings: a real press on X11 answers to the first alone, and
+    // one sent by a test to the second.
+    QVERIFY(back.contains(QKeySequence(with | Qt::SHIFT | Qt::Key_Tab)));
+    QVERIFY(back.contains(QKeySequence(with | Qt::SHIFT | Qt::Key_Backtab)));
+    QVERIFY(back.contains(QKeySequence(Qt::CTRL | Qt::Key_PageUp)));
+    QVERIFY(!back.contains(pageDown));
+  }
+
+  // The system's keys for the next and the previous pane, Ctrl+Tab, and
+  // mdv's own for the next and the previous tab, go from page to page.
+  void thePagesCanBeGoneThroughByKeyboard_data() {
+    QTest::addColumn<QKeySequence>("next");
+    QTest::addColumn<QKeySequence>("previous");
+    const auto first = [](QKeySequence::StandardKey key) {
+      const QList<QKeySequence> keys = QKeySequence::keyBindings(key);
+      return keys.isEmpty() ? QKeySequence() : keys.constFirst();
+    };
+    QTest::newRow("the system's")
+        << first(QKeySequence::NextChild) << first(QKeySequence::PreviousChild);
+    QTest::newRow("mdv's") << QKeySequence(QStringLiteral("Ctrl+PgDown"))
+                           << QKeySequence(QStringLiteral("Ctrl+PgUp"));
+#ifdef Q_OS_MACOS
+    QTest::newRow("control and Tab")
+        << QKeySequence(Qt::META | Qt::Key_Tab)
+        << QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Backtab);
+#else
+    QTest::newRow("Ctrl+Tab")
+        << QKeySequence(Qt::CTRL | Qt::Key_Tab)
+        << QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Backtab);
+#endif
+  }
+  void thePagesCanBeGoneThroughByKeyboard() {
+    QFETCH(QKeySequence, next);
+    QFETCH(QKeySequence, previous);
+    if(next.isEmpty() || previous.isEmpty())
+      QSKIP("this system has no keys of its own for it");
+    auto *list = dialog()->findChild<QListWidget *>();
+    auto *pages = dialog()->findChild<QStackedWidget *>();
+    const int count = list->count();
+    QVERIFY(count > 2);
+    QCOMPARE(list->currentRow(), 0);
+    for(int page = 1; page < count; ++page) {
+      QTest::keySequence(dialog(), next);
+      QCOMPARE(list->currentRow(), page);
+      QCOMPARE(pages->currentIndex(), page);
+    }
+    // After the last page comes the first, and before the first the last.
+    QTest::keySequence(dialog(), next);
+    QCOMPARE(list->currentRow(), 0);
+    QTest::keySequence(dialog(), previous);
+    QCOMPARE(list->currentRow(), count - 1);
+    QTest::keySequence(dialog(), previous);
+    QCOMPARE(list->currentRow(), count - 2);
+    QCOMPARE(pages->currentIndex(), count - 2);
+  }
+
+  // Wherever the keyboard is: in a box, a list or the table. It is not left
+  // on a page that has gone out of sight.
+  void thePageKeysWorkFromInsideAPage() {
+    auto *list = dialog()->findChild<QListWidget *>();
+    auto *pages = dialog()->findChild<QStackedWidget *>();
+    const QKeySequence next(QStringLiteral("Ctrl+PgDown"));
+    const Controls c(dialog());
+    const QList<QWidget *> onPage{c.theme, c.smoothJumping,
+                                  dialog()->findChild<QTableWidget *>(),
+                                  folderBox(dialog())};
+    for(int page = 0; page < onPage.size(); ++page) {
+      list->setCurrentRow(page);
+      onPage.at(page)->setFocus();
+      QTRY_VERIFY(onPage.at(page)->hasFocus());
+      QTest::keySequence(onPage.at(page), next);
+      QCOMPARE(list->currentRow(), page + 1);
+      QVERIFY(!pages->isAncestorOf(QApplication::focusWidget()));
+      QVERIFY(list->hasFocus());
+    }
+    // On a button under the pages, it stays there.
+    c.ok->setFocus();
+    QTest::keySequence(c.ok, next);
+    QVERIFY(c.ok->hasFocus());
+  }
+
   void okSavesChangesFromEveryPage() {
     const Controls c(dialog());
     auto *list = dialog()->findChild<QListWidget *>();
