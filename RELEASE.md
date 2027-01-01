@@ -221,7 +221,7 @@ which reads the installer, copies the rest of the manifest from the newest
 version winget has, sets the release page as the release notes link, and
 opens the pull request from the fork `gesslar/winget-pkgs`. Microsoft's
 checks and a moderator merge it later; the job does not wait for that, and the
-run's notice links to the pull request.
+run's summary links to the pull request.
 
 To change what winget shows for mdv (description, tags, installer switches),
 edit the manifest in a pull request to winget-pkgs. The next release copies
