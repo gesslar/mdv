@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <optional>
 
 #include <QList>
@@ -24,6 +25,10 @@ public:
   // and its code points after that where they differ from its characters.
   // Nothing with nothing selected.
   static QString countsText(const std::optional<mdv::TextCount> &selection);
+
+  // For the tests: what opening a document's folder does in place of
+  // starting the file manager. An empty function puts the real thing back.
+  static void setFolderOpener(std::function<void(const QString &path)> opener);
 
   explicit MainWindow(QWidget *parent = nullptr);
   ~MainWindow() override;

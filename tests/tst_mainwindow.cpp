@@ -84,6 +84,8 @@ class TestMainWindow : public QObject {
   // The documents handed to the editor, and how it says that went.
   QStringList m_edited;
   ExternalEditor::Outcome m_editing;
+  // The documents whose folder was asked for.
+  QStringList m_foldersOpened;
 
   QString file(const QString &name, const QByteArray &content = QByteArray()) {
     return writeFile(m_dir, name,
@@ -194,6 +196,11 @@ private slots:
       m_edited << path;
       return m_editing;
     });
+    // Nor a file manager.
+    m_foldersOpened.clear();
+    MainWindow::setFolderOpener([this](const QString &path) {
+      m_foldersOpened << path;
+    });
     m_dir = sandbox().path() + QStringLiteral("/window%1").arg(++m_serial);
     QDir().mkpath(m_dir);
   }
@@ -207,6 +214,7 @@ private slots:
     delete m_window;
     settle();
     ExternalEditor::setOpener({});
+    MainWindow::setFolderOpener({});
     if(const QString wrong = documentsLeftOver(); !wrong.isEmpty())
       QTest::qFail(qPrintable(wrong), __FILE__, __LINE__);
   }
@@ -311,6 +319,56 @@ private slots:
     });
     emit statusButton() -> customContextMenuRequested(QPoint(5, 5));
     return enabled;
+  }
+
+  // The middle button on the path opens the folder the document is in.
+  void aMiddleClickOnThePathOpensItsFolder() {
+    DocumentView *doc = window()->openFile(file(QStringLiteral("a.md")));
+    window()->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window()));
+    QGuiApplication::clipboard()->setText(QStringLiteral("untouched"));
+    QTest::mouseClick(statusButton(), Qt::MiddleButton, {}, QPoint(5, 5));
+    QCOMPARE(m_foldersOpened,
+             QStringList{QDir::toNativeSeparators(doc->filePath())});
+    // And does nothing else: the path is not copied.
+    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("untouched"));
+
+    // The left button still copies, and opens nothing.
+    m_foldersOpened.clear();
+    QTest::mouseClick(statusButton(), Qt::LeftButton, {}, QPoint(5, 5));
+    QCOMPARE(QGuiApplication::clipboard()->text(),
+             QDir::toNativeSeparators(doc->filePath()));
+    QVERIFY(m_foldersOpened.isEmpty());
+  }
+
+  // Pressed on the path and let go somewhere else, it was thought better of.
+  void aMiddleClickLetGoOffThePathOpensNothing() {
+    window()->openFile(file(QStringLiteral("a.md")));
+    window()->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window()));
+    QTest::mousePress(statusButton(), Qt::MiddleButton, {}, QPoint(5, 5));
+    QTest::mouseRelease(statusButton(), Qt::MiddleButton, {}, QPoint(5, -200));
+    QVERIFY(m_foldersOpened.isEmpty());
+  }
+
+  // As in the menu: no document, no folder; the Help page has none either;
+  // and a folder that has gone can't be opened.
+  void aMiddleClickOnThePathNeedsAFolderToOpen() {
+    window()->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window()));
+    QTest::mouseClick(statusButton(), Qt::MiddleButton, {}, QPoint(5, 5));
+    QVERIFY(m_foldersOpened.isEmpty());
+
+    window()->openFile(QStringLiteral(":/help/help.md"));
+    QTest::mouseClick(statusButton(), Qt::MiddleButton, {}, QPoint(5, 5));
+    QVERIFY(m_foldersOpened.isEmpty());
+
+    const QString folder = m_dir + QStringLiteral("/going");
+    window()->openFile(writeFile(folder, QStringLiteral("b.md"), "# b\n"));
+    QVERIFY(QDir(folder).removeRecursively());
+    QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(folder), 3000);
+    QTest::mouseClick(statusButton(), Qt::MiddleButton, {}, QPoint(5, 5));
+    QVERIFY(m_foldersOpened.isEmpty());
   }
 
   // On its own, a document has no tab to turn red.
