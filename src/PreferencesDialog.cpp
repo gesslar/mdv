@@ -29,6 +29,7 @@
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSettings>
+#include <QShortcut>
 #include <QSizePolicy>
 #include <QSpinBox>
 #include <QStackedWidget>
@@ -117,6 +118,53 @@ QVBoxLayout *PreferencesDialog::addPage(char16_t glyph, const QString &name) {
   layout->addSpacing(6);
   m_pages->addWidget(page);
   return layout;
+}
+
+QList<QKeySequence>
+PreferencesDialog::pageKeys(int step, const QList<QKeySequence> &systems) {
+  // The system's own keys for the next and the previous pane of a window
+  // come first, then the ones people reach for there, which the system
+  // doesn't always name, and the keys that go from tab to tab in mdv's own
+  // window.
+  const bool forward = step > 0;
+#ifdef Q_OS_MACOS
+  // A Mac's way from tab to tab is Command with } and {, and that is all
+  // that is added for it: Command with Tab goes from app to app.
+  const QList<QKeySequence> always{
+      QKeySequence(Qt::CTRL |
+                   (forward ? Qt::Key_BraceRight : Qt::Key_BraceLeft)),
+      QKeySequence(Qt::CTRL | (forward ? Qt::Key_PageDown : Qt::Key_PageUp))};
+#else
+  // Ctrl+Tab, which KDE leaves out: its own are Ctrl+PgDown and Ctrl+].
+  //
+  // Going back it is spelled twice. Shift with Tab arrives as Backtab, and
+  // what a key press is matched against differs: on X11 it is Ctrl+Shift+Tab
+  // and never Ctrl+Shift+Backtab, though that is the spelling Qt gives for
+  // the previous pane, and the one a test can send.
+  const QList<QKeySequence> always =
+      forward ? QList<QKeySequence>{QKeySequence(Qt::CTRL | Qt::Key_Tab),
+                                    QKeySequence(Qt::CTRL | Qt::Key_PageDown)}
+              : QList<QKeySequence>{
+                    QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Tab),
+                    QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Backtab),
+                    QKeySequence(Qt::CTRL | Qt::Key_PageUp)};
+#endif
+  QList<QKeySequence> keys = systems;
+  for(const QKeySequence &key : always)
+    if(!keys.contains(key)) keys << key;
+  return keys;
+}
+
+void PreferencesDialog::stepPage(int step) {
+  const int count = m_pageList->count();
+  if(count < 2) return;
+  // What has the keyboard may be on the page that is about to go out of
+  // sight. The list of pages takes it: from there Tab goes into the new one.
+  if(const QWidget *focused = focusWidget();
+     focused && m_pages->isAncestorOf(focused))
+    m_pageList->setFocus(Qt::ShortcutFocusReason);
+  // Round the ends: after the last page comes the first.
+  m_pageList->setCurrentRow((m_pageList->currentRow() + step + count) % count);
 }
 
 void PreferencesDialog::refreshPageList() {
@@ -545,6 +593,24 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
   m_pageList->setFixedWidth(widest + kPageIconSize + 64);
   refreshPageList();
   m_pageList->setCurrentRow(0);
+
+  // From page to page by keyboard, forwards and back.
+  for(const int step : {+1, -1}) {
+    auto *shortcut = new QShortcut(this);
+    shortcut->setKeys(pageKeys(
+        step,
+        QKeySequence::keyBindings(step > 0 ? QKeySequence::NextChild
+                                           : QKeySequence::PreviousChild)));
+    shortcut->setContext(Qt::WindowShortcut);
+    connect(shortcut, &QShortcut::activated, this, [this, step] {
+      stepPage(step);
+    });
+    // Where one press answers to two of its spellings, it is told of that
+    // and not of the press. They are all this one's, and mean the same.
+    connect(shortcut, &QShortcut::activatedAmbiguously, this, [this, step] {
+      stepPage(step);
+    });
+  }
 
   // === Buttons ===
   auto *buttons =

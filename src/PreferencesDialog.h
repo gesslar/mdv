@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QDialog>
+#include <QKeySequence>
+#include <QList>
 #include <QString>
 #include <array>
 
@@ -39,6 +41,12 @@ public:
   // into the next opening.
   void reload();
 
+  // The keys that go to the next page (step +1) or the one before (-1):
+  // the system's own for it, which are passed in, and the ones that work
+  // everywhere whatever the system has.
+  static QList<QKeySequence> pageKeys(int step,
+                                      const QList<QKeySequence> &systems);
+
 signals:
   // Emitted after the user clicks Apply or OK and the new values have
   // been persisted to QSettings. MainWindow listens to this and
@@ -65,6 +73,8 @@ private:
   QVBoxLayout *addPage(char16_t glyph, const QString &name);
   // Color the list at the side from the system palette.
   void refreshPageList();
+  // Show the page after this one (+1) or before it (-1), round the ends.
+  void stepPage(int step);
   // Write the help under the editor's command, in the palette's colors.
   void refreshEditorHelp();
 
