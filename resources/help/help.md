@@ -19,7 +19,8 @@ or `[!CAUTION]` shows as a callout, the way GitHub shows it.
 - Start mdv with file names: `mdv notes.md todo.md`.
 
 **File → Open Recent** lists what you had open before. **Reopen All** at the top
-of that list brings every one of them back.
+of that list brings every one of them back, and `Ctrl+T` brings them back one at
+a time, the most recent first.
 
 mdv never goes online, so pictures that are stored on a website don't show.
 

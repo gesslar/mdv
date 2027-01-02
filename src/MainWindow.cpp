@@ -614,7 +614,25 @@ void MainWindow::onCloseAllInActive() { m_area->closeAllInActive(); }
 
 void MainWindow::onCloseAllEverywhere() { m_area->closeAllEverywhere(); }
 
-void MainWindow::onReopenClosed() { m_area->reopenLastClosed(); }
+void MainWindow::onReopenClosed() {
+  if(m_area->reopenLastClosed()) return;
+  // Nothing closed in this window is left to bring back: mdv has just
+  // started, or every one is back already. What was open before it is in
+  // Open Recent, so the walk back goes on there, most recent first. It is
+  // opened as it would be from that list, which says so if it has gone and
+  // takes it off.
+  const QString last = lastRecentNotOpen();
+  if(!last.isEmpty()) openFile(last);
+}
+
+QString MainWindow::lastRecentNotOpen() const {
+  // Not asked of the disk: this is looked up every time the menus are
+  // brought up to date, and a file on a share that has gone away would hold
+  // that up.
+  for(const QString &file : m_recentFiles)
+    if(!m_area->isOpen(file)) return file;
+  return {};
+}
 
 void MainWindow::updateFileMenuState() {
   EditorGroup *active = m_area->activeGroup();
@@ -629,9 +647,11 @@ void MainWindow::updateFileMenuState() {
   m_closeGroupAction->setEnabled(active && active->hasUnpinnedTabs());
   m_closeAllAction->setEnabled(m_area->hasUnpinnedTabs());
 
-  // Reopen needs something on the closed stack; Recent needs a non-empty list
+  // Reopen needs something to bring back: a tab closed in this window, or
+  // failing that a recent file that isn't open. Recent needs a non-empty list
   // (the submenu greys out as a whole rather than opening onto nothing).
-  m_reopenAction->setEnabled(m_area->hasClosedTabs());
+  m_reopenAction->setEnabled(m_area->hasClosedTabs() ||
+                             !lastRecentNotOpen().isEmpty());
   m_recentMenu->menuAction()->setEnabled(!m_recentFiles.isEmpty());
   m_reopenAllAction->setEnabled(!m_recentFiles.isEmpty());
 }

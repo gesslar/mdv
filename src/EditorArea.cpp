@@ -317,17 +317,19 @@ void EditorArea::onTabClosed(const QString &filePath) {
   emit closedTabsChanged();
 }
 
-void EditorArea::reopenLastClosed() {
+bool EditorArea::reopenLastClosed() {
+  if(m_closedStack.isEmpty()) return false;
   // Walk past any entries that no longer exist on disk.
   while(!m_closedStack.isEmpty()) {
     const QString path = m_closedStack.takeFirst();
     if(QFile::exists(path)) {
       emit closedTabsChanged();
       openFile(path);
-      return;
+      return true;
     }
   }
   emit closedTabsChanged();  // every entry was stale; the stack is empty now
+  return false;
 }
 
 void EditorArea::closeAllInActive() {
@@ -381,6 +383,13 @@ int EditorArea::documentCount() const {
   const auto groups = allGroups();
   for(const EditorGroup *group : groups) count += group->count();
   return count;
+}
+
+bool EditorArea::isOpen(const QString &canonicalPath) const {
+  const auto groups = allGroups();
+  return std::ranges::any_of(groups, [&](const EditorGroup *group) {
+    return group->indexOfFile(canonicalPath) >= 0;
+  });
 }
 
 bool EditorArea::hasUnpinnedTabs() const {

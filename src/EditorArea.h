@@ -39,8 +39,9 @@ public:
 
   // Pop the most-recently-closed file off the stack and open it in the
   // currently-active group. No-op if the stack is empty (or the file no
-  // longer exists, in which case we discard and try the next entry).
-  void reopenLastClosed();
+  // longer exists, in which case we discard and try the next entry). Says
+  // whether there was one to open.
+  bool reopenLastClosed();
 
   // Close every tab in the active group. The group is destroyed unless
   // it's the last surviving one.
@@ -65,6 +66,9 @@ public:
 
   // How many documents are open, over all groups.
   int documentCount() const;
+
+  // Whether a file is open in any group.
+  bool isOpen(const QString &canonicalPath) const;
 
   // True if the reopen-closed stack has any entry to restore.
   bool hasClosedTabs() const { return !m_closedStack.isEmpty(); }
