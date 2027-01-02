@@ -1502,6 +1502,94 @@ private slots:
     QCOMPARE(group()->currentIndex(), 1);
   }
 
+  // Enough under each heading that every one can be at the top of the page.
+  static QByteArray longPage() {
+    QByteArray page;
+    for(int section = 1; section <= 9; ++section) {
+      page += "# Section " + QByteArray::number(section) + "\n\n";
+      for(int line = 0; line < 40; ++line) page += "Some words here.\n\n";
+    }
+    return page;
+  }
+
+  // A file is opened at the place that is named with it.
+  void aFileOpensAtThePlaceNamedWithIt() {
+    window()->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window()));
+    DocumentView *doc =
+        window()->openFile(file(QStringLiteral("long.md"), longPage()),
+                           QStringLiteral("section-6"));
+    QVERIFY(doc);
+    QTRY_COMPARE(doc->currentHeadingId(), QStringLiteral("section-6"));
+    // Open already, it goes to the place asked for.
+    QCOMPARE(window()->openFile(doc->filePath(), QStringLiteral("section-3")),
+             doc);
+    QTRY_COMPARE(doc->currentHeadingId(), QStringLiteral("section-3"));
+    QCOMPARE(group()->count(), 1);
+    // A place that isn't in it moves nothing.
+    window()->openFile(doc->filePath(), QStringLiteral("no-such-place"));
+    QTest::qWait(400);
+    QCOMPARE(doc->currentHeadingId(), QStringLiteral("section-3"));
+  }
+
+  // One that isn't in the file is no reason not to open it: at its top.
+  void aFileWithoutThePlaceOpensAtItsTop() {
+    window()->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window()));
+    DocumentView *doc =
+        window()->openFile(file(QStringLiteral("long.md"), longPage()),
+                           QStringLiteral("no-such-place"));
+    QVERIFY(doc);
+    QTest::qWait(400);
+    QCOMPARE(vbarOf(doc)->value(), 0);
+    QCOMPARE(tabNames(), QStringList({"long.md"}));
+  }
+
+  // A link from one document to a place in another opens it there.
+  void aLinkToAPlaceInAnotherFileOpensItThere() {
+    window()->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window()));
+    file(QStringLiteral("long.md"), longPage());
+    DocumentView *a = window()->openFile(
+        file(QStringLiteral("a.md"), "[go](long.md#section-7)\n"));
+    QTest::qWait(50);
+    QVERIFY(clickText(a, QStringLiteral("go")));
+    QCOMPARE(tabNames(), QStringList({"a.md", "long.md"}));
+    DocumentView *there = group()->currentDocument();
+    QCOMPARE(there->displayName(), QStringLiteral("long.md"));
+    QTRY_COMPARE(there->currentHeadingId(), QStringLiteral("section-7"));
+  }
+
+  // A note is not on the page while the notes are closed, which is how a
+  // document opens. Asked for by name, they are opened and it is gone to.
+  void aFileOpensAtANoteNamedWithIt() {
+    window()->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window()));
+    const QByteArray page =
+        "Words with a note.[^1]\n\n" + longPage() + "[^1]: The note itself.\n";
+    file(QStringLiteral("noted.md"), page);
+    DocumentView *a = window()->openFile(
+        file(QStringLiteral("a.md"), "[go](noted.md#fn-1)\n"));
+    QTest::qWait(50);
+    QVERIFY(clickText(a, QStringLiteral("go")));
+    DocumentView *noted = group()->currentDocument();
+    QCOMPARE(noted->displayName(), QStringLiteral("noted.md"));
+    QVERIFY(browserOf(noted)->toPlainText().contains(
+        QStringLiteral("The note itself.")));
+    QTRY_VERIFY(vbarOf(noted)->value() > vbarOf(noted)->maximum() / 2);
+  }
+
+  // mdv's own Help is opened at a place the same way.
+  void helpOpensAtAPlace() {
+    window()->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window()));
+    DocumentView *help = window()->openFile(
+        QStringLiteral(":/help/help.md"), QStringLiteral("keyboard-shortcuts"));
+    QVERIFY(help);
+    QTRY_COMPARE(help->currentHeadingId(),
+                 QStringLiteral("keyboard-shortcuts"));
+  }
+
   void aLinkToAMissingFileSaysSoAndOpensNothing() {
     DocumentView *a = window()->openFile(
         file(QStringLiteral("a.md"), "[go](not-there.md)\n"));

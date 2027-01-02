@@ -18,9 +18,11 @@ struct LinkTarget {
     File,      // a file, opened in mdv
   };
   Kind kind = Kind::None;
-  QUrl url;       // Outside and Internal: the link
-  QString place;  // Place: the name of the place
-  QString path;   // File: absolute, with "." and ".." worked out
+  QUrl url;  // Outside and Internal: the link
+  // Place: the name of the place. File: the place in it that the link
+  // names, if it names one ("intro" of "notes.md#intro").
+  QString place;
+  QString path;  // File: absolute, with "." and ".." worked out
   // File: the machine it is on, when that isn't this one ("server" of
   // "//server/share/a.md"). Reading it means calling on that machine.
   QString machine;

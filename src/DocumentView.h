@@ -91,6 +91,12 @@ public:
   // viewport. No-op if the id isn't a known heading anchor.
   void scrollToHeading(const QString &anchorId);
 
+  // Show the page from the place called <name>: a heading by its id, or
+  // any other named place in it. Says whether there is one; with none the
+  // page stays where it is. Unlike scrollToHeading() this may be asked of
+  // a document that has only just been loaded and not yet laid out.
+  bool goToPlace(const QString &name);
+
   // Anchor id of the last heading at or above the top of the viewport — the
   // section the reader is currently in — or empty if scrolled above the first
   // heading. Drives the outline's scroll-spy highlight.
@@ -227,7 +233,7 @@ signals:
 
   // A local-file link was clicked. The path is resolved (absolute, cleaned)
   // against this document's directory; the owner opens it as a new tab.
-  void openFileRequested(const QString &path);
+  void openFileRequested(const QString &path, const QString &place);
 
   // The page was clicked with the middle button, which asks for the document
   // in a program that can change it. Not sent for a page that isn't a file.
@@ -440,6 +446,9 @@ private:
   // QTextDocument has laid out enough to know each block's geometry.
   // -1 = no pending anchor.
   int m_pendingAnchor = -1;
+  // The named place that the pending anchor stands for, when it is one:
+  // see goToPlace().
+  QString m_pendingPlace;
   QMetaObject::Connection m_pendingScrollConn;
   class QTimer *m_pendingAnchorTimer = nullptr;
 
@@ -469,6 +478,8 @@ private:
   // Whether the rendered document has a link target with this name (a
   // heading id, or a raw <a name>).
   bool hasAnchor(const QString &name) const;
+  // Where in the text the place called <name> is, or -1 for nowhere.
+  int anchorPosition(const QString &name) const;
   // The text of the block that the place <name> is in: a heading's, mostly.
   QString textAtPlace(const QString &name) const;
   // The link whose tooltip is showing, so that it goes when the pointer does.

@@ -35,7 +35,8 @@ public:
 
   // Open in the active editor group. Returns the DocumentView the user is
   // now looking at, or nullptr on load failure.
-  DocumentView *openFile(const QString &path);
+  // <place>, if given, is the heading or other named place to show it from.
+  DocumentView *openFile(const QString &path, const QString &place = {});
 
   // Fill the screen with the current document's page, or go back.
   void setFullScreen(bool on);

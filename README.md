@@ -92,6 +92,7 @@ make dist       # OS-native installer → dist/
 mdv                      # empty window
 mdv README.md            # open a file
 mdv ~/Documents/*.md     # one tab per file
+mdv notes.md#next-steps  # open a file at one of its headings
 ```
 
 Or drag a markdown file onto the window.

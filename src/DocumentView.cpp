@@ -1067,7 +1067,7 @@ void DocumentView::onAnchorClicked(const QUrl &url) {
       break;
     }
 #endif
-    emit openFileRequested(target.path);
+    emit openFileRequested(target.path, target.place);
     break;
   case mdv::LinkTarget::Kind::Internal:
   case mdv::LinkTarget::Kind::None:
@@ -1225,15 +1225,34 @@ QString DocumentView::linkToolTip(const QPoint &position) const {
 }
 
 bool DocumentView::hasAnchor(const QString &name) const {
-  if(name.isEmpty()) return false;
+  return anchorPosition(name) >= 0;
+}
+
+int DocumentView::anchorPosition(const QString &name) const {
+  if(name.isEmpty()) return -1;
   const QTextDocument *doc = m_browser->document();
   for(QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
     for(auto it = b.begin(); !it.atEnd(); ++it) {
       const QTextCharFormat f = it.fragment().charFormat();
-      if(f.isAnchor() && f.anchorNames().contains(name)) return true;
+      if(f.isAnchor() && f.anchorNames().contains(name))
+        return it.fragment().position();
     }
   }
-  return false;
+  return -1;
+}
+
+bool DocumentView::goToPlace(const QString &name) {
+  // A note is not on the page until the panel of notes is open. It is
+  // opened first, as a link to the note from inside the page opens it.
+  if(footnoteAt(name)) setFootnotesExpanded(true);
+  const int position = anchorPosition(name);
+  if(position < 0) return false;
+  // By where it is in the text, which waits for the page to be laid out:
+  // a document that was loaded a moment ago has no heights to scroll by.
+  scrollToAnchor(position);
+  m_pendingPlace = name;
+  tryApplyAnchor();
+  return true;
 }
 
 void DocumentView::scrollToHeading(const QString &anchorId) {
@@ -1945,6 +1964,7 @@ int DocumentView::topAnchor() const {
 
 void DocumentView::scrollToAnchor(int position) {
   m_pendingAnchor = position;
+  m_pendingPlace.clear();
 
   if(m_pendingScrollConn) {
     QObject::disconnect(m_pendingScrollConn);
@@ -1973,6 +1993,7 @@ void DocumentView::dropPendingAnchor() {
     m_pendingScrollConn = {};
   }
   m_pendingAnchor = -1;
+  m_pendingPlace.clear();
 }
 
 bool DocumentView::tryApplyAnchor() {
@@ -2011,8 +2032,14 @@ bool DocumentView::tryApplyAnchor() {
   // margin we overshoot by it on every restore; it's only visible at the very
   // top, where it scrolls the top margin out of view (restoring anchor 0 would
   // otherwise land at documentMargin instead of 0).
-  const int target = static_cast<int>(rect.y() - doc->documentMargin());
-  m_browser->verticalScrollBar()->setValue(target);
+  if(m_pendingPlace.isEmpty()) {
+    const int target = static_cast<int>(rect.y() - doc->documentMargin());
+    m_browser->verticalScrollBar()->setValue(target);
+  } else {
+    // A named place goes where following a link to it would put it, which
+    // is not quite where its block starts.
+    m_browser->scrollToAnchor(m_pendingPlace);
+  }
 
   // Do not clear m_pendingAnchor or disconnect here — the timer manages
   // the lifetime of the re-apply window so later layout passes can

@@ -14,6 +14,24 @@ namespace mdv {
 // A file that doesn't exist has no such spelling, and gets its absolute path.
 QString canonicalPath(const QString &path);
 
+// A file as it is named to mdv from outside, on the command line: its path,
+// and the place in it to open it at, if one is named after a "#".
+struct FileAndPlace {
+  QString path;
+  QString place;  // "" for the top
+};
+
+// <argument> told apart into a file and a place in it: "notes.md#intro" is
+// the file notes.md and the place "intro".
+//
+// A file's own name may have a "#" in it, so what is on the disk decides.
+// An argument that names a file as it stands is that file. Otherwise it is
+// cut at each "#" in turn, from the last one back, until what is before the
+// cut is a file; the place is what follows that cut, up to the next "#".
+// With no file to be found that way, it is all path, and opening it says
+// what is wrong with it.
+FileAndPlace fileAndPlace(const QString &argument);
+
 // What stays whole when a path is shortened.
 enum class Keep {
   Name,         // the file's name
