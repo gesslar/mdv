@@ -1242,6 +1242,9 @@ int DocumentView::anchorPosition(const QString &name) const {
 }
 
 bool DocumentView::goToPlace(const QString &name) {
+  // A note is not on the page until the panel of notes is open. It is
+  // opened first, as a link to the note from inside the page opens it.
+  if(footnoteAt(name)) setFootnotesExpanded(true);
   const int position = anchorPosition(name);
   if(position < 0) return false;
   // By where it is in the text, which waits for the page to be laid out:

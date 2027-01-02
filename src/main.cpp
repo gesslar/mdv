@@ -7,8 +7,8 @@
 
 #ifndef Q_OS_MACOS
 #include "EmojiFont.h"
-#include "FilePath.h"
 #endif
+#include "FilePath.h"
 #include "MainWindow.h"
 
 namespace {

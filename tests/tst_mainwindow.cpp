@@ -1436,6 +1436,25 @@ private slots:
     QTRY_COMPARE(there->currentHeadingId(), QStringLiteral("section-7"));
   }
 
+  // A note is not on the page while the notes are closed, which is how a
+  // document opens. Asked for by name, they are opened and it is gone to.
+  void aFileOpensAtANoteNamedWithIt() {
+    window()->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window()));
+    const QByteArray page =
+        "Words with a note.[^1]\n\n" + longPage() + "[^1]: The note itself.\n";
+    file(QStringLiteral("noted.md"), page);
+    DocumentView *a = window()->openFile(
+        file(QStringLiteral("a.md"), "[go](noted.md#fn-1)\n"));
+    QTest::qWait(50);
+    QVERIFY(clickText(a, QStringLiteral("go")));
+    DocumentView *noted = group()->currentDocument();
+    QCOMPARE(noted->displayName(), QStringLiteral("noted.md"));
+    QVERIFY(browserOf(noted)->toPlainText().contains(
+        QStringLiteral("The note itself.")));
+    QTRY_VERIFY(vbarOf(noted)->value() > vbarOf(noted)->maximum() / 2);
+  }
+
   // mdv's own Help is opened at a place the same way.
   void helpOpensAtAPlace() {
     window()->show();
