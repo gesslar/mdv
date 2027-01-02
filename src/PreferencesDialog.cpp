@@ -1,5 +1,6 @@
 #include "PreferencesDialog.h"
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDesktopServices>
@@ -34,6 +35,7 @@
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStyle>
+#include <QStyledItemDelegate>
 #include <QTableWidget>
 #include <QToolButton>
 #include <QUrl>
@@ -99,6 +101,47 @@ QIcon codiconIcon(char16_t glyph, const QColor &color, qreal ratio) {
   return icon;
 }
 
+// Draws the cells of a table whose rows are chosen whole, so that a chosen
+// row is one colour from end to end.
+//
+// A table hands each cell to the style on its own, and the styles make
+// different things of a chosen one: Breeze sets the cell that was clicked
+// apart from the rest of its row, and the Windows 11 style draws every cell
+// as a lozenge of its own, with a bar at its left. So the colour under a
+// chosen row is painted here, and the style is left the text to draw on it.
+class WholeRowDelegate : public QStyledItemDelegate {
+public:
+  using QStyledItemDelegate::QStyledItemDelegate;
+
+  void paint(QPainter *painter, const QStyleOptionViewItem &option,
+             const QModelIndex &index) const override {
+    QStyleOptionViewItem cell = option;
+    initStyleOption(&cell, index);
+    // Neither the cell the keyboard is on nor the one under the pointer is
+    // anything by itself: the row is what is chosen.
+    cell.state &= ~(QStyle::State_HasFocus | QStyle::State_MouseOver);
+    if(cell.state.testFlag(QStyle::State_Selected)) {
+      QPalette::ColorGroup group = QPalette::Inactive;
+      if(!cell.state.testFlag(QStyle::State_Enabled))
+        group = QPalette::Disabled;
+      else if(cell.state.testFlag(QStyle::State_Active))
+        group = QPalette::Active;
+      painter->fillRect(cell.rect,
+                        cell.palette.brush(group, QPalette::Highlight));
+      // To the style this is now a cell like any other, whose text happens
+      // to be the colour for text on what is chosen.
+      for(const QPalette::ColorGroup each :
+          {QPalette::Active, QPalette::Inactive, QPalette::Disabled})
+        cell.palette.setBrush(
+            each, QPalette::Text,
+            cell.palette.brush(group, QPalette::HighlightedText));
+      cell.state &= ~QStyle::State_Selected;
+    }
+    const QWidget *widget = cell.widget;
+    QStyle *style = widget ? widget->style() : QApplication::style();
+    style->drawControl(QStyle::CE_ItemViewItem, &cell, painter, widget);
+  }
+};
 }  // namespace
 
 QVBoxLayout *PreferencesDialog::addPage(char16_t glyph, const QString &name) {
@@ -470,6 +513,7 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent) {
   m_languages->verticalHeader()->hide();
   m_languages->setEditTriggers(QAbstractItemView::NoEditTriggers);
   m_languages->setSelectionBehavior(QAbstractItemView::SelectRows);
+  m_languages->setItemDelegate(new WholeRowDelegate(m_languages));
   m_languages->setSelectionMode(QAbstractItemView::SingleSelection);
   m_languages->setTabKeyNavigation(false);  // Tab goes on to the buttons
   // It has the rest of the page, and scrolls; no need to ask for more.

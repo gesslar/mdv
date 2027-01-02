@@ -9,6 +9,8 @@
 #include <QFontComboBox>
 #include <QLabel>
 #include <QListWidget>
+#include <QPainter>
+#include <QProxyStyle>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSignalSpy>
@@ -40,6 +42,24 @@ QByteArray themeJson(const QByteArray &name, const QByteArray &type,
 }
 
 // A grammar that colors one word.
+// A style that, like the Windows 11 one, draws each chosen cell of a table
+// as a lozenge of its own, and the one the keyboard is on in another color.
+class LozengeStyle : public QProxyStyle {
+public:
+  void drawPrimitive(PrimitiveElement element, const QStyleOption *option,
+                     QPainter *painter, const QWidget *widget) const override {
+    if(element == PE_PanelItemViewItem &&
+       option->state.testAnyFlags(State_Selected | State_HasFocus |
+                                  State_MouseOver)) {
+      painter->fillRect(option->rect.adjusted(4, 4, -4, -4),
+                        option->state.testFlag(State_HasFocus) ? Qt::green
+                                                               : Qt::red);
+      return;
+    }
+    QProxyStyle::drawPrimitive(element, option, painter, widget);
+  }
+};
+
 QByteArray grammarJson(const QByteArray &name,
                        const QByteArray &aliases = "[]") {
   return "{\"aliases\":" + aliases + ",\"name\":\"" + name +
@@ -231,6 +251,11 @@ class TestPreferences : public QObject {
   }
 
   // Bring the External editor page, the last one, to the front.
+  void showLanguagesPage() {
+    dialog()->findChild<QListWidget *>()->setCurrentRow(2);
+    QTest::qWait(20);
+  }
+
   void showEditorPage() {
     auto *list = dialog()->findChild<QListWidget *>();
     list->setCurrentRow(list->count() - 1);
@@ -1570,6 +1595,52 @@ private slots:
     QVERIFY(QFile::exists(a));
     QCOMPARE(languageRows(), QStringList({"Aye | a | "}));
     QVERIFY(!remove->isEnabled());
+  }
+
+  // A chosen language is one colour from end to end, whichever of its cells
+  // was clicked, and the other languages are left as they were.
+  void aChosenLanguageIsOneColorFromEndToEnd() {
+    writeFile(UserGrammars::dir(), QStringLiteral("zed.tmLanguage.json"),
+              grammarJson("Zed", R"(["zedlang", "zz"])"));
+    writeFile(UserGrammars::dir(), QStringLiteral("amber.tmLanguage.json"),
+              grammarJson("Amber"));
+    reopen();
+    showLanguagesPage();
+    QTableWidget *table = languages();
+    QCOMPARE(table->rowCount(), 2);
+    LozengeStyle lozenges;
+    table->setStyle(&lozenges);
+    const auto restore = qScopeGuard([table] {
+      table->setStyle(nullptr);
+    });
+    table->setFocus();
+    // Three places in a cell that its text doesn't reach: just inside two
+    // of its corners, clear of the lines between cells, and further in at
+    // its right, where a style that draws chosen cells one by one paints.
+    const auto corners = [table](int row, int column) {
+      const QRect cell = table->visualItemRect(table->item(row, column))
+                             .adjusted(2, 2, -3, -3);
+      const QImage shown = table->viewport()->grab().toImage();
+      // The picture is in the screen's own dots, which on a scaled display
+      // are more than the widget's.
+      const auto at = [&shown](QPoint point) {
+        return shown.pixelColor(point * shown.devicePixelRatio());
+      };
+      return QList<QColor>{at(cell.topLeft()), at(cell.bottomRight()),
+                           at(cell.bottomRight() - QPoint(8, 8))};
+    };
+    const QList<QColor> plain = corners(1, 0);
+    QCOMPARE(plain, (QList<QColor>{plain.at(0), plain.at(0), plain.at(0)}));
+
+    for(int clicked = 0; clicked < table->columnCount(); ++clicked) {
+      table->setCurrentCell(1, clicked);
+      const QColor chosen = corners(1, 0).at(0);
+      QVERIFY(chosen != plain.at(0));
+      for(int column = 0; column < table->columnCount(); ++column) {
+        QCOMPARE(corners(1, column), (QList<QColor>{chosen, chosen, chosen}));
+        QCOMPARE(corners(0, column), plain);
+      }
+    }
   }
 
   void theLanguageListShowsAliases() {
